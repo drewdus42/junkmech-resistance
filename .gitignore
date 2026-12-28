@@ -1,0 +1,13 @@
+node_modules/
+*.log
+.check/
+.artcheck/
+.soundtest/
+Assets/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/keystore/
+*.apk
+!JunkMech Resistance.apk

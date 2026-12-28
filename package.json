@@ -1,0 +1,20 @@
+{
+  "name": "junkmech-resistance",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "apk": "node tools/apk.mjs",
+    "start": "node tools/serve.mjs",
+    "dev": "node tools/serve.mjs --dev",
+    "test": "node tools/test-audio.mjs && node tools/test.mjs",
+    "sounds": "node tools/soundbank.mjs"
+  },
+  "dependencies": {
+    "peerjs": "^1.5.5",
+    "three": "0.172.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

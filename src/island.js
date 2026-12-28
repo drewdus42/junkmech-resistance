@@ -1,0 +1,432 @@
+import {makeGrass} from './grass.js'
+import {cloneFinish} from './patina.js'
+import * as T from 'three'
+import {PI,TAU,random,group,box,ball,cyl,bake,shadow} from './model.js'
+import {bush,shop,diner,motel,pharmacyLandmark,gasStationLandmark,car,junk,tree,sidewalk,barricade,utilityPole,lamp} from './props.js'
+import {salvaged} from './salvage.js'
+import {inRoad,inland,terrain} from './ground.js'
+import {makeBases,radius as fieldRadius} from './strongholds.js'
+import {createYard,home,storageBin,inYard} from './yard.js'
+
+export {home,storageBin}
+export const yaw=.73,sin=Math.sin(yaw),cos=Math.cos(yaw)
+export const world=(u,v)=>({x:cos*u+sin*v,z:cos*v-sin*u})
+export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
+
+export function island(scene){
+	const grass=makeGrass(scene)
+	const time=terrain(scene,grass.spots)
+	const objects=[],blocks=[],scrap=[],destructibles=[],respawnPool=[],flashing=[]
+	const rng=random(797)
+	const flickRng=random(9137)
+	const prototypes=new T.Group()
+	const trees=[0,1,2,3,4].map(k=>tree(prototypes,k))
+	const cars=[0,1,2,3].map(k=>car(prototypes,k))
+	const junkHeaps=[0,1,2,3].map(k=>junk(prototypes,k))
+
+	const stumpProto=group(prototypes)
+	cyl(stumpProto,0x6e4f38,0,.14,0,.24,.28,.3,7)
+	cyl(stumpProto,0xb89668,0,.285,0,.22,.02,.22,7)
+	bake(stumpProto)
+
+	function add(m,x,z,r=0,angle=0,rect=false,height=0){
+		scene.add(m)
+		m.position.set(x,0,z)
+		m.rotation.y=angle
+		const ob={m,x,z,r,rect,height,angle}
+		objects.push(ob)
+		if(r)blocks.push(ob)
+		return ob
+	}
+
+	function makeDestructible(ob,propKind,hp,opts={}){
+		ob.propKind=propKind
+		ob.hp=ob.max=hp
+		if(opts.top)ob.top=opts.top
+		if(opts.scavenge){
+			ob.scavenge=true
+			ob.scavengeLabel=opts.label||'Scrap'
+			ob.scavengeTime=opts.time||2.4
+			scrap.push(ob)
+		}
+		if(opts.respawn)respawnPool.push(ob)
+		ob.dIdx=destructibles.length
+		destructibles.push(ob)
+		return ob
+	}
+
+	// Vehicles take 2x longer (4.2 s) and scrap/appliance piles take 1.5x longer (2.4 s)!
+	function debris(x,z,isCar,angle,canRespawn=true){
+		const m=isCar?cars[Math.floor(rng(0,cars.length))].clone():junkHeaps[Math.floor(rng(0,junkHeaps.length))].clone()
+		const ob=add(m,x,z,isCar?1.56:1.15,angle)
+		return makeDestructible(ob,isCar?'car':'appliance',isCar?52:32,{
+			scavenge:true,
+			label:isCar?'Vehicle':'Scrap pile',
+			time:isCar?4.2:2.4,
+			top:isCar?2.0:1.6,
+			respawn:canRespawn&&!inYard(x,z)
+		})
+	}
+
+	function destroyProp(o){
+		o.m.visible=false
+		if(o.ruin)return
+		const k=o.propKind
+		// Respawning cars and scrap piles don't leave permanent stumps so they can cleanly relocate later
+		if(k==='car'||k==='appliance')return
+		let ruin=null
+		if(k==='container'||k==='tank'){
+			ruin=group(scene,o.x,0,o.z)
+			shadow(ruin,0,0,o.r*2.2,o.r*2.1,.68,.03,0x2a2322)
+			salvaged(ruin,'rubble_2',0,0,0,1.05,o.angle)
+		}else if(k==='tree'||k==='pole'){
+			ruin=stumpProto.clone()
+			ruin.scale.setScalar(k==='pole'?.75:(o.m.scale.x||1))
+			scene.add(ruin)
+			ruin.position.set(o.x,0,o.z)
+		}
+		if(ruin){
+			o.ruin=ruin
+			objects.push({m:ruin,x:o.x,z:o.z,r:0,rect:false,height:0,angle:o.angle})
+		}
+	}
+
+	function flashProp(o){
+		if(!o?.m)return
+		o.jolt=.11
+		if(!flashing.includes(o))flashing.push(o)
+	}
+
+	function stepFlashes(dt){
+		for(let i=flashing.length-1;i>=0;i--){
+			const o=flashing[i]
+			o.jolt-=dt
+			if(o.jolt<=0||o.dead){
+				o.m.rotation.z=0;o.m.rotation.x=0
+				flashing.splice(i,1)
+			}else{
+				o.m.rotation.z=Math.sin(o.jolt*85)*o.jolt*(o.rect?.18:.55)
+			}
+		}
+	}
+
+	for(const sx of [-1,1])for(const sz of [-1,1]){
+		add(sidewalk(scene,sx,sz),0,0)
+	}
+	const {workshop,pad,gate,updateGate}=createYard(scene,add,blocks,cars,(x,z,isCar,a)=>debris(x,z,isCar,a,false))
+
+	// Rooftop rescue sites spread across the island in unlock order:
+	// Weapons Specialist (west diner hub, ~158m) -> Engineer (NE town, ~278m) -> Scientist (east diner hub, ~431m).
+	const rescueSites=[
+		{key:'weapons',x:-172,z:15,r:3.95,roofX:-174,roofZ:15.6,roofY:3.87,facing:.8,rescue:true,place:'West Diner Roof'},
+		{key:'engineer',x:198,z:198,r:3.78,roofX:196.6,roofZ:196.6,roofY:6.52,facing:2.4,rescue:true,place:'Northeast Cafe Roof'},
+		{key:'scientist',x:416,z:-16,r:3.95,roofX:418,roofZ:-16.6,roofY:3.87,facing:3.9,rescue:true,place:'East Diner Roof'}
+	]
+
+	// Buildings across downtown and outer highway districts — INDESTRUCTIBLE solid cover!
+	const shops=[
+		[10.97,-10.97,0xae5c45,0xc64335,7.6,'CAFE'],
+		[-10.97,-10.97,0x6e8268,0xc45038,5.7,'SHOP'],
+		[-18.7,-10.97,0xb8764c,0xdf9f34,7.5],
+		[-10.97,-18.83,0xc29863,0x497e7a,7.4],
+		[24.1,23.6,0x7d8a8e,0xc24c3c,6.1,'PETS'],
+		[-24.6,-23.8,0xb47252,0xe2a238,6.0],
+		// Outer district hubs along the ±185 and ±430 highway intersections
+		[198,12,0x7b8f7a,0xc26338,6.2,'CAFE'],
+		[208,12,0xb47252,0xe2a238,5.8],
+		[-198,-12,0xc79e6b,0xb8432c,6.4,'SHOP'],
+		[12,198,0x82997e,0xcf7a2c,6.1],
+		[-14,-198,0x957d7e,0xe5ab48,5.9,'PETS'],
+		[198,198,0x84939e,0xbe5f34,6.4,'CAFE'],
+		[-198,198,0xbb7959,0x3c817b,5.8],
+		[198,-198,0xae5c45,0xdf9f34,6.0],
+		[-198,-198,0x6e8268,0xc45038,6.5,'SHOP'],
+		[444,14,0xb8764c,0xc64335,6.2,'CAFE'],
+		[-444,-14,0xc29863,0x497e7a,6.0,'SHOP'],
+		[14,444,0x7d8a8e,0xc24c3c,6.3],
+		[-14,-444,0xb47252,0xe2a238,5.9]
+	]
+	for(const [x,z,c,a,h,name] of shops){
+		add(shop(scene,c,a,h,name),x,z,3.78,x>0?-PI*.5:0,true,h)
+	}
+
+	// Featured apocalypse landmarks (buildings stay indestructible!)
+	add(diner(scene),18.9,-11.2,3.95,0,true,4.8)
+	add(pharmacyLandmark(scene),11.4,-20.2,4.1,-PI*.5,true,4.6)
+	add(gasStationLandmark(scene),13.8,14.2,4.4,0,true,6.8)
+	add(motel(scene),25.2,11.6,4.1,-PI*.5,true,5.2)
+	// Second outer-highway diner, pharmacy, motel & gas station hubs!
+	add(gasStationLandmark(scene),172,-16,4.4,PI,true,6.8)
+	add(diner(scene),-172,15,3.95,0,true,4.8)
+	add(pharmacyLandmark(scene),16,172,4.1,0,true,4.6)
+	add(motel(scene),-16,-172,4.1,PI*.5,true,5.2)
+	add(gasStationLandmark(scene),-416,16,4.4,0,true,6.8)
+	add(diner(scene),416,-16,3.95,PI,true,4.8)
+
+	// Indestructible houses, bunkers, towers & windmills + scavengeable containers & explosive fuel tanks
+	const landmarks=[
+		['tanker_trailer_1',22.5,1.6,.68,PI*.5,3.6,true,3.1,'tank',115],
+		['tanker_trailer_1',185,-88,.68,0,3.6,true,3.1,'tank',115],
+		['tanker_trailer_1',-295,185,.68,PI*.5,3.6,true,3.1,'tank',115],
+		['ImprovisedHouse1',-48,12,.92,0,2.9,true,3.8,null,0],
+		['ImprovisedHouse2',-48,21,.92,.08,2.9,true,3.8,null,0],
+		['LivingQuarters1',52,16,.66,-PI*.5,4.2,true,3.2,null,0],
+		['ImprovisedHouse1',-198,82,.92,PI*.5,2.9,true,3.8,null,0],
+		['ImprovisedHouse2',198,-82,.92,-PI*.5,2.9,true,3.8,null,0],
+		['LivingQuarters1',-310,-196,.66,0,4.2,true,3.2,null,0],
+		['LivingQuarters1',310,196,.66,PI,4.2,true,3.2,null,0],
+		['Bunker1',-58,-18,.88,.4,2.8,true,3.4,null,0],
+		['Bunker1',88,-92,.88,-2.1,2.8,true,3.4,null,0],
+		['Bunker1',-260,260,.88,.9,2.8,true,3.4,null,0],
+		['Bunker1',275,-250,.88,-1.4,2.8,true,3.4,null,0],
+		['ShippingContainer1',-14,-46,.92,.18,2.8,true,2.8,'container',105],
+		['ShippingContainer3',-14,-51,.92,-.06,2.7,true,2.8,'container',105],
+		['ShippingContainer1',42,-9,.92,PI*.5,2.8,true,2.8,'container',105],
+		['ShippingContainer1',174,196,.92,.2,2.8,true,2.8,'container',105],
+		['ShippingContainer3',-176,-196,.92,-.3,2.7,true,2.8,'container',105],
+		['OilTank1',46,-18,.88,PI*.5,2.4,true,2.5,'tank',80],
+		['OilTank1',-40,14,.88,0,2.4,true,2.5,'tank',80],
+		['OilTank1',168,-26,.88,PI*.5,2.4,true,2.5,'tank',80],
+		['OilTank1',-408,26,.88,0,2.4,true,2.5,'tank',80],
+		['SteelBeamTower1',-52,-48,.58,0,1.6,true,11.8,null,0],
+		['ImprovisedWindmill1',56,52,.56,-.5,2.1,true,11.5,null,0],
+		['SteelBeamTower1',220,210,.58,0,1.6,true,11.8,null,0],
+		['ImprovisedWindmill1',-220,210,.56,.4,2.1,true,11.5,null,0],
+	]
+	for(const [name,x,z,s,rot,r,rect,h,pKind,hp] of landmarks){
+		const g=group(scene)
+		salvaged(g,name,0,0,0,s,0)
+		shadow(g,0,0,r*2.4,r*2.4,.68)
+		const ob=add(g,x,z,r,rot,!!rect,h)
+		if(pKind){
+			makeDestructible(ob,pKind,hp,{
+				top:Math.min(6.2,h+.4),
+				scavenge:true,
+				label:pKind==='tank'?(name==='tanker_trailer_1'?'Fuel tanker':'Fuel tank'):'Container',
+				time:pKind==='tank'?4.2:3.6
+			})
+			// Tanker trailers & oil tanks hold LOTS of Gas (each can = 40 Fuel; tank fills first, overflow goes to inventory).
+			if(pKind==='tank')ob.fuelCans=name==='tanker_trailer_1'?12:name==='OilTank1'?6:4
+		}
+	}
+
+	// Utility poles & streetlamps lining the extended avenues
+	for(let d=-560;d<=560;d+=38){
+		if(Math.abs(d)<18||Math.abs(Math.abs(d)-185)<12||Math.abs(Math.abs(d)-430)<12)continue
+		makeDestructible(add(utilityPole(scene,0,0,0),5.3,d,.45,0,false,5.5),'pole',26,{
+			scavenge:true,label:'Utility pole',time:2.1,top:4.2
+		})
+		makeDestructible(add(utilityPole(scene,0,0,PI*.5),d,-5.3,.45,PI*.5,false,5.5),'pole',26,{
+			scavenge:true,label:'Utility pole',time:2.1,top:4.2
+		})
+	}
+	// (The lamp that used to stand at -5.1,16 right in the Junkyard gateway was moved aside to -4.9,26.6.)
+	for(const [lx,lz,la] of [[-4.9,26.6,PI],[5.1,-16,PI],[16,5.1,-PI*.5],[-16,-5.1,PI*.5],[30,5.1,-PI*.5],[-30,-5.1,PI*.5],[180,5.1,-PI*.5],[-180,-5.1,PI*.5]]){
+		// Streetlights are NOT scavengeable — only breakable. Some have faulty ballasts and flicker at random.
+		const ob=makeDestructible(add(lamp(scene,0,0,0),lx,lz,.42,la,false,4.2),'lamp',20,{top:3.8})
+		ob.flicker=flickRng()<.42
+		ob.flickerSeed=Math.floor(flickRng()*1000)
+	}
+
+	// Destructible street barricades
+	for(const [i,[x,z,a]] of [
+		[-1.26,7.52,.21],[3.31,-8.27,-.29],[-9.47,-3.22,1.22],[9.44,3.5,-1.53],
+		[2.66,26,.27],[-32,5,.49],[.99,-46,.07],[185,18,.2],[-185,-18,-.3],[18,185,1.4],[-18,-185,-1.3]
+	].entries()){
+		makeDestructible(add(barricade(scene,0,0,0,i),x,z,.84,a),'barricade',24,{top:1.5})
+	}
+	for(const [x,z,rot] of [[1.6,1.4,.4],[-1.5,-1.7,1.9],[34.2,1.5,.8],[-34.4,-1.4,2.4],[184,1.6,.7],[-184,-1.5,2.1]]){
+		const g=group(scene)
+		salvaged(g,'road_chunk_1',0,0,0,.95,rot)
+		add(g,x,z,0,0)
+	}
+
+	// Guaranteed nearby downtown vehicles & scrap piles right outside the Junkyard
+	for(const [x,z,a] of [[-3.23,14.46,.13],[3.08,-12.53,-.06],[-11.92,-2.93,1.5],[12.51,-2.9,1.31],[-3.1,-24,.09],[17,3,1.64],[-21,2.46,1.2],[8,13,.62],[26.6,-11,.13],[-40.7,20.61,.89],[31,41,.5]])debris(x,z,true,a)
+	for(const [x,z] of [[6.11,7.39],[-6.28,-3.29],[2.63,15.79],[-14.41,3.59],[12.64,-5.75],[-4,-16.71],[6.46,-19.86]])debris(x,z,false,rng(-1,1))
+
+	const bases=makeBases(scene,add)
+	const valid=(x,z,r)=>!inYard(x,z)&&inland(x,z)>12&&
+		bases.all.every(b=>Math.hypot(x-b.x,z-b.z)>fieldRadius+6)&&
+		blocks.every(o=>o.dead||Math.abs(o.x-x)>r+o.r*1.5||Math.hypot(x-o.x,z-o.z)>(o.rect?1.45:1.05)*o.r+r)
+
+	for(const [cx,cz,rot] of [[-78,34,.5],[82,-38,-1.1],[32,-86,.8],[-36,84,2.2],[-290,90,.4],[290,-110,-1.2],[120,310,.9],[-130,-310,1.8]]){
+		if(!valid(cx,cz,4))continue
+		const camp=group(scene)
+		salvaged(camp,'tent',-1.4,0,-.8,.78,.35)
+		salvaged(camp,'campfire',1.3,0,.9,.78,-.4)
+		shadow(camp,0,0,5.6,4.8,.58)
+		makeDestructible(add(camp,cx,cz,2.3,rot),'appliance',42,{
+			scavenge:true,label:'Survivor camp',time:2.8,top:2.2
+		})
+	}
+
+	// Distribute ~680 vehicles and scrap piles across the 5x island highways and wasteland!
+	for(let i=0;i<1650;i++){
+		const onHwy=i<750
+		let x,z
+		if(onHwy){
+			const seg=Math.floor(rng(0,4))
+			const along=rng(-610,610),side=(rng()<.5?-1:1)*rng(2.2,6.4)
+			if(seg===0){x=along;z=side}
+			else if(seg===1){x=side;z=along}
+			else if(seg===2){x=rng(-420,420);z=(rng()<.5?-185:185)+side}
+			else{x=(rng()<.5?-185:185)+side;z=rng(-420,420)}
+		}else{
+			x=rng(-680,680);z=rng(-680,680)
+		}
+		if(Math.hypot(x,z)>19&&valid(x,z,2.5)){
+			debris(x,z,rng()<.44,rng(0,TAU))
+		}
+	}
+
+	// Indestructible rocks and destructible trees across the 5x island!
+	for(let i=0;i<4800;i++){
+		const nearCore=i<900
+		const span=nearCore?185:730
+		const x=rng(-span,span),z=rng(-span,span)
+		if(Math.hypot(x,z)<17||inRoad(x,z,1.1)||!valid(x,z,2.1))continue
+		const s=rng(.74,1.32)
+		if(rng()<.24){
+			// Rocks are INDESTRUCTIBLE natural cover!
+			const rock=group(scene)
+			for(let j=0;j<4;j++)ball(rock,[0x887f74,0x9b948a,0xb2a386,0x7c766e][j],rng(-.5,.5),.2,rng(-.5,.55),rng(.65,1.08),rng(.44,1.12),rng(.7,1.02),6)
+			shadow(rock,0,0,3.8,3.1,.48)
+			bush(rock,.68,0,.52,.9)
+			bake(rock)
+			add(rock,x,z,s,rng(0,PI)).m.scale.setScalar(s)
+		}else{
+			const nearRoad=inRoad(x,z,22)||Math.hypot(x,z)<85
+			const kind=nearRoad?Math.floor(rng(0,3)):Math.floor(rng(0,5))
+			const ob=add(trees[kind].clone(),x,z,.54*s,rng(0,TAU),false,4.4*s)
+			ob.m.scale.setScalar(s)
+			makeDestructible(ob,'tree',28,{top:3.8*s})
+		}
+	}
+
+	// Faulty streetlight ballast: steady glow most of the time, with random brown-out stutters & buzz-drop bursts.
+	function flickerLevel(t,seed){
+		const cyc=t*(1.9+(seed%9)*.23)+seed*1.7
+		const slow=Math.sin(cyc*.53+Math.sin(cyc*.21)*1.8)
+		const fast=Math.sin(cyc*7.3+Math.sin(cyc*2.9)*2.2)
+		if(slow>.05&&fast>.32){
+			// Brief dropout stutter
+			return .16+.2*(.5+.5*Math.sin(t*57+seed))
+		}
+		const tick=Math.sin(cyc*33.7+seed*2.3)
+		if(tick>.965)return .42+.25*(.5+.5*Math.sin(t*71+seed))
+		return 1
+	}
+	function applyLampFlicker(o,t){
+		const lamp=o.m?.userData?.lamp
+		if(!lamp)return
+		const lv=o.flicker?flickerLevel(t,o.flickerSeed||0):1
+		const r=lv,g=lv*.885,b=lv*.612
+		lamp.bulb.material.color.setRGB(r,g,b)
+		lamp.glow.material.opacity=.38*Math.max(0,lv)
+		lamp.glow.visible=lv>.03
+	}
+
+	// Relocate & respawn a scavenged/destroyed car or scrap pile at a random valid location far off-screen!
+	function respawnScrap(player,customRng=rng){
+		const players=Array.isArray(player)?player:[player]
+		const deadList=respawnPool.filter(o=>o.dead)
+		if(!deadList.length)return null
+		const o=deadList[Math.floor(customRng(0,deadList.length))]
+		for(let tries=0;tries<28;tries++){
+			const onRoad=customRng()<.55
+			let nx,nz
+			if(onRoad){
+				const axis=customRng()<.5
+				const lane=[0,-185,185,-430,430][Math.floor(customRng(0,5))]
+				const along=customRng(-580,580),side=(customRng()<.5?-1:1)*customRng(2.4,6.2)
+				nx=axis?along:lane+side
+				nz=axis?lane+side:along
+			}else{
+				nx=customRng(-640,640);nz=customRng(-640,640)
+			}
+			// NEVER spawn anywhere near any player (> 72 m away, completely outside camera & minimap view!)
+			if(players.some(pl=>pl&&Math.hypot(nx-pl.x,nz-pl.z)<72)||Math.hypot(nx-home.x,nz-home.z)<24)continue
+			if(!valid(nx,nz,2.6))continue
+			o.x=nx;o.z=nz
+			o.angle=customRng(0,TAU)
+			o.m.position.set(nx,0,nz)
+			o.m.rotation.set(0,o.angle,0)
+			o.hp=o.max
+			o.dead=false
+			return o
+		}
+		return null
+	}
+
+	function update(player,t,radius,menu,dt=0,npcs,peers){
+		time.value=t
+		grass.update(player,radius)
+		pad.visible=!menu
+		pad.rotation.y=t*.11
+		updateGate(player,dt,npcs,peers)
+		bases.update(player,t,radius)
+		workshop.m.rotation.y=menu?PI/2:0
+		const rSq=radius*radius
+		for(const o of objects){
+			const dx=o.x-player.x,dz=o.z-player.z
+			o.m.visible=!o.dead&&(o.yard?!menu&&distance(home,player)<radius+14:dx*dx+dz*dz<rSq)
+			if(!o.m.visible)continue
+			if(o.propKind==='lamp')applyLampFlicker(o,t)
+			if(menu){
+				if((o.scavenge&&o.x===-6.28)||o.x===-1.26)o.m.visible=false
+				if(o===workshop)o.m.position.set(-9.91,0,9.91)
+				else if(o.rect&&Math.abs(o.x)<12&&o.x*o.z<0){
+					o.m.position.x=o.x*.893
+					o.m.position.z=o.z*.893
+				}
+			}else if(o.rect){
+				o.m.position.x=o.x;o.m.position.z=o.z
+			}
+			if(o.height){
+				const v=dx*sin+dz*cos,u=dx*cos-dz*sin
+				const edge=o.rect?o.r*1.29:1.53*o.m.scale.x
+				const obscure=!menu&&v>0&&v<o.height*.988+edge&&Math.abs(u)<edge+.35
+				if(obscure!==!!o.faded){
+					o.faded=obscure
+					o.m.traverse(m=>{
+						if(!m.isMesh||m.material.map)return
+						if(!m.userData.original){
+							m.userData.original=m.material
+							const seeThrough=cloneFinish(m.material)
+							seeThrough.transparent=true
+							seeThrough.opacity=.22
+							seeThrough.depthWrite=false
+							m.userData.faint=seeThrough
+						}
+						m.material=obscure?m.userData.faint:m.userData.original
+					})
+				}
+			}
+		}
+	}
+	// EXACT starter-mech intro piles inside the Junkyard (appended last so old save worldState indices stay valid).
+	// Totals match mechBuildCost exactly: metal 10, wood 4, wires 5, glass 3, battery 2.
+	const introPiles=[]
+	const introSpecs=[
+		{x:-19.3,z:19.2,rot:.3,items:['metal','metal','metal','metal','wood','wood']},
+		{x:-9.5,z:22.8,rot:1.1,items:['metal','metal','metal','wires','wires','wires']},
+		{x:-22.6,z:25.2,rot:2.4,items:['metal','metal','metal','glass','glass']},
+		{x:-15,z:24.4,rot:.8,items:['wood','wood','battery','battery']},
+		{x:-9.3,z:15.5,rot:1.9,items:['wires','wires','glass']}
+	]
+	introSpecs.forEach((spec,i)=>{
+		const m=junkHeaps[i%junkHeaps.length].clone()
+		const ob=add(m,spec.x,spec.z,1.08,spec.rot)
+		makeDestructible(ob,'appliance',500,{scavenge:true,label:'Scrap pile',time:1.4,top:1.6})
+		ob.intro=true
+		ob.yield=spec.items
+		introPiles.push(ob)
+	})
+
+	return {
+		objects,blocks,scrap,destructibles,respawnPool,rescueSites,gate,introPiles,
+		bases:bases.all,structures:bases.structures,
+		update,pad,destroyProp,flashProp,stepFlashes,respawnScrap
+	}
+}

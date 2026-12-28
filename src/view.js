@@ -1,0 +1,1043 @@
+import * as T from 'three'
+import {island,world,yaw,cos,sin,home,storageBin,distance} from './island.js'
+import {group,PI,ball,cyl,disc,glow,bright,bake,box,hoop,TAU,clamp} from './model.js'
+import {shard} from './props.js'
+import {mech,alien,poseAlien} from './actors.js'
+import {crystalDrop} from './power.js'
+import {infusions,modules,materials,survivorRoles,mechBuildTime,cinematicTime,guns} from './survival.js'
+import {survivor,poseSurvivor} from './npc.js'
+import {salvaged} from './salvage.js'
+
+const canvas=document.querySelector('#game')
+const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})
+renderer.shadowMap.enabled=true
+renderer.shadowMap.type=T.PCFSoftShadowMap
+renderer.toneMapping=T.ACESFilmicToneMapping
+renderer.toneMappingExposure=1.06
+
+const scene=new T.Scene()
+const dayFog=new T.Color(0xd5b999),nightFog=new T.Color(0x1f2138)
+scene.background=dayFog.clone()
+scene.fog=new T.Fog(dayFog.clone(),52,152)
+
+const FOV=34
+const camera=new T.PerspectiveCamera(FOV,innerWidth/innerHeight,.5,270)
+camera.rotation.order='YXZ'
+camera.rotation.y=yaw
+camera.rotation.x=-.68
+
+const ambient=new T.HemisphereLight(0xe4ecfa,0x917e6b,1.55)
+const sun=new T.DirectionalLight(0xffe1b5,3.2)
+sun.castShadow=true
+const shadowSize=matchMedia('(pointer: coarse)').matches?1024:2048
+sun.shadow.mapSize.set(shadowSize,shadowSize)
+Object.assign(sun.shadow.camera,{near:1,far:120,left:-28,right:28,top:28,bottom:-28})
+sun.shadow.camera.updateProjectionMatrix()
+sun.shadow.normalBias=.035;sun.shadow.bias=-.00022
+
+const fill=new T.DirectionalLight(0xffbe7a,.48)
+fill.position.set(-15,10,22)
+scene.add(sun,ambient,sun.target,fill)
+
+const map=island(scene)
+let hero=mech(scene,[0,2],{gun:2,drive:1,armor:1,magnet:1},1,0,{core:1,weapon:1,drive:1,shield:1,modules:['boost','burner','rig','plating','sight','radio']})
+hero.root.rotation.y=yaw+.494
+
+const intro=group(scene),cast=[]
+function arrange(u,v,kind,size,angle){
+	const {x,z}=world(u,v)
+	const actor=alien(intro,kind)
+	actor.root.position.set(x,.012,z)
+	actor.root.scale.setScalar(size)
+	actor.root.rotation.y=yaw+angle
+	cast.push(actor)
+}
+arrange(-4.06,-1.58,2,1.08,.47)
+arrange(5.44,-1.08,2,1.12,-.7)
+arrange(-6.02,-5.27,0,1.02,.6)
+arrange(5.37,2.79,0,1.15,-.69)
+arrange(-4.88,4.05,1,.91,.85)
+arrange(7.49,3.72,1,1.03,-.92)
+arrange(-2.93,6.72,3,.83,.5)
+arrange(-6.37,1.25,3,.74,.26)
+arrange(3.6,-4.1,3,.77,-.46)
+arrange(7.96,-2.01,3,.76,-.41)
+arrange(3.98,6.94,2,1.12,-1.55)
+for(const [u,v] of [[-7.07,5.83],[8.43,6.7],[7.64,-5.3]]){
+	const {x,z}=world(u,v)
+	shard(intro).position.set(x,0,z)
+}
+
+const lightL=new T.PointLight(0xd97eff,0,3.2)
+const lightR=new T.PointLight(0xd97eff,3.2,3.2)
+const muzzleL=glow(hero.leftArm.tip,0xdf85ff,0,0,0,1.1)
+const muzzleR=glow(hero.rightArm.tip,0xdf85ff,0,0,0,1.15)
+hero.leftArm.tip.add(lightL)
+hero.rightArm.tip.add(lightR)
+
+const origin={x:0,z:0}
+const tracers=[
+	[0xdf7eff,2.21,2.03,4.96,3.14],
+	[0xff451a,5.26,2.56,1.65,1.38],
+	[0xbeff26,-4.57,3.77,-1.72,1.55],
+	[0xff472a,5.01,-1.19,2.52,-.52],
+].map(([color,u,v,a,b],i)=>{
+	const start=world(u,v),end=world(a,b)
+	const m=createBullet()
+	intro.add(m)
+	m.rotation.y=Math.atan2(end.x-start.x,end.z-start.z)
+	m.children[0].material=bright(color)
+	m.children[2].material.color.set(color)
+	m.scale.setScalar(i===0?.95:.74)
+	return {start,end,m}
+})
+
+const exhaust=[]
+for(let i=0;i<20;i++){
+	const m=ball(scene,new T.MeshBasicMaterial({color:0x66606a,transparent:true,depthWrite:false}),0,0,0,.1,.1,.1,7)
+	m.castShadow=m.receiveShadow=false
+	m.visible=false
+	exhaust.push({m,age:0,life:0,vel:new T.Vector3()})
+}
+let exhaustClock=0,exhaustSide=0
+const exPos=new T.Vector3(),exQuat=new T.Quaternion(),exBack=new T.Vector3(),exSide=new T.Vector3()
+// Exhaust puffs are born at the stack's world position and drift independently in world space.
+function updateExhaust(dt,scale,outGas,shielding){
+	exhaustClock+=dt
+	const gap=.082
+	for(let guard=0;exhaustClock>=gap&&guard<8;guard++){
+		exhaustClock-=gap
+		const side=exhaustSide;exhaustSide^=1
+		let e=exhaust.find(q=>!q.m.visible)
+		if(!e)e=exhaust.reduce((a,b)=>a.life&&a.age/a.life>b.age/b.life?a:b)
+		hero.body.updateWorldMatrix(true,false)
+		exPos.copy(hero.stacks[side]).applyMatrix4(hero.body.matrixWorld)
+		hero.body.getWorldQuaternion(exQuat)
+		exBack.set(0,0,-1).applyQuaternion(exQuat);exBack.y=0;exBack.normalize()
+		exSide.set(1,0,0).applyQuaternion(exQuat);exSide.y=0;exSide.normalize()
+		e.m.position.copy(exPos)
+		e.vel.copy(exBack).multiplyScalar(.5+Math.random()*.55).addScaledVector(exSide,(side?1:-1)*(.2+Math.random()*.22))
+		e.vel.y=.9+Math.random()*.55
+		e.age=0;e.life=1.08+Math.random()*.28
+		e.m.visible=true
+		const purple=shielding&&side===1
+		e.m.material.color.setHex(outGas?0x332f36:purple?0xdc8cff:(side?0xf5e7ce:0x66606a))
+	}
+	for(const e of exhaust){
+		if(!e.m.visible)continue
+		e.age+=dt
+		if(e.age>=e.life){e.m.visible=false;continue}
+		const q=e.age/e.life,drag=Math.exp(-1.25*dt)
+		e.vel.x*=drag;e.vel.z*=drag;e.vel.y=e.vel.y*drag+.2*dt
+		e.m.position.addScaledVector(e.vel,dt)
+		e.m.scale.setScalar(scale*(.085+q*.39))
+		e.m.material.opacity=(outGas?.5:.33)*(1-q)
+	}
+}
+
+// Thrust boost flames: layered additive cones shooting out of the mech's rear when boosting.
+const flames=group(scene)
+const flameParts=[]
+for(const side of [-1,1]){
+	const f=group(flames)
+	const cones=[]
+	for(const [color,op] of [[0xff4a12,.88],[0xffa22a,.92],[0xfff4b8,.96]]){
+		const geo=new T.ConeGeometry(1,1,10,1,true)
+		geo.rotateX(-PI*.5)
+		geo.translate(0,0,-.5)
+		const mat=new T.MeshBasicMaterial({color,transparent:true,opacity:op,depthWrite:false,side:T.DoubleSide})
+		const m=new T.Mesh(geo,mat)
+		m.frustumCulled=false
+		f.add(m);cones.push(m)
+	}
+	const core=glow(f,0xffa733,0,0,0,1.1,.8)
+	flameParts.push({f,cones,core,side})
+}
+const flamePos=new T.Vector3(),flameQuat=new T.Quaternion()
+function updateBoostFlames(p,hero,dt,t,run,infused){
+	let power=0
+	if(run&&!p.dead&&p.equippedMods.includes('boost')){
+		if(p.dash>0)power=1
+		else power=Math.max(0,Math.min(.55,(Math.hypot(p.carryX,p.carryZ)-1.2)/6))
+	}
+	hero.body.updateWorldMatrix(true,false)
+	hero.body.getWorldQuaternion(flameQuat)
+	for(const part of flameParts){
+		const visible=power>.02
+		part.f.visible=visible
+		if(!visible)continue
+		const idx=part.side<0?0:1
+		const anchor=hero.thrusters?.[idx]
+		if(anchor)flamePos.copy(anchor)
+		else flamePos.set(part.side*.5,1.02,-1.22)
+		flamePos.applyMatrix4(hero.body.matrixWorld)
+		part.f.position.copy(flamePos)
+		part.f.quaternion.copy(flameQuat)
+		const flick=.72+.28*Math.sin(t*47+part.side*2.1)+.12*Math.sin(t*93+part.side)
+		const len=(.95+1.6*power)*flick*(hero.root.scale.x/.78)
+		const widths=[.42,.265,.135]
+		part.cones.forEach((m,i)=>{
+			const w=widths[i]*(.6+.55*power)*(.9+.12*Math.sin(t*61+i))
+			m.scale.set(w,w,len*(.82+.18*power)*(1-.17*i))
+			m.material.color.setHex(infused?[0x7a3dff,0xc987ff,0xffe6ff][i]:[0xff4a12,0xffa22a,0xfff4b8][i])
+			m.material.opacity=(i===0?.78:i===1?.86:.95)*(.42+.58*power)
+		})
+		part.core.position.z=-len*.28
+		part.core.scale.setScalar((.45+1.0*power)*flick)
+		part.core.material.color.setHex(infused?0xb078ff:0xffa733)
+		part.core.material.opacity=.5*power
+	}
+}
+
+const playerModel=survivor(scene,'player')
+const npcModels=new Map()
+function updateNpcs(game,t,show){
+	for(const n of game.npcs||[]){
+		let m=npcModels.get(n.key)
+		if(!m){m=survivor(scene,n.key);npcModels.set(n.key,m)}
+		if(!show){m.root.visible=false;continue}
+		const info=survivorRoles[n.key]
+		if(n.state==='saved'){
+			// Rescued survivors stay at the Junkyard, standing around the pad & workshop and turning to watch the mech.
+			m.root.visible=true
+			m.root.position.set(n.x,.036,n.z)
+			let heading=n.heading||0
+			const pl=game.p
+			if(pl){const dx=pl.x-n.x,dz=pl.z-n.z;if(dx*dx+dz*dz<144)heading+=(Math.atan2(dx,dz)-heading)*(1-Math.exp(-2.4))}
+			m.root.rotation.y=heading
+			poseSurvivor(m,false,t,false)
+			m.beacon.visible=false
+			continue
+		}
+		m.root.visible=true
+		if(n.state==='stranded'){
+			m.root.position.set(n.x,(n.site?.roofY??n.roofY??0)+.02,n.z)
+			m.root.rotation.y=n.heading
+			poseSurvivor(m,false,t,false)
+			m.beacon.visible=true
+			m.beacon.scale.setScalar(1.5+.25*Math.sin(t*4.2+m.phase))
+			m.beacon.material.color.setHex(info?.color??0xffd24a)
+			m.beacon.material.opacity=.5+.25*Math.sin(t*4.2+m.phase)
+		}else{
+			m.root.position.set(n.x,.03,n.z)
+			m.root.rotation.y=n.heading
+			if(n.state==='down'){
+				const amt=1-Math.max(0,Math.min(1,n.downTimer/Math.max(.1,n.downMax||7)))
+				poseSurvivor(m,false,t,true,amt)
+				m.beacon.visible=true
+				m.beacon.scale.setScalar(1.25)
+				m.beacon.material.color.setHex(0xff4b3b)
+				m.beacon.material.opacity=.45+.25*Math.sin(t*10+m.phase)
+			}else{
+				poseSurvivor(m,n.moving>.5,t,false)
+				m.beacon.visible=false
+			}
+		}
+	}
+}
+
+const remotePeerViews=new Map()
+function updateRemotePeers(game,t,dt,show,radius){
+	const peers=game.peers
+	for(const [id,v] of remotePeerViews.entries()){
+		if(!peers||!peers.has(id)){
+			retire(v.rig)
+			v.ring.removeFromParent()
+			v.shield.removeFromParent()
+			remotePeerViews.delete(id)
+		}
+	}
+	if(!peers||!peers.size)return
+	const shAngle=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a))
+	const blend=1-Math.exp(-16*dt)
+	for(const [id,r] of peers.entries()){
+		const rArms=Array.isArray(r.arms)&&r.arms.length===2?r.arms:[-1,-1]
+		const rLevels=r.levels||{gun:0,drive:0,armor:0,magnet:0}
+		const rMods={
+			core:r.infusions?.weapon?1:0,
+			weapon:(r.infusions?.weapon&&r.energy)?1:0,
+			drive:r.infusions?.drive?1:0,
+			shield:r.infusions?.shield?1:0,
+			modules:r.equippedMods||[],
+		}
+		const key=[rArms[0],rArms[1],r.legs||0,r.chassis||0,rLevels.gun||0,rLevels.drive||0,rLevels.armor||0,rLevels.magnet||0,rMods.core,rMods.weapon,rMods.drive,rMods.shield,[...(r.equippedMods||[])].sort().join(',')].join(':')
+		let v=remotePeerViews.get(id)
+		if(!v||v.key!==key){
+			if(v)retire(v.rig)
+			const ring=v?v.ring:hoop(scene,bright(r.color||0x63fff0),0,.09,0,1.42,.05,true,32)
+			const shield=v?v.shield:new T.Mesh(shieldBubble.geometry,shieldBubble.material.clone())
+			if(!v)scene.add(shield)
+			const rig=mech(scene,rArms,rLevels,r.legs||0,r.chassis||0,rMods)
+			const mL=glow(rig.leftArm.tip,rig.leftArm.color,0,0,0,1.05)
+			const mR=glow(rig.rightArm.tip,rig.rightArm.color,0,0,0,1.05)
+			mL.visible=false;mR.visible=false
+			v={key,rig,mL,mR,ring,shield}
+			remotePeerViews.set(id,v)
+		}
+		r.rx=(r.rx??r.x)+(r.x-(r.rx??r.x))*blend
+		r.rz=(r.rz??r.z)+(r.z-(r.rz??r.z))*blend
+		r.rHeading=(r.rHeading??r.heading??0)+shAngle(r.rHeading??r.heading??0,r.heading??0)*blend
+		r.rYaw=(r.rYaw??r.yaw??0)+shAngle(r.rYaw??r.yaw??0,r.yaw??0)*blend
+		r.rWalk=(r.rWalk??r.walk??0)+((r.walk??0)-(r.rWalk??r.walk??0))*blend
+
+		const vis=show&&!r.dead&&!r.onFoot&&Math.hypot(r.rx-game.p.x,r.rz-game.p.z)<radius+14
+		v.rig.root.visible=vis
+		v.ring.visible=vis
+		v.shield.visible=vis&&(r.shield||0)>0
+		if(!vis)continue
+
+		const onWalk=Math.min(Math.abs(r.rx),Math.abs(r.rz))>4.41&&Math.max(Math.abs(r.rx),Math.abs(r.rz))<15.4&&Math.min(Math.abs(r.rx),Math.abs(r.rz))<7.7
+		const padH=.149*clamp((2.89-distance({x:r.rx,z:r.rz},home))/.33,0,1)
+		const posY=onWalk?.198:.036+padH
+		v.rig.root.scale.setScalar(.78)
+		v.rig.root.position.set(r.rx,posY,r.rz)
+		v.rig.root.rotation.y=r.rHeading
+		v.rig.body.position.y=v.rig.base.pose(r.rWalk/.78,r.gait||0,r.rHeading)+Math.sin(t*2.1+1.3)*.017
+		const pTwist=v.rig.poseArms?v.rig.poseArms(r.rWalk/.78,r.gait||0,r.legs||0,r.punchL||0,r.punchR||0,r.kickL||0,r.kickR||0,t):0
+		v.rig.body.rotation.y=(r.rYaw-r.rHeading)+pTwist
+		v.rig.body.rotation.z=v.rig.base.roll||0
+		if(v.rig.leftArm.rotor)v.rig.leftArm.rotor.rotation.z+=dt*(r.kickL||0)*14
+		if(v.rig.rightArm.rotor)v.rig.rightArm.rotor.rotation.z+=dt*(r.kickR||0)*14
+		const hL=v.rig.leftArm.isGun,hR=v.rig.rightArm.isGun
+		v.mL.visible=(hL&&(r.kickL||0)>.06)||(!hL&&(r.punchL||0)>.15)
+		v.mR.visible=(hR&&(r.kickR||0)>.06)||(!hR&&(r.punchR||0)>.15)
+		v.mL.scale.setScalar(hL?(.9+(r.kickL||0)*2):((r.punchL||0)*1.6))
+		v.mR.scale.setScalar(hR?(.9+(r.kickR||0)*2):((r.punchR||0)*1.6))
+
+		v.ring.position.set(r.rx,posY+.06,r.rz)
+		if(v.shield.visible){
+			v.shield.position.set(r.rx,1.55+padH,r.rz)
+			v.shield.rotation.y=t*.55
+			v.shield.rotation.x=t*.23
+			v.shield.material.opacity=.08+.1*((r.shield||0)/Math.max(1,r.shieldMax||40))
+		}
+	}
+}
+
+export {map,camera,canvas}
+const hitLight=new T.PointLight(0xffb13c,0,9)
+scene.add(hitLight)
+// Twin headlight beams — ONLY exist when the Twin headlights module is equipped (no default mech point light!).
+const headlightBeams=[-1,1].map(()=>{
+	const sp=new T.SpotLight(0xffe6b4,0,30,Math.PI/5.4,.62,1.45)
+	sp.castShadow=false
+	sp.visible=false
+	scene.add(sp,sp.target)
+	return sp
+})
+
+const enemies=[[],[],[],[]],infusedEnemies=[[],[],[],[]],bullets=[],crystals=[],particles=[]
+// Crystal-dropping aliens (Crushers + Tier 2+ elites) render the purple-infused variant with crystals & halos.
+const dropsCrystal=e=>e.k===2||!!e.elite||(e.tier||0)>=2
+const lootPools={metal:[],wood:[],wires:[],glass:[],battery:[],gas:[]}
+const flyingFlows=[]
+const heroCache=new Map([['intro',hero]])
+let lastModel='intro',kicks=[0,0],punchFlashes=[0,0],shake=0,flash=0
+
+const dust=group(scene)
+for(let i=0;i<130;i++)ball(dust,0xffe4a0,Math.random()*44-22,Math.random()*8,Math.random()*44-22,.022,.022,.022,5)
+bake(dust).castShadow=false
+
+const shieldBubble=new T.Mesh(
+	new T.IcosahedronGeometry(2.15,1),
+	new T.MeshBasicMaterial({color:0xd875ff,wireframe:true,transparent:true,opacity:.22,depthWrite:false,blending:T.AdditiveBlending})
+)
+shieldBubble.visible=false
+scene.add(shieldBubble)
+
+const marker=hoop(scene,bright(0xffde66),0,.21,0,1.75,.042,true,36)
+const spark=glow(scene,0xffab45,0,0,0,3)
+
+// New-game cinematic camera path: city -> alien stronghold -> trapped rooftop survivor -> Junkyard -> gameplay camera.
+function cineSample(t,p){
+	const base0=map.bases?.[0]||{x:0,z:0}
+	const site=map.rescueSites?.[0]||{x:0,z:0,roofX:0,roofZ:0,roofY:2}
+	const sx=site.roofX??site.x,sz=site.roofZ??site.z,sy=(site.roofY??2)+1.35
+	const pitch=.71,tanHalf=Math.tan(FOV*PI/360),asp=innerWidth/Math.max(1,innerHeight)
+	const vh=Math.max(12.2,10.6/asp),dist=vh/(2*tanHalf)
+	const cfx=-sin*Math.cos(pitch),cfy=-Math.sin(pitch),cfz=-cos*Math.cos(pitch)
+	const fp={x:p.x-cfx*dist,y:.85-cfy*dist,z:p.z-cfz*dist}
+	const keys=[
+		{t:0,   pos:{x:19,y:21,z:27},              target:{x:0,y:1.2,z:2}},
+		{t:2.4, pos:{x:7,y:8,z:14},               target:{x:0,y:1.2,z:0}},
+		{t:3.9, pos:{x:base0.x+22,y:13,z:base0.z+25}, target:{x:base0.x,y:2.6,z:base0.z}},
+		{t:6.0, pos:{x:base0.x+10,y:7.4,z:base0.z+16}, target:{x:base0.x,y:2.8,z:base0.z}},
+		{t:7.3, pos:{x:site.x+14,y:9.4,z:site.z+16},   target:{x:sx,y:sy,z:sz}},
+		{t:9.2, pos:{x:site.x+6.2,y:6.6,z:site.z+9.4}, target:{x:sx,y:sy+.15,z:sz}},
+		{t:10.6,pos:{x:home.x+17,y:19,z:home.z+24}, target:{x:home.x,y:1.2,z:home.z}},
+		{t:13.4,pos:fp, target:{x:p.x,y:.85,z:p.z}},
+		{t:cinematicTime,pos:fp,target:{x:p.x,y:.85,z:p.z}}
+	]
+	let i=0
+	while(i<keys.length-2&&t>=keys[i+1].t)i++
+	const a=keys[i],b=keys[i+1]
+	const u=Math.max(0,Math.min(1,(t-a.t)/Math.max(.001,b.t-a.t)))
+	const e=u*u*(3-2*u)
+	const L=(A,B)=>A+(B-A)*e
+	return {
+		pos:{x:L(a.pos.x,b.pos.x),y:L(a.pos.y,b.pos.y),z:L(a.pos.z,b.pos.z)},
+		target:{x:L(a.target.x,b.target.x),y:L(a.target.y,b.target.y),z:L(a.target.z,b.target.z)}
+	}
+}
+
+const v3=new T.Vector3(),rayOrigin=new T.Vector3(),rayDir=new T.Vector3()
+const camForward=new T.Vector3(),camRight=new T.Vector3(),camUp=new T.Vector3()
+
+export function project(x,y,z){
+	v3.set(x,y,z).project(camera)
+	return [(v3.x*.5+.5)*innerWidth,(.5-v3.y*.5)*innerHeight]
+}
+
+export function aimAngle(p,mouse){
+	for(const o of map.structures){
+		if(o.dead||distance(o,p)>26)continue
+		const [u,v]=project(o.x,.95,o.z)
+		const top=project(o.x,o.top,o.z)[1]
+		const edge=Math.abs(project(o.x+o.r*cos,.95,o.z-o.r*sin)[0]-u)
+		if(Math.abs(mouse.x-u)<Math.max(18,edge)&&mouse.y>top&&mouse.y<v+10){
+			return Math.atan2(o.x-p.x,o.z-p.z)
+		}
+	}
+	const nx=(mouse.x/Math.max(1,innerWidth))*2-1
+	const ny=1-(mouse.y/Math.max(1,innerHeight))*2
+	rayOrigin.copy(camera.position)
+	rayDir.set(nx,ny,.5).unproject(camera).sub(rayOrigin).normalize()
+	if(Math.abs(rayDir.y)>1e-4){
+		const t=(.95-rayOrigin.y)/rayDir.y
+		if(t>0){
+			const tx=rayOrigin.x+rayDir.x*t,tz=rayOrigin.z+rayDir.z*t
+			return Math.atan2(tx-p.x,tz-p.z)
+		}
+	}
+	const [x,y]=project(p.x,.95,p.z)
+	const dx=mouse.x-x,dy=(mouse.y-y)/-Math.sin(camera.rotation.x)
+	return Math.atan2(dx*cos+dy*sin,dy*cos-dx*sin)
+}
+
+export function effect(type,data){
+	if(type==='shake'||type==='fire')shake=Math.max(data.strength,shake)
+	if(type==='fire'){
+		const side=data.armSide??1
+		kicks[side]=1
+	}
+	if(type==='punch'){
+		punchFlashes[data.armSide??1]=1
+	}
+	if(type==='hurt'){shake=.22;flash=.28}
+	if((type==='unloadFlow'||type==='scavengeFlow')&&data?.items?.length){
+		// Spawn 3D resource models: unloading arcs out of the mech into the STORAGE container,
+		// scavenging arcs the salvaged parts from the wreck into the mech!
+		const toMech=type==='scavengeFlow',spread=Math.max(.55,(data.from?.r||1)*.95)
+		data.items.forEach((kind,idx)=>{
+			const meshObj=createPartLoot(kind)
+			meshObj.visible=false
+			meshObj.scale.setScalar(.88)
+			const from=data.from||home
+			flyingFlows.push({
+				m:meshObj,toMech,
+				delay:idx*(toMech?.06:.065),
+				progress:0,
+				sx:from.x+(Math.random()-.5)*(toMech?spread:.45),
+				sz:from.z+(Math.random()-.5)*(toMech?spread:.45),
+				sy:.62+Math.random()*.55,
+				tx:storageBin.x+(Math.random()-.5)*.7,
+				tz:storageBin.z+(Math.random()-.5)*1.4,
+				ox:(Math.random()-.5)*.55,
+				oz:(Math.random()-.5)*.55,
+				arc:Math.random()*.5,
+				color:toMech?(materials[kind]?.color??0xffcf58):0xffcf58,
+				spinX:(Math.random()-.5)*9,
+				spinY:4+Math.random()*6,
+			})
+		})
+	}
+	if(type==='burst'){
+		for(let i=0;i<data.n;i++){
+			let m=particles.find(q=>!q.visible)
+			if(!m){
+				if(particles.length>=120)break
+				m=box(scene,bright(0xffffff),0,0,0,.1,.1,.1)
+				m.castShadow=false;particles.push(m)
+			}
+			m.visible=true
+			m.material=bright(data.color)
+			m.position.set(data.x,.73+Math.random()*.56,data.z)
+			const a=Math.random()*TAU,vel=1+Math.random()*4.2
+			m.userData={dx:Math.sin(a)*vel,dz:Math.cos(a)*vel,v:Math.random()*5,ttl:.19+Math.random()*.37}
+		}
+		if(data.n>7){
+			spark.material.color.setHex(data.color)
+			spark.position.set(data.x,1,data.z)
+			hitLight.color.setHex(data.color)
+			hitLight.position.copy(spark.position)
+			hitLight.intensity=8.5
+		}
+	}
+}
+
+function updateUnloadFlows(dt,p){
+	for(let i=flyingFlows.length-1;i>=0;i--){
+		const f=flyingFlows[i]
+		if(f.delay>0){
+			f.delay-=dt
+			continue
+		}
+		f.m.visible=true
+		f.progress+=dt*(f.toMech?1.9:1.55)
+		const u=Math.min(1,f.progress)
+		if(f.toMech){
+			// Scavenged parts arc from the wreck into the moving mech.
+			const tx=p.x+f.ox,tz=p.z+f.oz
+			f.m.position.set(f.sx+(tx-f.sx)*u,f.sy*(1-u)+1.42*u+Math.sin(u*PI)*(1.45+f.arc),f.sz+(tz-f.sz)*u)
+			f.m.rotation.x+=dt*f.spinX
+			f.m.rotation.y+=dt*f.spinY
+			f.m.scale.setScalar(.88-.3*u)
+			if(f.progress>=1){
+				f.m.removeFromParent()
+				effect('burst',{x:p.x,z:p.z,color:f.color,n:3})
+				flyingFlows.splice(i,1)
+			}
+			continue
+		}
+		const x=f.sx+(f.tx-f.sx)*u
+		const z=f.sz+(f.tz-f.sz)*u
+		const y=1.95*(1-u)+storageBin.y*u+Math.sin(u*PI)*2.25
+		f.m.position.set(x,y,z)
+		f.m.rotation.x+=dt*f.spinX
+		f.m.rotation.y+=dt*f.spinY
+		f.m.scale.setScalar(.92-.22*u)
+		if(f.progress>=1){
+			f.m.removeFromParent()
+			effect('burst',{x:f.tx,z:f.tz,color:0xffcf58,n:4})
+			flyingFlows.splice(i,1)
+		}
+	}
+}
+
+function retire(model){
+	model.root.removeFromParent()
+	const meshes=new Set()
+	model.root.traverse(m=>{
+		if(m.userData.fixed&&!m.userData.shared)meshes.add(m.geometry)
+		if(m.material?.map)m.material.dispose()
+		if(m.isInstancedMesh)m.dispose()
+	})
+	for(const geometry of meshes)geometry.dispose()
+}
+
+function switchModel(key,arms,levels,legs,chassis,mods){
+	if(lastModel===key)return
+	hero.root.visible=false
+	if(!heroCache.has(key))heroCache.set(key,mech(scene,arms,levels,legs,chassis,mods))
+	lastModel=key
+	hero=heroCache.get(key)
+	hero.root.visible=true
+	hero.leftArm.tip.add(lightL,muzzleL)
+	hero.rightArm.tip.add(lightR,muzzleR)
+	if(key!=='intro'){
+		heroCache.delete(key)
+		heroCache.set(key,hero)
+		if(heroCache.size>9){
+			const stale=[...heroCache.keys()][1]
+			retire(heroCache.get(stale))
+			heroCache.delete(stale)
+		}
+	}
+	lightL.color.set(hero.leftArm.color)
+	muzzleL.material.color.set(hero.leftArm.color)
+	lightR.color.set(hero.rightArm.color)
+	muzzleR.material.color.set(hero.rightArm.color)
+}
+
+// Flamethrower puffs: additive fireballs that grow, drift and fade over their short life.
+const flameShotPool=[]
+const flameShotGeo=new T.IcosahedronGeometry(.5,1)
+function createFlameShot(){
+	const g=group(scene)
+	const outer=new T.Mesh(flameShotGeo,new T.MeshBasicMaterial({color:0xff7a1e,transparent:true,opacity:.6,depthWrite:false,blending:T.AdditiveBlending}))
+	const inner=new T.Mesh(flameShotGeo,new T.MeshBasicMaterial({color:0xffd35a,transparent:true,opacity:.85,depthWrite:false,blending:T.AdditiveBlending}))
+	inner.position.z=.26
+	outer.frustumCulled=inner.frustumCulled=false
+	g.add(outer,inner);g.visible=false
+	return {g,outer,inner}
+}
+function updateObjects(game,show,t,dt,radius){
+	const {p}=game
+	const counts=[0,0,0,0],infusedCounts=[0,0,0,0]
+	if(show)for(const e of game.enemies){
+		if(e.dead||distance(p,e)>radius)continue
+		const crystal=dropsCrystal(e)
+		const pool=crystal?infusedEnemies:enemies
+		const count=crystal?infusedCounts:counts
+		const bin=pool[e.k],i=count[e.k]++
+		const m=bin[i]??(bin[i]=alien(scene,e.k,crystal))
+		m.root.visible=true
+		m.root.position.set(e.x,.02,e.z)
+		m.root.rotation.y=e.yaw
+		poseAlien(m,e.t,e.gait??.25,e.flash>0||(e.burn||0)>0)
+	}
+	for(let k=0;k<4;k++){
+		for(let j=counts[k];j<enemies[k].length;j++)enemies[k][j].root.visible=false
+		for(let j=infusedCounts[k];j<infusedEnemies[k].length;j++)infusedEnemies[k][j].root.visible=false
+	}
+
+	let i=0,fIdx=0
+	if(show)for(const o of game.shots){
+		if(o.flame){
+			const fp=flameShotPool[fIdx]??(flameShotPool[fIdx]=createFlameShot())
+			fIdx++
+			const total=Math.max(.05,o.maxLife??(o.life+.0001))
+			const u=clamp(1-o.life/total,0,1)
+			const sz=(.42+1.15*u)*(.88+.16*Math.sin((o.x+o.z)*2.7+o.age*21))
+			fp.g.visible=true
+			fp.g.position.set(o.x,.92+.38*u,o.z)
+			fp.g.rotation.set(o.age*1.7+o.x,o.age*2.3+o.z,o.age*1.1)
+			fp.g.scale.setScalar(sz)
+			fp.outer.material.color.setHex(o.color)
+			fp.outer.material.opacity=.5*(1-.42*u)
+			fp.inner.material.color.setHex(o.energy?0xfbe5ff:0xfff0a6)
+			fp.inner.material.opacity=.82*(1-.55*u)
+			fp.inner.scale.setScalar(.62+.2*Math.sin(o.age*31+o.z))
+			continue
+		}
+		const g=bullets[i]??(bullets[i]=createBullet())
+		i++
+		g.visible=true;g.rotation.y=o.angle
+		if(o.footShot||o.turretShot){
+			// Player pistol rounds & roof-turret rounds are already in world space at hand/turret height.
+			const h=o.turretShot?2.86:1.02
+			g.position.set(o.x,h,o.z)
+			g.scale.set(o.turretShot?.5:.56,o.turretShot?.5:.56,o.turretShot?.7:.72)
+		}else{
+			const a=clamp(1-o.age*9,0,1)
+			const armSign=o.friendly?(o.armSide===0?-1:1):0
+			const side=armSign*a*.88*hero.root.scale.x
+			g.position.set(o.x+Math.cos(o.angle)*side,.91+(o.friendly?a*((hero.body.position.y+.57)*hero.root.scale.y-.91):0),o.z-Math.sin(o.angle)*side)
+			g.scale.set(o.friendly?(o.energy?.96:.78):1.32,o.friendly?.88:1.32,o.friendly?(o.energy?1.18:1.05):1.32)
+		}
+		g.children[0].material=bright(o.color)
+		g.children[1].material=bright(o.energy?0xfbe5ff:0xfffbe1)
+		g.children[2].material.color.set(o.color)
+	}
+	while(i<bullets.length)bullets[i++].visible=false
+	while(fIdx<flameShotPool.length)flameShotPool[fIdx++].g.visible=false
+
+	const poolCounts={metal:0,wood:0,wires:0,glass:0,battery:0,gas:0}
+	let cIdx=0
+	if(show)for(const o of game.loot){
+		if(distance(o,p)>radius)continue
+		if(o.type==='crystal'){
+			const c=crystals[cIdx]??(crystals[cIdx]=crystalDrop(scene))
+			cIdx++
+			c.g.visible=true
+			c.g.position.set(o.x,0,o.z)
+			c.step(t,o.x*1.7+o.z)
+		}else{
+			const key=lootPools[o.type]?o.type:'metal'
+			const bin=lootPools[key],idx=poolCounts[key]++
+			const g=bin[idx]??(bin[idx]=createPartLoot(key))
+			g.visible=true
+			g.position.set(o.x,.31+.06*Math.sin(t*3.1+o.x),o.z)
+			g.rotation.y=o.z+t*.85
+		}
+	}
+	for(const [key,bin] of Object.entries(lootPools)){
+		for(let k=poolCounts[key];k<bin.length;k++)bin[k].visible=false
+	}
+	while(cIdx<crystals.length)crystals[cIdx++].g.visible=false
+
+	for(const m of particles){
+		if(!m.visible)continue
+		const q=m.userData
+		q.ttl-=dt
+		q.v-=16*dt
+		m.rotation.x+=dt*6;m.rotation.z+=dt*8
+		m.position.x+=q.dx*dt;m.position.y+=q.v*dt;m.position.z+=q.dz*dt
+		m.scale.setScalar(Math.min(.185,q.ttl*.68))
+		if(!show||q.ttl<=0||m.position.y<.02)m.visible=false
+	}
+}
+
+function createBullet(){
+	const g=group(scene)
+	ball(g,bright(0xffd475),0,0,-.21,.12,.11,.48,8)
+	ball(g,bright(0xfffbe1),0,.016,0,.095,.1,.27,8)
+	glow(g,0xffd475,0,0,0,1.12)
+	return g
+}
+
+function createPartLoot(kind){
+	const g=group(scene)
+	if(kind==='gas'){
+		salvaged(g,'jerry_can_with_nozzle',0,-.24,0,.86,.3)
+		glow(g,0xff5238,0,.1,0,1.28,.55)
+		return g
+	}
+	if(kind==='wood'){
+		cyl(g,0x9e6438,-.12,-.04,0,.11,.74,.11,7).rotation.set(PI*.5,.22,.1)
+		cyl(g,0xbc7e49,.12,-.02,.04,.10,.72,.10,7).rotation.set(PI*.5,-.28,-.08)
+		box(g,0xd49b62,0,.11,0,.66,.09,.22).rotation.set(.1,.45,.08)
+		bake(g)
+		glow(g,0xd48b48,0,.06,0,1.12,.42)
+		return g
+	}
+	if(kind==='wires'){
+		cyl(g,0x48444c,0,.02,0,.22,.28,.22,10)
+		cyl(g,0xe67335,0,.02,0,.19,.21,.19,10)
+		for(const h of [-.11,.15])cyl(g,0x8a8278,0,h,0,.25,.04,.25,10)
+		hoop(g,0xd9412c,.1,.08,.08,.22,.032,true,12)
+		hoop(g,0x3f8ac4,-.08,.05,-.06,.2,.028,false,12)
+		bake(g)
+		glow(g,0xf57c3c,0,.06,0,1.18,.48)
+		return g
+	}
+	if(kind==='glass'){
+		box(g,0x82ebff,-.06,.04,0,.54,.36,.05).rotation.set(.35,.4,-.2)
+		box(g,0xc9f9ff,.12,.08,.08,.42,.28,.045).rotation.set(-.28,-.5,.32)
+		disc(g,0x5fd4eb,0,-.05,-.1,.18,.06,10)
+		bake(g)
+		glow(g,0x78ecff,0,.07,0,1.24,.56)
+		return g
+	}
+	if(kind==='battery'){
+		box(g,0x2a2d36,0,0,0,.54,.36,.36,.03)
+		box(g,0xdfad2c,0,.15,0,.56,.08,.38,.02)
+		cyl(g,0xd93829,.15,.24,.08,.055,.11,.055,8)
+		cyl(g,0xc4c9cc,-.15,.24,.08,.055,.11,.055,8)
+		bake(g)
+		glow(g,0xa8f244,0,.08,0,1.22,.52)
+		return g
+	}
+	box(g,0x646e78,0,-.08,0,.7,.15,.44,.03).rotation.y=-.4
+	box(g,0xd98636,-.1,.06,0,.4,.12,.62,.02).rotation.set(.16,.34,-.22)
+	box(g,0xbcc2be,.1,.13,.01,.58,.09,.24).rotation.set(.26,-.38,.66)
+	bake(g)
+	glow(g,0xffb238,0,.07,0,1.18,.44)
+	return g
+}
+
+const daylight=new T.Color(0xffe0b2),moon=new T.Color(0x889cff)
+const daySky=new T.Color(0xdbe7fa),nightSky=new T.Color(0x6e80c4)
+const dayGround=new T.Color(0x988370),nightGround=new T.Color(0x52416a)
+
+function bayBounds(rig){
+	if(rig.bayBounds)return rig.bayBounds
+	rig.root.position.set(0,0,0)
+	rig.root.rotation.set(0,0,0)
+	rig.root.scale.setScalar(1)
+	rig.poseArms?.(0,0,0,0,0,0,0,0)
+	rig.root.updateWorldMatrix(true,true)
+	const inverse=rig.root.matrixWorld.clone().invert(),local=new T.Matrix4()
+	let sq=1.8**2,minY=0,maxY=3.2
+	rig.root.traverse(obj=>{
+		if(!obj.isMesh||obj.material.map||obj.material.side===T.BackSide)return
+		if(obj.isInstancedMesh){
+			const inst=new T.Matrix4(),attr=obj.geometry.attributes.position
+			for(let n=0;n<obj.count;n++){
+				obj.getMatrixAt(n,inst)
+				local.multiplyMatrices(inverse,obj.matrixWorld).multiply(inst)
+				for(let i=0;i<attr.count;i++){
+					v3.fromBufferAttribute(attr,i).applyMatrix4(local)
+					sq=Math.max(sq,v3.x*v3.x+v3.z*v3.z)
+					minY=Math.min(minY,v3.y);maxY=Math.max(maxY,v3.y)
+				}
+			}
+			return
+		}
+		local.multiplyMatrices(inverse,obj.matrixWorld)
+		const attr=obj.geometry.attributes.position
+		for(let i=0;i<attr.count;i++){
+			v3.fromBufferAttribute(attr,i).applyMatrix4(local)
+			sq=Math.max(sq,v3.x*v3.x+v3.z*v3.z)
+			minY=Math.min(minY,v3.y);maxY=Math.max(maxY,v3.y)
+		}
+	})
+	rig.bayBounds={r:Math.sqrt(sq),minY,maxY}
+	return rig.bayBounds
+}
+
+let W=0,H=0
+export function render(game,mode,t,dt,preview=0){
+	const {p}=game
+	const menu=mode==='title'||mode==='help'
+	const shop=['build','garage','weapons','legs','chassis','infuse'].includes(mode)
+	const run=!menu&&!shop
+	const aspect=innerWidth/Math.max(1,innerHeight)
+	const narrow=aspect<=.88
+
+	const legs=mode==='legs'?preview:p.legs
+	const chassis=mode==='chassis'?preview:p.chassis
+
+	// Determine arm weapons (including live preview on the selected arm in the Workshop Guns tab!)
+	let arms=mode==='build'?[-1,-1]:[p.arms[0],p.arms[1]]
+	if(mode==='weapons'){
+		const slot=game.selectedArm??1
+		arms=[p.arms[0],p.arms[1]]
+		arms[slot]=preview>=0&&preview<guns.length?preview:-1
+	}
+
+	let levels=p.levels,shownMods=p.equippedMods
+	if(mode==='garage'&&modules[preview]){
+		const previewMods=new Set(p.equippedMods)
+		previewMods.add(modules[preview].key)
+		shownMods=[...previewMods]
+		const has=k=>previewMods.has(k)
+		levels={
+			gun:(has('sight')?1:0)+(has('feeder')?2:0),
+			armor:(has('plating')?1:0)+(has('cage')?2:0),
+			drive:has('servos')?2:0,
+			magnet:(has('rig')?2:0)+(has('tank')&&!has('rig')?1:0),
+		}
+	}
+
+	const previewKey=mode==='infuse'?infusions[preview]?.key:null
+	const hasCore=!!(p.infusions.weapon||previewKey==='weapon')
+	const mods={
+		core:hasCore?1:0,
+		weapon:(previewKey==='weapon'||(p.infusions.weapon&&p.energy))?1:0,
+		drive:(p.infusions.drive||previewKey==='drive')?1:0,
+		// Shield reactor visuals now come from the equipped Flux shield emitter module (or its preview/infusion unlock preview).
+		shield:(shownMods.includes('shield')||previewKey==='shield')?1:0,
+		modules:shownMods,
+	}
+	const modelKey=menu?'intro':[arms[0],arms[1],legs,chassis,...Object.values(levels),mods.core,mods.weapon,mods.drive,mods.shield,[...shownMods].sort().join(',')].join(':')
+	switchModel(modelKey,arms,levels,legs,chassis,mods)
+
+	if(innerWidth!==W||innerHeight!==H){
+		W=innerWidth;H=innerHeight
+		renderer.setPixelRatio(Math.min(devicePixelRatio,Math.sqrt(2600000/Math.max(1,W*H)),2))
+		renderer.setSize(W,H)
+	}
+
+	const buildMode=mode==='build'
+	const bounds=shop?bayBounds(buildMode?playerModel:hero):null
+	const scale=menu?1.06:shop?1.05:.78
+	hero.root.scale.setScalar(scale)
+	const cine=run&&p.cinematic>0?cineSample(p.cinematic,p):null
+	const at=cine?{x:cine.target.x,z:cine.target.z}:(shop?home:run?p:origin),night=run?game.night:0
+	// On-foot in the open world: the camera follows the survivor (at = p) while the mech stands/follows at its own spot.
+	const outerFoot=run&&p.onFoot&&!!p.hasMech
+	const heroAt=outerFoot?{x:p.mechX,z:p.mechZ}:at
+	const heroHeading=outerFoot?p.mechHeading:p.heading
+	const heroYaw=outerFoot?p.mechYaw:p.yaw
+	const heroGait=outerFoot?p.mechGait:p.gait
+	const heroWalk=outerFoot?p.mechWalk:p.walk
+	const onWalk=run&&Math.min(Math.abs(heroAt.x),Math.abs(heroAt.z))>4.41&&Math.max(Math.abs(heroAt.x),Math.abs(heroAt.z))<15.4&&Math.min(Math.abs(heroAt.x),Math.abs(heroAt.z))<7.7
+	const padHeight=shop?.149:run?.149*clamp((2.89-distance(heroAt,home))/.33,0,1):0
+	const basePosY=onWalk?.198:.036+padHeight
+	hero.root.position.set(heroAt.x,basePosY,heroAt.z)
+	hero.root.rotation.y=menu?yaw+.45+.042*Math.sin(t*.72):shop?yaw+.08+(game.previewYaw||0):heroHeading
+	const montage=run&&p.montage>0?Math.min(1,p.montage/mechBuildTime):0
+	const montageStep=montage>0?Math.min(11,Math.floor(p.montage/.27)):0
+	const montageStage=montage>0?Math.floor(montageStep/4):-1
+	if(montage>0){
+		hero.root.position.set(home.x,basePosY,home.z)
+		hero.root.rotation.y=.5
+		hero.root.scale.setScalar(scale)
+	}
+
+	const demo=mode==='legs'
+	const gait=run?heroGait:demo?1:0
+	const walkDist=run?heroWalk/scale:demo?t*1.85:0
+	hero.body.position.y=hero.base.pose(walkDist,gait,run?heroHeading:0)+(shop?0:Math.sin(t*2.1)*.017)
+
+	// Pose lumbering swinging & punching arms + bipedal torso weight sway!
+	const punchTwist=hero.poseArms
+		?hero.poseArms(walkDist,gait,legs,run?p.punchAnim[0]:0,run?p.punchAnim[1]:0,kicks[0],kicks[1],shop?0:t)
+		:0
+	const scavYaw=run&&p.scavengeTarget?Math.atan2(p.scavengeTarget.x-p.x,p.scavengeTarget.z-p.z):heroYaw
+	const bodyYaw=run?(outerFoot?heroYaw:scavYaw)-heroHeading:0
+	hero.body.rotation.y=bodyYaw+punchTwist
+	hero.body.rotation.z=run||demo?(hero.base.roll||0):0
+	// Roof sentry turret tracks aliens independently of the hull.
+	if(hero.turret){
+		let ta=(p.turretAim||0)-(heroHeading+hero.body.rotation.y)
+		ta=Math.atan2(Math.sin(ta),Math.cos(ta))
+		hero.turret.rotation.y=run?ta:0
+	}
+
+	// Stop-motion assembly: fixed camera, legs first -> body/cab -> arms, snapped in 12 discrete beats.
+	const armBaseYL=hero.leftArm.baseY??1.56,armBaseYR=hero.rightArm.baseY??1.56
+	hero.body.visible=true
+	hero.leftArm.pivot.visible=true;hero.rightArm.pivot.visible=true
+	hero.leftArm.pivot.position.y=armBaseYL;hero.rightArm.pivot.position.y=armBaseYR
+	if(montage>0){
+		const local=montageStep%4
+		hero.body.rotation.y=0;hero.body.rotation.z=0
+		if(montageStage===0){
+			// Legs only: lower chassis rises into place over four snaps.
+			hero.body.visible=false
+			hero.root.position.y=basePosY-[.5,.32,.14,0][local]*.24
+			hero.root.scale.setScalar(scale*(.82+.18*(local+1)/4))
+		}else if(montageStage===1){
+			// Body drops onto the legs in four stop-motion steps; arms not fitted yet.
+			hero.body.position.y+=[.74,.44,.19,0][local]
+			hero.leftArm.pivot.visible=false;hero.rightArm.pivot.visible=false
+		}else{
+			// Left arm lowers first, then right arm, then both lock in at shoulder height.
+			hero.leftArm.pivot.position.y=armBaseYL+[.55,.16,0,0][local]
+			hero.rightArm.pivot.position.y=armBaseYR+[.55,.44,.16,0][local]
+			if(local===0)hero.rightArm.pivot.visible=false
+		}
+	}
+
+	const pitch=menu?.58:shop?.36:.71
+	camera.fov=FOV
+	camera.aspect=aspect
+	camera.rotation.set(-pitch,yaw,0,'YXZ')
+	camera.updateProjectionMatrix()
+
+	const tanHalf=Math.tan(FOV*PI/360)
+	camForward.set(-sin*Math.cos(pitch),-Math.sin(pitch),-cos*Math.cos(pitch))
+	camRight.set(cos,0,-sin)
+	camUp.crossVectors(camRight,camForward).normalize()
+
+	let visibleHeight=21
+	if(shop){
+		const compact=innerWidth<=720||innerHeight<=530
+		const panelW=innerWidth<=620?innerWidth*.5:Math.min(innerWidth*.44,620)
+		const bay=narrow?1:Math.max(.36,1-panelW/innerWidth-.045)
+		const b=bounds||bayBounds(hero)
+		const rh=b.r*scale,rv=.5*(b.maxY-b.minY)*scale
+		const centerY=basePosY+.5*(b.minY+b.maxY)*scale
+		const extentY=rv*Math.cos(pitch)+rh*Math.sin(pitch)
+		const maxDepth=rh*Math.cos(pitch)+rv*Math.sin(pitch)
+		// Fill the free bay area: the mech now uses the full left viewport height/width instead of half of it.
+		const availNdcW=narrow?.86:Math.max(.3,bay-.03)
+		const availNdcH=narrow?.34:.88
+		const dist=maxDepth+Math.max(
+			(rh*1.03)/(tanHalf*aspect*availNdcW),
+			(extentY*1.03)/(tanHalf*availNdcH)
+		)
+		const ndcX=narrow?0:2*(bay*.5)-1
+		const ndcY=narrow?(1-2*.215):0
+		const shiftRight=-ndcX*dist*tanHalf*aspect
+		const shiftUp=-ndcY*dist*tanHalf
+		camera.position.set(at.x,centerY,at.z)
+			.addScaledVector(camForward,-dist)
+			.addScaledVector(camRight,shiftRight)
+			.addScaledVector(camUp,shiftUp)
+		visibleHeight=2*dist*tanHalf
+	}else{
+		visibleHeight=menu?Math.max(14.5,13.2/aspect):run&&p.onFoot?Math.max(12.2,10.6/aspect):Math.max(19.8,17.4/aspect)
+		const dist=visibleHeight/(2*tanHalf)
+		const targetY=run?(p.onFoot?.85:1.15):2.25
+		const s=run?shake:0
+		camera.position.set(at.x+s*(Math.random()-.5),targetY+s*(Math.random()-.5),at.z+s*(Math.random()-.5))
+			.addScaledVector(camForward,-dist)
+	}
+	// Mech-building montage: camera stays locked on the Junkyard pad while the rig snaps together.
+	if(montage>0){
+		camera.position.set(home.x+3.5,4.9,home.z+9.3)
+		camera.lookAt(home.x,1.42,home.z)
+	}
+	// New-game cinematic fly-through.
+	if(cine){
+		const dx=cine.pos.x-cine.target.x,dy=cine.pos.y-cine.target.y,dz=cine.pos.z-cine.target.z
+		visibleHeight=Math.max(26,Math.hypot(dx,dy,dz)*2.7)
+		camera.position.set(cine.pos.x,cine.pos.y,cine.pos.z)
+		camera.lookAt(cine.target.x,cine.target.y,cine.target.z)
+	}
+	camera.updateMatrixWorld()
+
+	scene.background.copy(dayFog).lerp(nightFog,night)
+	scene.fog.color.copy(scene.background)
+	scene.fog.near=shop?70:56
+	scene.fog.far=shop?190:155
+
+	sun.position.set(at.x+20,29,at.z-25)
+	sun.target.position.set(at.x,0,at.z)
+	sun.color.copy(daylight).lerp(moon,night)
+	ambient.color.copy(daySky).lerp(nightSky,night)
+	ambient.groundColor.copy(dayGround).lerp(nightGround,night)
+	ambient.intensity=1.52-night*.18
+	sun.intensity=3.45-night*2.35
+	fill.intensity=.52-.4*night
+	// Twin headlights: only light up when the Twin headlights module is equipped on the mech at night (driving or parked).
+	const beamOn=run&&(!p.onFoot||p.hasMech)&&!(p.montage>0)&&!(p.cinematic>0)&&shownMods.includes('headlights')&&night>.02
+	const beamAt=outerFoot?{x:p.mechX,z:p.mechZ}:at
+	for(let hi=0;hi<headlightBeams.length;hi++){
+		const sp=headlightBeams[hi]
+		sp.visible=beamOn
+		if(!beamOn){sp.intensity=0;continue}
+		const s=hi===0?-1:1
+		const ya=outerFoot?p.mechYaw:p.yaw??p.heading
+		const fx=Math.sin(ya),fz=Math.cos(ya),rx=Math.cos(ya),rz=-Math.sin(ya)
+		const ox=beamAt.x+fx*1.05+rx*s*.52,oz=beamAt.z+fz*1.05+rz*s*.52
+		sp.position.set(ox,2.32,oz)
+		sp.target.position.set(ox+fx*16,.75,oz+fz*16)
+		sp.intensity=night*78
+	}
+
+	const radius=Math.max(32,Math.hypot(visibleHeight*aspect,visibleHeight/Math.sin(pitch))*.5+16)
+	map.update(at,t,radius,menu,dt,game.npcs,game.peers)
+	intro.visible=menu
+	if(menu)cast.forEach((a,i)=>poseAlien(a,t+i*1.37,.19,false))
+	if(menu)tracers.forEach(({m,start,end},i)=>{
+		const q=(t*(.87+i*.12)+i*.29)%1
+		const x=start.x+(end.x-start.x)*q,z=start.z+(end.z-start.z)*q
+		m.position.set(x,i===0?2.08-.78*q:1.15+.42*q,z)
+		m.visible=q<.91
+	})
+
+	const onFootIntro=run&&p.onFoot&&!p.hasMech&&!(p.montage>0)
+	const showPerson=onFootIntro||buildMode||outerFoot
+	if(onFootIntro||buildMode){for(const e of exhaust)e.m.visible=false}
+	else updateExhaust(dt,scale,run&&(outerFoot?false:p.fuel<=.05),!!mods.shield)
+	updateBoostFlames(p,hero,dt,t,run&&!buildMode,!!p.infusions.drive)
+	hero.root.visible=!(onFootIntro||buildMode)
+	playerModel.root.visible=showPerson
+	if(showPerson){
+		const personY=buildMode?basePosY:(.036+.149*clamp((2.89-distance(p,home))/.33,0,1))
+		playerModel.root.position.set(buildMode?home.x:p.x,personY,buildMode?home.z:p.z)
+		playerModel.root.rotation.y=buildMode?yaw+.45+.03*Math.sin(t*.8):p.heading
+		const walking=!buildMode&&(p.moving||0)>.3
+		poseSurvivor(playerModel,walking,walking?(game.bootPhase||0)*PI/10.5:t,false)
+		playerModel.beacon.visible=false
+	}
+
+	if(hero.leftArm.rotor)hero.leftArm.rotor.rotation.z+=dt*(menu?3.9:kicks[0]*14)
+	if(hero.rightArm.rotor)hero.rightArm.rotor.rotation.z+=dt*(menu?3.9:kicks[1]*14)
+
+	const hasL=hero.leftArm.isGun,hasR=hero.rightArm.isGun
+	muzzleL.visible=(hasL&&(menu||kicks[0]>.05))||(!hasL&&punchFlashes[0]>.08)
+	muzzleR.visible=(hasR&&(menu||kicks[1]>.05))||(!hasR&&punchFlashes[1]>.08)
+	muzzleL.scale.setScalar(hasL?((menu?1.8:.9)+kicks[0]*2.2):(punchFlashes[0]*1.9))
+	muzzleR.scale.setScalar(hasR?((menu?2.1:.9)+kicks[1]*2.2):(punchFlashes[1]*1.9))
+	lightL.intensity=hasL?((menu?2.2:.2)+kicks[0]*6):(punchFlashes[0]*4.5)
+	lightR.intensity=hasR?((menu?3.2:.2)+kicks[1]*6):(punchFlashes[1]*4.5)
+
+	kicks[0]=Math.max(0,kicks[0]-dt*6.5)
+	kicks[1]=Math.max(0,kicks[1]-dt*6.5)
+	punchFlashes[0]=Math.max(0,punchFlashes[0]-dt*5.2)
+	punchFlashes[1]=Math.max(0,punchFlashes[1]-dt*5.2)
+	shake=Math.max(0,shake-dt*.9);flash=Math.max(0,flash-dt)
+	spark.material.opacity=hitLight.intensity/10
+	hitLight.intensity=Math.max(0,hitLight.intensity-dt*31)
+
+	shieldBubble.visible=run&&(!p.onFoot||p.hasMech)&&p.shield>0
+	if(shieldBubble.visible){
+		shieldBubble.position.set(heroAt.x,1.55+padHeight,heroAt.z)
+		shieldBubble.rotation.y=t*.55
+		shieldBubble.rotation.x=t*.23
+		shieldBubble.material.opacity=.08+.11*(p.shield/Math.max(1,p.shieldMax||40))+(p.iframes>0?.22:0)
+	}
+
+	const near=game.near
+	marker.visible=!!(run&&near&&near!==home)
+	if(marker.visible){
+		marker.position.set(near.x,.215,near.z)
+		const pulse=p.scavengeTarget===near?(1-.22*p.scavengeProgress+.04*Math.sin(t*18)):1
+		marker.scale.setScalar(near.r*.8*pulse)
+		marker.material=bright(p.scavengeTarget===near?0xffae2b:0xffde66)
+	}
+	dust.position.set(at.x+Math.sin(t*.33)*2,Math.sin(t)*.36,at.z)
+	dust.rotation.y=t*.026
+
+	updateUnloadFlows(dt,p)
+	updateObjects(game,run,t,dt,Math.max(22,radius-6))
+	updateNpcs(game,t,run)
+	updateRemotePeers(game,t,dt,run&&!cine&&!(montage>0),radius)
+	renderer.render(scene,camera)
+	return flash
+}

@@ -1,0 +1,1048 @@
+import {logo} from './logo.js'
+import {guns,energyGuns,infusions,modules,materials,materialKeys,saved,parts,survivorRoles,mechBuildCost,mechBuildTime,cinematicTime} from './survival.js'
+import {home,yaw,distance} from './island.js'
+import {outline,roads,extent} from './ground.js'
+import {project} from './view.js'
+import {isMuted} from './audio.js'
+
+const ui=document.querySelector('#ui')
+const id=k=>document.getElementById(k)
+
+const icons={
+	metal:'<path d="M9 1h6l1 3 3 1 3 5-2 2v3l1 2-4 4-3-1-2 2H8l-2-3H3l-2-6 2-2-1-3 4-4 2 1z"/><circle cx="11.7" cy="11.7" r="4" fill="#2b2129"/>',
+	wood:'<path d="M3 7 17 3l4 5-14 4zm0 7 14-4 4 5-14 4z"/>',
+	wires:'<path d="M7 4a5 5 0 0 1 10 0v2h3v3h-3v6h3v3h-3v2a5 5 0 0 1-10 0v-2H4v-3h3V9H4V6h3zm3 1v14h4V5z"/>',
+	glass:'<path d="M12 2 21 9l-9 13L3 9zm0 3.4L6.6 9.5 12 17.6l5.4-8.1z"/>',
+	battery:'<path d="M6 4h3v2h6V4h3v2h3v15H3V6h3zm2 6v2H6v2h2v2h2v-2h2v-2h-2v-2zm6 2v2h4v-2z"/>',
+	gas:'<path d="M7 2h7l5 5v14H5V5l2-3zm1 3v3h5V5zm2 6-3 3 3 5 3-5z"/>',
+	cargo:'<path d="M3 7 12 2l9 5v10l-9 5-9-5zm9-2.2L6.2 8 12 11.2 17.8 8zm-7 5.7v5.3l6 3.3v-5.3zm14 0-6 3.3v5.3l6-3.3z"/>',
+	fist:'<path d="M6 10V6a2 2 0 0 1 4 0v3V5a2 2 0 0 1 4 0v4V6a2 2 0 0 1 4 0v7l-2 7H8l-4-6v-4a2 2 0 0 1 2-2z"/>',
+	hull:'<path d="M12 2 22 6v6c0 4-5 8-10 11C7 20 2 16 2 12V6z"/><path fill="#4b3443" d="M11 6h2v4h4v2h-4v4h-2v-4H7v-2h4z"/>',
+	pause:'<path d="M5 4h5v16H5zm9 0h5v16h-5z"/>',
+	play:'<path d="M5 2 22 12 5 22Z"/>',
+	tool:'<path d="M22 5a7 7 0 0 1-8 9l-8 8c-3 2-6-1-4-4l8-8a7 7 0 0 1 9-8l-5 5 3 3z"/>',
+	map:'<path d="M2 5 8 2v17l-6 3zm8-3 5 3v17l-5-3zm7 3 5-3v17l-5 3z"/>',
+	close:'<path d="m4 7 3-3 5 5 5-5 3 3-5 5 5 5-3 3-5-5-5 5-3-3 5-5z"/>',
+	full:'<path d="M2 2h8v3H5v5H2zm20 0v8h-3V5h-5V2zM2 22v-8h3v5h5v3zm20 0h-8v-3h5v-5h3z"/>',
+	boost:'<path d="M2 4h6l6 8-6 8H2l6-8zm10 0h5l6 8-6 8h-5l6-8z"/>',
+	crystal:'<path d="m12 1 5 7-5 14L7 8zM1 8l5 3 4 11-8-7zm22 0-5 3-4 11 8-7z"/>',
+	soundOn:'<path d="M3 9h4l5-5v16l-5-5H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zm2.5-7.3-1.5 1.5a7.5 7.5 0 0 1 0 11.6L19 19.3a9.6 9.6 0 0 0 0-14.6z"/>',
+	soundOff:'<path d="M3 9h4l5-5v16l-5-5H3zm13.6 3 2.7 2.7-1.4 1.4-2.7-2.7-2.7 2.7-1.4-1.4 2.7-2.7-2.7-2.7 1.4-1.4 2.7 2.7 2.7-2.7 1.4 1.4z"/>',
+	coop:'<path d="M8 10a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7zm8 0a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7zM2 19c0-3 3-5 6-5s6 2 6 5v2H2zm12 2v-2c0-1.6-.6-3-1.7-4 .8-.6 1.8-1 3.7-1 3 0 6 2 6 5v2z"/>',
+	help:'<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm.1 16.4a1.35 1.35 0 1 1 0-2.7 1.35 1.35 0 0 1 0 2.7zm2.4-6.4-1 .9c-.7.6-1 1.1-1 2h-2.1v-.5c0-.9.4-1.6 1.2-2.3l.6-.6c.3-.3.5-.7.5-1.1 0-.9-.7-1.5-1.7-1.5-1 0-1.7.6-1.8 1.7H8.1c.1-2.1 1.7-3.5 3.9-3.5 2.3 0 3.9 1.4 3.9 3.3 0 .8-.3 1.4-.9 1.6z"/>',
+	gear:'<path d="M19.4 13a7.8 7.8 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.4h-4L10.6 6a7.6 7.6 0 0 0-1.7 1L6.5 6l-2 3.4 2 1.6a7.8 7.8 0 0 0 0 2l-2 1.6 2 3.4 2.4-1c.5.4 1.1.7 1.7 1l.4 2.6h4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.4 1 2-3.4zM12 15.2a3.2 3.2 0 1 1 0-6.4 3.2 3.2 0 0 1 0 6.4z"/>',
+	bug:'<path d="M8 8a4 4 0 0 1 8 0v7a4 4 0 0 1-8 0zM3 9h4v2H3zm14 0h4v2h-4zM3 14h4v2H3zm14 0h4v2h-4zM9 2h2v4H9zm4 0h2v4h-2z"/>',
+	exit:'<path d="M10 3H4v18h6v-2H6V5h4zm4.6 3.6L13.2 8l2.4 3H9v2h6.6l-2.4 3 1.4 1.4L19.8 12z"/>',
+	enter:'<path d="M4 3h9v18H4zm2 2v14h5V5zm9 3 5 4-5 4v-3h-4v-2h4z"/>',
+	pistol:'<path d="M3 6h15l4 2-1 4h-7l-1 3H8l1-3H6l-1 4H2zm7 2v2h3V8z"/>',
+	robot:'<path d="M9 2h6v2h2v3h2v7h-2v4h-3v3h-2v-3h-2v3H7v-4H5V7h2V4h2zm1 6v3h1V8zm3 0v3h1V8z"/>',
+}
+
+const icon=k=>`<svg class="icon mat-${k}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${icons[k]||icons.metal}</svg>`
+const square=(action,k,name,layout='')=>`<button aria-label="${name}" title="${name}" class="square" data-go="${action}"${layout?` data-layout="${layout}"`:''}>${icon(k)}</button>`
+const btn=(action,label,k='play')=>`<button class="big" data-go="${action}">${icon(k)} ${label}</button>`
+const close=square('back','close','Back')
+
+const help=`<div class="guide"><b>WASD / arrows</b><span>Move (burns Gas)</span><b>Shift</b><span>Sprint (1.25× Gas drain)</span><b>Space</b><span>Boost (needs Boost thrusters)</span><b>Hold left click</b><span>Punch / fire mounted guns · fire pistol on foot</span><b>E (stand by wreck)</b><span>Scavenge · Rescue rooftop survivors</span><b>X</b><span>Exit / enter the mech anywhere</span><b>R</b><span>Repair the mech on foot (Metal + Wires + Wood)</span><b>F</b><span>Pour 1 stored Gas into the fuel tank (+40 Fuel)</span><b>Tab</b><span>Open parts inventory &amp; cargo</span><b>M / Esc</b><span>Island map / pause</span></div>`
+const notes=`<p>You start with twin hydraulic <b>Wrecking Fists</b> and no guns. Scavenge cars and fuel tankers for <b>Gas</b>—it fills your mech's fuel tank first, and any overflow is stored as a <b>Gas</b> resource you can pour back with <b>F</b> or use in recipes. Haul salvaged <b>Metal, Wood, Wires, Glass, Batteries &amp; Gas</b> back to the Junkyard pad. Build a <b>Salvage radio</b> module to track rooftop survivors in danger—escort them home to unlock <b>weapons</b>, <b>legs &amp; chassis</b>, and <b>crystal infusing</b> at the workshop. Rescued survivors stay and hang around your Junkyard.</p><p><b>On foot:</b> press <b>Exit Mech</b> (X) anywhere to step out with your unlimited-ammo <b>pistol</b>. Your inventory is shared with the mech, and you can scavenge wrecks on foot. Stand beside a damaged mech and press <b>Repair</b> (R) to patch it over time using Metal, Wires &amp; Wood—the worse the damage, the more it costs and the longer it takes. Without a <b>Command uplink</b> module the mech stays parked where you left it. Crystal modules (Xeno scanner, Command uplink, Return beacon, Roof sentry turret) require the Scientist rescued.</p>`
+
+function armName(p,wId){
+	if(wId<0)return 'Wrecking fist'
+	return (p.energy?energyGuns:guns)[wId]?.name||'Wrecking fist'
+}
+
+function loadoutSummary(p){
+	const l=p.arms[0]<0?'Fist':(p.energy?energyGuns:guns)[p.arms[0]].name
+	const r=p.arms[1]<0?'Fist':(p.energy?energyGuns:guns)[p.arms[1]].name
+	return l==='Fist'&&r==='Fist'?'Twin Wrecking Fists':`L: ${l}  ·  R: ${r}`
+}
+
+function recipeBadges(cost,pool,crystals=0,haveCrystals=0){
+	const entries=Object.entries(cost||{})
+	if(!entries.length&&!crystals)return '<span class="tag free">Starter</span>'
+	return `<span class="recipe">${entries.map(([k,n])=>{
+		const ok=(pool?.[k]||0)>=n
+		return `<b class="ing ${ok?'ok':'short'}" title="${materials[k].name}">${icon(k)}${n}</b>`
+	}).join('')}${crystals?`<b class="ing ${(haveCrystals||0)>=crystals?'ok':'short'}" title="Alien crystals">${icon('crystal')}${crystals}</b>`:''}</span>`
+}
+
+function missingText(cost,pool,crystals=0,haveCrystals=0){
+	const miss=Object.entries(cost||{}).filter(([k,n])=>(pool?.[k]||0)<n).map(([k,n])=>`${n-(pool?.[k]||0)} ${materials[k].name}`)
+	if(crystals>(haveCrystals||0))miss.push(`${crystals-(haveCrystals||0)} crystal${crystals-(haveCrystals||0)===1?'':'s'}`)
+	return miss.length?'Need '+miss.join(', '):'Ready'
+}
+
+function stashStrip(game){
+	const total=game.totalParts()
+	return `<div class="stashBar">${materialKeys.map(k=>`<span title="${materials[k].name}">${icon(k)}<b>${total[k]||0}</b></span>`).join('')}<span class="charge" title="Alien crystals">${icon('crystal')}<b>${game.p.crystals}</b></span></div>`
+}
+
+function tabs(mode,p){
+	const names={garage:'Modules',weapons:'Arms',legs:'Legs',chassis:'Chassis',infuse:'Infuse'}
+	// Hide workshop tabs whose entire discipline is still locked behind an unrescued NPC.
+	const keys=Object.keys(names).filter(k=>k!=='infuse'||p?.rescued?.includes('scientist'))
+	return `<div class="tabs">${keys.map(key=>mode===key
+		?`<b>${names[key]}</b>`
+		:`<button data-go="${key==='garage'?'upgrades':key}">${names[key]}</button>`).join('')}</div>`
+}
+
+// Modules that cannot yet be built because their required NPC isn't rescued (or, for the flux shield,
+// because the crystal infusion hasn't unlocked it) are hidden from the workshop list entirely.
+function moduleVisible(m,p){
+	if(m.requires&&!p.rescued.includes(m.requires))return false
+	if(m.key==='shield'&&!(p.infusions.shield&&p.rescued.includes('scientist')))return false
+	return true
+}
+
+function modulesBay(game,preview){
+	const {p}=game,pool=game.totalParts()
+	const visible=modules.map((m,i)=>({m,i})).filter(({m})=>moduleVisible(m,p))
+	const cur=visible.find(v=>v.i===preview)||visible[0]
+	const idx=cur.i,mod=cur.m
+	const cry=mod.crystals||0
+	const isBuilt=p.assembled.modules.includes(mod.key)
+	const isEquipped=p.equippedMods.includes(mod.key)
+	const affordable=game.canAfford(mod.cost)&&(p.crystals||0)>=cry
+
+	const rows=visible.map(({m,i})=>{
+		const built=p.assembled.modules.includes(m.key)
+		const eq=p.equippedMods.includes(m.key)
+		const state=eq?'<span class="tag eq">Equipped</span>':built?'<span class="tag built">Assembled</span>':recipeBadges(m.cost,pool,m.crystals||0,p.crystals||0)
+		return `<button class="row ${i===idx?'chosen':''}" data-go="select${i}" aria-pressed="${i===idx}">
+			<span>${m.name}<em>${m.desc}</em></span><strong>${state}</strong></button>`
+	}).join('')
+
+	const mainAction=isEquipped
+		?btn('mod-toggle','Unequip module','tool')
+		:isBuilt
+		?btn('mod-toggle','Equip module','tool')
+		:affordable
+		?btn('assemble-modules','Assemble module','tool')
+		:`<button class="big" disabled>${missingText(mod.cost,pool,cry,p.crystals||0)}</button>`
+
+	return `<small>JUNKYARD WORKBENCH</small><h2>Modules</h2>${stashStrip(game)}${tabs('garage',p)}
+		<div class="rows moduleGrid">${rows}</div>
+		<div class="benchFoot"><p class="fitHint">Step 1: Assemble from parts${cry?' + crystals':''}. Step 2: Equip onto your mech.</p>${mainAction}</div>`
+}
+
+function outfitter(game,slot,preview){
+	const {p}=game,pool=game.totalParts()
+	const locked=!p.rescued.includes('engineer')
+	// Alternate legs/chassis are hidden until the Engineer is rescued (only the starter frame is shown).
+	const visible=parts[slot].map((part,i)=>({part,i})).filter(({i})=>i===0||!locked)
+	const cur=visible.find(v=>v.i===preview)||visible[0]
+	const idx=cur.i,part=cur.part
+	const built=p.assembled[slot].includes(idx)
+	const fitted=idx===p[slot]
+	const affordable=game.canAfford(part.cost)
+
+	const hoverLocked=pl=>slot==='legs'&&!!pl.hover&&!p.infusions.hover
+	const rows=visible.map(({part:pl,i})=>{
+		const {name,desc,cost}=pl
+		const state=p[slot]===i?'<span class="tag eq">Equipped</span>':p.assembled[slot].includes(i)?'<span class="tag built">Assembled</span>':recipeBadges(cost,pool)
+		return `<button class="row ${i===idx?'chosen':''}" data-go="select${i}" aria-pressed="${i===idx}">
+			<span>${name}<em>${desc}</em></span><strong>${state}</strong></button>`
+	}).join('')
+
+	const hoverNeedsInfusion=hoverLocked(part)
+	const action=hoverNeedsInfusion
+		?`<button class="big" disabled>${icon('crystal')} Infuse Anti-grav core to unlock Hover legs</button>`
+		:fitted
+		?btn('back','Back outside')
+		:built
+		?btn('fit','Equip '+part.name,'tool')
+		:affordable
+		?btn('assemble-'+slot,'Assemble '+part.name,'tool')
+		:`<button class="big" disabled>${missingText(part.cost,pool)}</button>`
+
+	const note=locked
+		?'<p class="lockNote">Rescue the Engineer from a rooftop to unlock alternate '+slot+'.</p>'
+		:slot==='legs'&&!p.infusions.hover
+		?'<p class="fitHint">Hover legs also need the Anti-grav core from the Crystal Infuser.</p>'
+		:'<p class="fitHint">Assemble once from parts, then equip or swap anytime.</p>'
+
+	return `<small>JUNKYARD WORKBENCH</small><h2>${slot==='legs'?'Legs':'Chassis'}</h2>${stashStrip(game)}${tabs(slot,p)}
+		<div class="rows">${rows}</div>
+		<div class="benchFoot">${note}${action}</div>`
+}
+
+// Dual-Arm Weapons Bay: install up to 2 guns (Left Arm & Right Arm), or keep hydraulic Wrecking Fists!
+function weaponsBay(game,preview){
+	const {p}=game,pool=game.totalParts()
+	const armSlot=game.selectedArm??1
+	const armLabel=armSlot===0?'Left Arm':'Right Arm'
+	const list=p.energy?energyGuns:guns
+	// preview: 0..guns.length-1 = gun blueprints; guns.length = Wrecking fist (-1)
+	const FIST=guns.length
+	const weaponsLocked=!p.rescued.includes('weapons')
+	// Guns cannot be built until the Weapons Specialist is rescued, so they are hidden from the workshop until then.
+	const idx=weaponsLocked?FIST:(preview===FIST?FIST:Math.min(FIST-1,Math.max(0,preview)))
+
+	const armPicker=`<div class="armSwitch">
+		<button class="${armSlot===0?'activeArm':''}" data-go="arm0"><small>LEFT ARM</small><b>${armName(p,p.arms[0])}</b></button>
+		<button class="${armSlot===1?'activeArm':''}" data-go="arm1"><small>RIGHT ARM</small><b>${armName(p,p.arms[1])}</b></button>
+	</div>`
+
+	const gunRows=weaponsLocked?'':list.map((w,i)=>{
+		const count=p.gunCounts[i]||0
+		const onThis=p.arms[armSlot]===i
+		const onOther=p.arms[1-armSlot]===i
+		const badge=onThis&&onOther
+			?'<span class="tag eq">Both arms (2/2)</span>'
+			:onThis
+			?`<span class="tag eq">${armLabel} (${count}/2)</span>`
+			:count>=2
+			?'<span class="tag built">Built 2/2</span>'
+			:count===1&&onOther
+			?`<span class="dualBadge"><span class="tag built">1/2 on ${armSlot===0?'Right':'Left'}</span>${recipeBadges(guns[i].cost,pool)}</span>`
+			:count===1
+			?'<span class="tag built">Built 1/2</span>'
+			:recipeBadges(guns[i].cost,pool)
+		return `<button class="row ${i===idx?'chosen':''}" data-go="select${i}" aria-pressed="${i===idx}">
+			<span>${w.name}<em>${w.desc}${count===1?' · Assemble a 2nd copy to mount on both arms':''}</em></span><strong>${badge}</strong></button>`
+	}).join('')
+
+	const fistFitted=p.arms[armSlot]===-1
+	const fistRow=`<button class="row ${idx===FIST?'chosen':''}" data-go="select${FIST}" aria-pressed="${idx===FIST}">
+		<span>Wrecking fist<em>Heavy hydraulic melee punch (no ammo or slot required)</em></span>
+		<strong>${fistFitted?`<span class="tag eq">${armLabel}</span>`:'<span class="tag free">Built-in</span>'}</strong></button>`
+
+	let action=''
+	if(idx===FIST){
+		action=fistFitted?btn('back','Back outside'):btn('unequip-arm','Fit Wrecking Fist on '+armLabel,'fist')
+	}else{
+		const baseGun=guns[idx],shownGun=list[idx]
+		const count=p.gunCounts[idx]||0
+		const onThis=p.arms[armSlot]===idx
+		const onOther=p.arms[1-armSlot]===idx
+		const affordable=game.canAfford(baseGun.cost)
+
+		const otherLabel=armSlot===0?'Right Arm':'Left Arm'
+		if(onThis){
+			// Mounted on this arm: can assemble a 2nd copy right here for the other arm, mount an already-built 2nd copy on the other arm, or strip back to fist!
+			action=count<2
+				?`<div class="dualAct">${affordable?btn('assemble-guns','Assemble 2nd '+baseGun.name+' (for '+otherLabel+')','tool'):`<button class="big" disabled>2nd copy: ${missingText(baseGun.cost,pool)}</button>`}<button class="miniAct" data-go="unequip-arm">${icon('fist')} Remove from ${armLabel}</button></div>`
+				:!onOther
+				?`<div class="dualAct">${btn('equip-other-arm','Mount 2nd '+shownGun.name+' on '+otherLabel,'tool')}<button class="miniAct" data-go="unequip-arm">${icon('fist')} Remove from ${armLabel}</button></div>`
+				:btn('unequip-arm','Remove from '+armLabel,'fist')
+		}else if(count>0&&(!onOther||count>=2)){
+			// Free assembled copy ready to mount on this arm!
+			action=btn('equip-arm','Mount '+shownGun.name+' on '+armLabel,'tool')
+		}else if(count===1&&onOther){
+			// 1 copy is on the other arm: always show Assemble 2nd Copy (enabled or showing missing parts) + Move option!
+			action=`<div class="dualAct">${affordable?btn('assemble-guns','Assemble 2nd '+baseGun.name+' for '+armLabel,'tool'):`<button class="big" disabled>2nd copy: ${missingText(baseGun.cost,pool)}</button>`}<button class="miniAct" data-go="equip-arm">Move from ${otherLabel} instead</button></div>`
+		}else{
+			action=affordable
+				?btn('assemble-guns','Assemble '+baseGun.name,'tool')
+				:`<button class="big" disabled>${missingText(baseGun.cost,pool)}</button>`
+		}
+	}
+
+	// Energy-mode toggle only appears when it can actually be used (fused, or Scientist rescued to unlock it).
+	const energyBtn=p.infusions.weapon
+		?`<button class="togglePower" data-go="power">${p.energy?'Energy':'Ballistic'} &nbsp; ⇄ &nbsp; Switch to ${p.energy?'ballistic':'energy'}</button>`
+		:(p.rescued.includes('scientist')?`<button class="togglePower" data-go="infuse">${icon('crystal')} Unlock energy weapons · 6</button>`:'')
+
+	return `<small>JUNKYARD WORKBENCH</small><h2>Arm Mounts</h2>${stashStrip(game)}${tabs('weapons',p)}
+		${armPicker}
+		${energyBtn}
+		<div class="rows compactRows">${gunRows}${fistRow}</div>
+		<div class="benchFoot">${weaponsLocked?'<p class="lockNote">Rescue the Weapons Specialist from a rooftop to unlock weapon crafting.</p>':'<p class="fitHint">Guns can only be mounted or swapped here at the Junkyard.</p>'}${action}</div>`
+}
+
+function infusionBay(game,preview){
+	const {p}=game
+	const locked=!p.rescued.includes('scientist')
+	const hasEngineer=p.rescued.includes('engineer')
+	const needsEngineer=inf=>inf.key==='hover'&&!hasEngineer
+	// Hover-leg infusion can't be built without the Engineer, so it is hidden from the bench until then.
+	const visible=infusions.map((inf,i)=>({inf,i})).filter(({inf})=>locked||!needsEngineer(inf))
+	const cur=visible.find(v=>v.i===preview)||visible[0]
+	const idx=cur.i,selected=cur.inf
+	const cost=selected.cost-p.crystals
+	const rows=visible.map(({inf,i})=>{
+		const {name,key,cost,desc}=inf
+		const badge=p.infusions[key]?`<span class="tag eq">${key==='shield'||key==='hover'?'Unlocked':'Fused'}</span>`
+			:`${icon('crystal')}${cost}`
+		return `<button class="row ${i===idx?'chosen':''}" data-go="select${i}" aria-pressed="${i===idx}">
+			<span>${name}<em>${desc}</em></span><strong>${badge}</strong></button>`
+	}).join('')
+	const action=locked?`<button class="big" disabled>Rescue the Scientist to unlock</button>`
+		:p.infusions[selected.key]?btn('back','Back outside')
+		:cost>0?`<button class="big" disabled>Need ${cost} more ${cost===1?'crystal':'crystals'}</button>`
+		:btn('fuse','Infuse · '+selected.cost,'crystal')
+	const hint=locked?'<p class="lockNote">Rescue the Scientist from a rooftop to unlock crystal infusing.</p>'
+		:selected.key==='shield'?'<p class="fitHint">Unlocks the Flux shield emitter in the Modules bench: 40 shield HP, then a 10 s restart cooldown if it breaks.</p>'
+		:selected.key==='hover'?'<p class="fitHint">Unlocks Hover legs at the Legs bench.</p>'
+		:'<p class="fitHint">Only higher-level elite aliens drop purple energy crystals (1 each).</p>'
+	return `<small>JUNKYARD WORKBENCH</small><h2>Infuse <span class="money charge">${icon('crystal')} ${p.crystals}</span></h2>${tabs('infuse',p)}
+		<div class="rows">${rows}</div>
+		<div class="benchFoot">${hint}${action}</div>`
+}
+
+function inventoryModal(game){
+	const {p}=game
+	const used=game.cargoUsed(),cap=game.cargoMax()
+	const pourBtn=n=>n>0?`<button class="dropBtn pourBtn" title="Pour 1 Gas into the mech fuel tank (+40 Fuel)" data-go="refuel">+</button>`:''
+	const cargoCells=materialKeys.map(k=>{
+		const n=p.cargo[k]||0
+		return `<div class="invCell ${n?'has':''}">
+			<span>${icon(k)} ${materials[k].name}</span>
+			<div><b>${n}</b>${k==='gas'?pourBtn(n):''}${n>0?`<button class="dropBtn" title="Jettison 1 ${materials[k].name}" data-go="drop-${k}">−</button>`:''}</div>
+		</div>`
+	}).join('')
+	const stashCells=materialKeys.map(k=>{
+		const n=p.stash[k]||0
+		return `<div class="invCell ${n?'has':''}"><span>${icon(k)} ${materials[k].name}</span><div>${k==='gas'?pourBtn(n):''}<b>${n}</b></div></div>`
+	}).join('')+`<div class="invCell charge ${p.crystals?'has':''}"><span>${icon('crystal')} Alien Crystals</span><b>${p.crystals}</b></div>`
+
+	const modNames=p.equippedMods.length
+		?p.equippedMods.map(k=>modules.find(m=>m.key===k)?.name||k).join(', ')
+		:'None equipped'
+
+	return `<div class="cover"><div class="panel invPanel">${close}
+		<div class="invHead">
+			<div><small>TAB · FIELD MANIFEST</small><h2>Parts Inventory</h2></div>
+			<div class="invBadges">
+				<span class="invBadge fuel">${icon('gas')} Tank <b>${Math.round(p.fuel)} / ${p.maxFuel}</b></span>
+				<span class="invBadge">${icon('cargo')} Cargo <b>${used} / ${cap}</b></span>
+				<span class="invBadge charge">${icon('crystal')} Crystals <b>${p.crystals}</b></span>
+			</div>
+		</div>
+		<div class="invCols">
+			<section class="invBox">
+				<h3>${icon('cargo')} Mech Cargo Hold <strong>${used} / ${cap}</strong></h3>
+				<div class="invGrid">${cargoCells}</div>
+			</section>
+			<section class="invBox">
+				<h3>${icon('tool')} Junkyard Storage <strong>Safe</strong></h3>
+				<div class="invGrid">${stashCells}</div>
+			</section>
+		</div>
+		<p class="invNote">Gas fills the tank first; overflow is stored as Gas and auto-pours when Fuel drops below 40. Tap <b>+</b> or press <b>F</b> to pour a can (+40 Fuel). Unload cargo at the yellow Junkyard pad to move it into Storage.</p>
+		<div class="loadoutStrip">
+			<span><b>Left Arm:</b> ${armName(p,p.arms[0])}</span>
+			<span><b>Right Arm:</b> ${armName(p,p.arms[1])}</span>
+			<span><b>Frame:</b> ${parts.chassis[p.chassis].name} / ${parts.legs[p.legs].name}</span>
+			<span><b>Modules:</b> ${modNames}</span>
+		</div>
+		${btn('back','Resume','play')}
+	</div></div>`
+}
+
+function debugPanel(game){
+	const {p}=game
+	const roleRows=Object.entries(survivorRoles).map(([key,info])=>{
+		const on=p.rescued.includes(key)
+		return `<button class="row" data-go="debug-role-${key}-${on?'off':'on'}"><span>${info.role} · ${info.name}<em>${info.unlock} — ${on?'unlocked, click to lock':'locked, click to unlock'}</em></span><strong>${on?'<span class="tag eq">Unlocked</span>':'<span class="tag locked">Locked</span>'}</strong></button>`
+	}).join('')
+	const modCount=modules.filter(m=>p.equippedMods.includes(m.key)).length
+	return `<div class="dbgHead"><small>TESTING TOOLS</small><h2>Debug Menu</h2></div>
+		<div class="dbgGrid">
+			<section class="dbgSec"><h3>Unlock roles</h3><div class="rows compactRows">${roleRows}</div>
+				<div class="dbgBtns"><button class="miniAct" data-go="debug-unlock-all">Unlock all roles</button><button class="miniAct" data-go="debug-lock-all">Lock all roles</button></div>
+			</section>
+			<section class="dbgSec"><h3>Cheats</h3><div class="dbgBtns">
+				<button class="miniAct" data-go="debug-supplies">+50 all materials</button>
+				<button class="miniAct" data-go="debug-crystals">+30 crystals</button>
+				<button class="miniAct" data-go="debug-refill">Refill hull / fuel / boost</button>
+				<button class="miniAct" data-go="debug-kill-guards">Clear rooftop guards</button>
+				<button class="miniAct" data-go="debug-all-mods">Equip all modules (${modCount}/${modules.length})</button>
+				<button class="miniAct ${p.cheats?.invincible?'on':''}" data-go="debug-invincible">Invincible: ${p.cheats?.invincible?'ON':'OFF'}</button>
+				<button class="miniAct ${p.cheats?.infiniteFuel?'on':''}" data-go="debug-infinite-fuel">Infinite fuel: ${p.cheats?.infiniteFuel?'ON':'OFF'}</button>
+			</div>
+			<p class="fitHint">Debug unlocks and cheats are applied to the current save immediately.</p></section>
+		</div>
+		<div class="dbgFoot">${btn('back','Back','play')}</div>`
+}
+
+function minimap(edit=false){
+	return `<div class="miniGroup${edit?' layoutItem':''}" data-layout="minimap"${edit?' data-edit':''}>
+		<button type="button" class="minimap" ${edit?'aria-label="Move minimap"':'data-go="map" aria-label="Island map"'}><canvas id="mini" width="280" height="280"></canvas></button>
+		<div id="clock"></div>
+	</div>`
+}
+
+function settingsPanel(game){
+	const snd=isMuted()?'soundOff':'soundOn'
+	return `<div class="settingsStage">
+		<div class="settingsHead">
+			<small>SETTINGS</small><h2>Controls &amp; Layout</h2>
+			<p>Drag the minimap, joysticks or buttons to move them. Positions save automatically.</p>
+			<div class="settingsBtns">
+				<button class="textbtn" data-go="sound">${icon(snd)} Sound: ${isMuted()?'Off':'On'}</button>
+				<button class="textbtn" data-go="layout-reset">Reset controls</button>
+				<button class="textbtn" data-go="back">Done</button>
+			</div>
+		</div>
+		<div class="topright">
+			<button type="button" class="square layoutItem" data-layout="sound" data-edit aria-label="Sound">${icon(snd)}</button>
+			<button type="button" class="square layoutItem" data-layout="map" data-edit aria-label="Map">${icon('map')}</button>
+			<button type="button" class="square layoutItem" data-layout="pause" data-edit aria-label="Pause">${icon('pause')}</button>
+		</div>
+		${minimap(true)}
+		<div class="twinStick leftStick layoutItem" data-layout="moveStick" data-edit><span>MOVE</span><i></i></div>
+		<div class="twinStick rightStick layoutItem" data-layout="aimStick" data-edit><span>AIM / FIRE</span><i></i></div>
+		<div class="boost layoutItem" data-layout="boost" data-edit><button id="dash" type="button">${icon('boost')}<span>Boost</span></button></div>
+		<button type="button" class="action layoutItem" data-layout="action" data-edit><span>Scavenge / Rescue</span></button>
+		<button type="button" class="mechBtn layoutItem" data-layout="mechToggle" data-edit>${icon('robot')}<span>Exit Mech</span></button>
+		<div class="hotkeys layoutItem" data-layout="inventory" data-edit><button type="button" class="chip bagChip">${icon('cargo')}<b>Tab</b><span>Cargo</span></button></div>
+	</div>`
+}
+
+function pinBoxes(str=''){
+	return `<div class="pinBoxes">${[0,1,2,3].map(i=>{
+		const ch=str[i]||''
+		return `<span class="pinSlot ${ch?'filled':i===str.length?'active':''}">${ch||'·'}</span>`
+	}).join('')}</div>`
+}
+
+function coopPanel(game,coop){
+	const st=coop?.state||{role:'none',status:'idle',pin:'',joinInput:'',error:'',peerCount:0}
+	const active=st.role!=='none'&&(st.status==='hosting'||st.status==='connected'||st.status==='connecting')
+	const errHtml=st.error?`<p class="coopErr">${st.error}</p>`:''
+
+	if(active){
+		const isHost=st.role==='host'
+		const statusLabel=st.status==='connecting'
+			?(isHost?'Registering 4-PIN room on PeerJS…':`Connecting to PIN ${st.pin}…`)
+			:st.status==='hosting'
+			?'Waiting for co-op partner to enter this 4-PIN code…'
+			:`Connected · ${1+(game.peers?.size||0)} Mechs Online`
+		const meRow=`<div class="squadRow"><span class="sqDot" style="background:#${(st.myColor||0xffcc48).toString(16).padStart(6,'0')}"></span><b>${isHost?'YOU (HOST)':'YOU ('+(st.myCallsign||'PARTNER')+')'}</b><em>${parts.chassis[game.p.chassis]?.name||'Scavenger'} · ${game.p.hp}/${game.p.max} HP</em></div>`
+		const peerRows=[...(game.peers?.values()||[])].map(r=>{
+			const col='#'+(r.color||0x63fff0).toString(16).padStart(6,'0')
+			const frame=parts.chassis[r.chassis||0]?.name||'Scavenger'
+			return `<div class="squadRow"><span class="sqDot" style="background:${col}"></span><b>${r.callsign||'PARTNER'}</b><em>${r.dead?'Wrecked':`${frame} · ${Math.max(0,Math.round(r.hp||0))}/${r.max||50} HP`}</em></div>`
+		}).join('')
+		return `<small>PEERJS WEBRTC MULTIPLAYER</small><h2>Co-op Squad</h2>
+			<div class="coopActiveBox">
+				<small>${isHost?'SHARE THIS 4-PIN JOIN CODE':'CONNECTED TO 4-PIN ROOM'}</small>
+				${pinBoxes(st.pin)}
+				<div class="coopStatus ${st.status}">${statusLabel}</div>
+				${isHost&&st.pin?`<button class="miniAct" data-go="coop-copy">Copy 4-PIN (${st.pin})</button>`:''}
+			</div>
+			<div class="squadList">${meRow}${peerRows}</div>
+			<p class="fitHint">Partners deploy with a base mech assembled, keep their own cargo &amp; upgrades, and share world progression &amp; rescued survivor unlocks.</p>
+			${errHtml}
+			<div class="coopFootBtns">
+				${st.status!=='connecting'?btn('coop-play',isHost?'Play while hosting':'Resume Co-op','play'):''}
+				<button class="miniAct dangerAct" data-go="coop-leave">Disconnect Co-op</button>
+			</div>`
+	}
+
+	const keypad=`<div class="pinPad">
+		${[1,2,3,4,5,6,7,8,9].map(n=>`<button type="button" class="pinKey" data-go="pin-${n}">${n}</button>`).join('')}
+		<button type="button" class="pinKey subKey" data-go="pin-clear">CLR</button>
+		<button type="button" class="pinKey" data-go="pin-0">0</button>
+		<button type="button" class="pinKey subKey" data-go="pin-back">⌫</button>
+	</div>`
+	const readyJoin=st.joinInput.length===4
+	return `<small>PEERJS WEBRTC MULTIPLAYER</small><h2>Co-op Mode</h2>
+		<div class="coopCols">
+			<section class="coopCard">
+				<h3>${icon('coop')} Host Squad</h3>
+				<p>Generate a <b>4-digit PIN</b> code so a friend can drop into your island. Strongholds &amp; rescued survivors are shared; cargo &amp; mech upgrades stay personal.</p>
+				${btn('coop-host','Host 4-PIN Game','coop')}
+			</section>
+			<section class="coopCard">
+				<h3>${icon('play')} Join with 4-PIN</h3>
+				<p>Enter the host's 4-digit PIN. You'll deploy <b>already in an assembled base mech</b> with your own inventory &amp; upgrades.</p>
+				${pinBoxes(st.joinInput)}
+				${keypad}
+				<button class="big" data-go="coop-join" ${readyJoin?'':'disabled'}>${icon('coop')} ${readyJoin?'Join PIN '+st.joinInput:'Enter 4-Digit PIN'}</button>
+			</section>
+		</div>
+		${errHtml}`
+}
+
+export function screen(mode,game,preview,coop){
+	const {p}=game
+	const sameMode=ui.dataset.mode===mode
+	const savedScroll=sameMode?Array.from(ui.querySelectorAll?.('.rows,.panel')||[],el=>el.scrollTop):null
+	ui.dataset.mode=mode
+	const panel=(title,inner)=>`<div class="cover"><div class="panel"><h2>${title}</h2>${inner}</div></div>`
+	if(mode==='title'){
+		const snd=isMuted()?'soundOff':'soundOn',hasSave=!!saved()
+		ui.innerHTML=`<div id="logo">${logo}</div>
+			<div class="topright">${square('sound',snd,'Toggle sound')}${square('full','full','Fullscreen')}</div>
+			<div class="start">
+				<div class="startBtns">${btn(hasSave?'continue':'newgame',hasSave?'Continue':'New Game',hasSave?'play':'tool')}</div>
+				<div class="menuBtns">
+					<button class="textbtn coopMenuBtn" data-go="coop">${icon('coop')}<span>Co-op (4-PIN)</span></button>
+					<button class="textbtn" data-go="help">${icon('help')}<span>How to play</span></button>
+					<button class="textbtn" data-go="settings">${icon('gear')}<span>Settings</span></button>
+					<button class="textbtn" data-go="debug">${icon('bug')}<span>Debug</span></button>
+					${hasSave?`<button class="textbtn" data-go="newgame">${icon('play')}<span>New Game</span></button>`:''}
+				</div>
+			</div>`
+	}else if(mode==='coop'){
+		ui.innerHTML=`<div class="cover"><div class="panel coopPanel">${close}${coopPanel(game,coop)}</div></div>`
+	}else if(mode==='debug'){
+		ui.innerHTML=`<div class="cover"><div class="panel debugPanel">${close}${debugPanel(game)}</div></div>`
+	}else if(mode==='settings'){
+		ui.innerHTML=settingsPanel(game)
+		drawMinimap(game)
+	}else if(mode==='play'){
+		const snd=isMuted()?'soundOff':'soundOn'
+		ui.innerHTML=`<div class="meters">
+				<div class="vitals">
+					<section class="chip hull" title="Hull integrity">${icon('hull')}<div class="bar"><i id="health"></i><b id="hp"></b><div id="shield"></div></div></section>
+					<section class="chip fuelChip" title="Mech fuel tank — scavenged Gas fills the tank first; stored Gas auto-pours when Fuel drops below 40">${icon('gas')}<div class="bar fuelBar"><i id="fuelFill"></i><b id="fuelTxt"></b></div><span id="gasStock" class="gasStock" title="Stored Gas cans — auto-pulled into the tank" hidden></span></section>
+					<section class="chip playerChip" id="playerChip" title="Survivor health on foot" hidden>${icon('hull')}<div class="bar playerBar"><i id="playerHealth"></i><b id="playerHpTxt"></b></div></section>
+				</div>
+				<div class="vitalBtns">
+					<button class="chip cargoChip" id="cargoBox" data-go="inventory" title="Open Parts Inventory (Tab)">${icon('cargo')}<span id="cargoTxt"></span></button>
+					<button class="chip repair" data-go="repair" title="Repair the mech on foot: uses Metal, Wires &amp; Wood"><span>Repair</span><b>R</b></button>
+				</div>
+				<div class="partsHud" id="partsHud">${materialKeys.map(k=>`<span title="${materials[k].name}">${icon(k)}<b id="res-${k}">0</b></span>`).join('')}<span class="charge" title="Alien crystals">${icon('crystal')}<b id="crystals">0</b></span></div>
+				<div id="radio" hidden></div>
+			</div>
+			${minimap()}
+			<div class="topright">
+				<button id="coopHud" class="chip coopChip" data-go="coop" hidden></button>
+				<button id="recallBtn" class="chip recallChip" data-go="recall" title="Return beacon: teleport back to the Junkyard (5 minute recharge)" hidden>${icon('crystal')}<span>Recall</span><b id="recallTxt"></b></button>
+				<div class="hotkeys" data-layout="inventory"><button class="chip bagChip" data-go="inventory" title="Open Parts Inventory">${icon('cargo')}<b>Tab</b><span>Cargo</span></button></div>
+				${square('sound',snd,'Toggle sound','sound')}${square('map','map','Island map (M)','map')}${square('pause','pause','Pause (Esc)','pause')}
+			</div>
+			<div id="zone" hidden></div><div class="notice" id="notice" hidden></div><div class="hint" id="tip"></div>
+			<div id="dialog" hidden><b id="dlgWho"></b><span id="dlgText"></span><button data-go="dialog" aria-label="Dismiss dialog">×</button></div>
+			<button id="action" class="action" data-go="use" data-layout="action" hidden><i id="scavBar"></i><span id="actionTxt"></span></button>
+			<div id="moveStick" class="twinStick leftStick" data-layout="moveStick" aria-label="Move stick (inner ring walk, outer ring sprint)"><span>MOVE</span><i></i></div>
+			<div id="aimStick" class="twinStick rightStick ${p.energy?'energyStick':''}" data-layout="aimStick" aria-label="Aim stick (inner ring aim, outer ring fire)"><span>${p.arms[0]<0&&p.arms[1]<0?'PUNCH':'FIRE'}</span><i></i></div>
+			<div class="boost" data-layout="boost">${p.equippedMods.includes('boost')?`<button id="dash" data-go="boost">${icon('boost')}<span>Boost</span></button>`:''}</div>
+			<button id="mechToggle" class="mechBtn" data-layout="mechToggle" data-go="mech-exit" hidden></button>
+			<div id="introHud" hidden></div><div id="montage" hidden><b>ASSEMBLING MECH</b><span id="montageStage"></span><div class="montBar"><i id="montageBar"></i></div></div>
+			<div id="cinematic" hidden><div class="cineText"><b id="cineTitle"></b><span id="cineSub"></span></div></div><button id="cineSkip" class="textbtn" data-go="skipcinema" hidden>Skip intro ▸</button>
+			<canvas id="fx"></canvas>`
+		messageUntil=0
+		dialogUntil=0
+	}else if(mode==='inventory'){
+		ui.innerHTML=inventoryModal(game)
+	}else if(mode==='build'||mode==='garage'||mode==='weapons'||mode==='infuse'||parts[mode]){
+		let content=''
+		if(mode==='build'){
+			content=`<small>JUNKYARD · DAY 1</small><h2>Build your mech</h2>
+				<p>You're on foot inside the Junkyard. Scavenge the scrap piles around the yard—together they hold <b>exactly enough parts</b> to assemble your starter mech. Then step onto the yellow pad and press <b>E</b> to build it.</p>
+				<div class="rows">
+					<div class="row chosen"><span>Mech status<em>On foot — scavenging for parts</em></span><strong><span class="tag built">ON FOOT</span></strong></div>
+				</div>
+				<div class="benchFoot">${btn('launch','Start scavenging','tool')}</div>`
+		}else if(mode==='infuse'){
+			content=infusionBay(game,preview)
+		}else if(parts[mode]){
+			content=outfitter(game,mode,preview)
+		}else if(mode==='weapons'){
+			content=weaponsBay(game,preview)
+		}else{
+			content=modulesBay(game,preview)
+		}
+		ui.innerHTML=`<div class="workshop"><span class="rotateHint">↔ &nbsp; Drag to rotate</span><div class="panel">${close}${content}</div></div>`
+	}else if(mode==='pause'){
+		ui.innerHTML=`<div class="cover"><div class="panel pausePanel">${close}
+			<small>GAME MENU</small><h2>Paused</h2>
+			<button class="big resumeBtn" data-go="back">${icon('play')} Resume</button>
+			<div class="pauseGrid">
+				<button class="menuTile" data-go="coop">${icon('coop')}<b>Co-op (4-PIN)</b><em>Host or join a squad</em></button>
+				<button class="menuTile" data-go="settings">${icon('gear')}<b>Settings</b><em>Controls &amp; layout</em></button>
+				<button class="menuTile" data-go="help">${icon('help')}<b>How to play</b><em>Controls &amp; tips</em></button>
+				<button class="menuTile" data-go="debug">${icon('bug')}<b>Debug menu</b><em>Cheats &amp; unlocks</em></button>
+				<button class="menuTile" data-go="newgame">${icon('play')}<b>New Game</b><em>Restart the story</em></button>
+				<button class="menuTile dangerAct" data-go="menu">${icon('exit')}<b>Save &amp; exit</b><em>Back to title</em></button>
+			</div>
+		</div></div>`
+	}else if(mode==='help'){
+		ui.innerHTML=`<div class="cover"><div class="panel helpPanel">${close}
+			<small>FIELD MANUAL</small><h2>How to play</h2>
+			<div class="helpScroll">${notes}${help}<p class="mobileHelp">Touch: left stick inner ring walks, outer ring sprints. Right stick inner ring aims, outer ring fires. Tap the amber Action button to scavenge, rescue or enter the workshop. Cargo opens the Parts Inventory.</p></div>
+			${btn('back','Got it','play')}
+		</div></div>`
+	}else if(mode==='map'){
+		ui.innerHTML=`<div class="mapWrap"><div class="mapPanel">
+			<div class="mapHead"><h2>${icon('map')} Island Map</h2>
+				<div class="legend"><b style="color:#63fff0">▲ You</b><b style="color:#ffb02e">◆ Mech</b><b style="color:#ffd84a">● Scrap</b><b style="color:#ffd24a">? Survivors</b><b style="color:#ec85ff">✦ Bases · ${game.available()}</b>${p.equippedMods.includes('scanner')?'<b style="color:#b85cff">● Aliens</b>':''}<b style="color:#ffe08a">◎ Detect ${Math.round(game.detectionRadius?.()??100)} m</b></div>
+				${close}
+			</div>
+			<div class="mapStage"><canvas id="atlas" width="1000" height="1000"></canvas></div>
+		</div></div>`
+		drawMap(id('atlas'),game,true)
+	}else if(mode==='wrecked'){
+		ui.innerHTML=`<div class="cover"><div class="panel wreckPanel">${close}<small>WRECKED</small><h2>Mech destroyed</h2><p>Your mech is lost. Its cargo hold and <b>about half</b> of the resources spent on the base mech, its weapons and its upgrades — plus half the crystals spent on infusions — are scattered at the wreck site. Drive back to recover them.</p><p class="wreckNote">You rebuild at the Junkyard in a fresh <b>base mech with no upgrades</b>. Junkyard storage, crystals and rescued survivors are safe.</p>${btn('respawn','Rebuild at Junkyard','tool')}</div></div>`
+	}
+	if(savedScroll?.length){
+		const nextEls=ui.querySelectorAll?.('.rows,.panel')||[]
+		savedScroll.forEach((top,i)=>{if(top&&nextEls[i])nextEls[i].scrollTop=top})
+	}
+}
+
+let messageUntil=0,dialogUntil=0
+export function message(text){
+	if(!id('notice'))return
+	id('notice').textContent=text
+	messageUntil=performance.now()+2150
+}
+export function dialog(data){
+	if(!data)return
+	const el=id('dialog');if(!el)return
+	el.hidden=false
+	el.dataset.tone=data.tone||'talk'
+	const who=id('dlgWho'),txt=id('dlgText')
+	if(who)who.textContent=data.speaker+(data.role?' · '+data.role:'')
+	if(txt)txt.textContent=data.text
+	dialogUntil=performance.now()+Math.max(4600,Math.min(9800,(data.text||'').length*52))
+}
+export function hideDialog(){
+	const el=id('dialog');if(el)el.hidden=true
+	dialogUntil=0
+}
+
+function drawMinimap(game){
+	drawMap(id('mini'),game,false)
+	const day=1+Math.floor(game.p.elapsed/205)
+	id('clock').textContent='Day '+day+'  ·  '+(game.night>.41?'Night':'Daylight')
+}
+
+// Oriented with +yaw so map & minimap UP/DOWN/LEFT/RIGHT match the 3D camera 100%!
+// Map/minimap markers are strictly limited to: yellow dots for scavengeable piles/cars, "?" badges for survivors
+// to rescue, the player arrow, the mech marker, co-op partner arrows, and (with the Xeno scanner module) purple alien dots.
+// No bases, loot, or other markers are shown.
+export function drawMap(canvas,game,full){
+	const c=canvas.getContext('2d'),w=canvas.width
+	const p=game.p
+	c.setTransform(1,0,0,1,0,0);c.fillStyle='#327c8c';c.fillRect(0,0,w,w)
+	c.translate(w/2,w/2)
+	const viewSpan=full?extent*2:110
+	const scale=w/viewSpan
+	c.scale(scale,scale)
+	c.rotate(yaw)
+	if(!full)c.translate(-p.x,-p.z)
+
+	// Terrain backdrop only: island outline, roads and building footprints.
+	outline(c,-1.5);c.fillStyle='#839753';c.fill();c.lineWidth=full?10:3;c.strokeStyle='#efd18a';c.stroke()
+	c.strokeStyle='#5e625d';c.lineWidth=full?14:8.2
+	c.beginPath();for(const [x,y,u,v] of roads){c.moveTo(x,y);c.lineTo(u,v)}c.stroke()
+	for(const o of game.map.blocks)if(o.rect&&!o.dead){
+		if(!full&&Math.abs(o.x-p.x)>65&&Math.abs(o.z-p.z)>65)continue
+		c.fillStyle='#c18555';c.fillRect(o.x-o.r,o.z-(o.rz||o.r),o.r*2,2*(o.rz||o.r))
+	}
+	// Large alien strongholds: ALWAYS shown on the full island map (never gated by the detection radius), not on the minimap.
+	const activeBases=(game.map.bases||[]).filter(b=>b.active)
+	if(full){
+		for(const b of activeBases){
+			c.beginPath();c.arc(b.x,b.z,76,0,Math.PI*2)
+			c.fillStyle='rgba(168,60,220,.2)';c.fill()
+			c.strokeStyle='rgba(236,134,255,.85)';c.lineWidth=5;c.stroke()
+		}
+	}
+	// Detection bubbles (yellow scrap dots + scanner alien dots) are centred on the mech and limited to its sensor radius;
+	// the Long-range radar (+120 m) and Xeno scanner (+50 m) modules extend that radius.
+	const detectR=game.detectionRadius?game.detectionRadius():100
+	const mcx=p.onFoot&&p.hasMech?p.mechX:p.x,mcz=p.onFoot&&p.hasMech?p.mechZ:p.z
+	const inDetect=o=>full?Math.hypot(o.x-mcx,o.z-mcz)<=detectR:(distance(p,o)<58&&Math.hypot(o.x-mcx,o.z-mcz)<=detectR)
+	if(full){
+		c.beginPath();c.arc(mcx,mcz,detectR,0,Math.PI*2)
+		c.fillStyle='rgba(255,216,74,.07)';c.fill()
+		c.strokeStyle='rgba(255,222,120,.4)';c.lineWidth=6;c.stroke()
+	}
+	const dot=(o,col,r)=>{
+		c.beginPath();c.arc(o.x,o.z,r,0,Math.PI*2);c.fillStyle=col;c.fill()
+		c.strokeStyle='#292237';c.lineWidth=full?2.6:.72;c.stroke()
+	}
+	// Scavengeable piles & cars: yellow dots within detection radius of the mech. (Full-map sizes: 1840 world units span the canvas.)
+	for(const o of game.map.scrap)if(!o.dead&&inDetect(o)){
+		dot(o,'#ffd84a',full?8.5:1.9)
+	}
+	// Survivors to rescue: question-mark badges.
+	for(const n of game.npcs||[]){
+		if(n.state==='saved')continue
+		if(!full&&distance(p,n)>58)continue
+		const r=full?52:5.2
+		const down=n.state==='down'
+		c.beginPath();c.arc(n.x,n.z,r,0,Math.PI*2)
+		c.fillStyle=down?'#571b18':'#3b2a12';c.fill()
+		c.strokeStyle=down?'#ff6b5e':'#ffd24a';c.lineWidth=full?11:1.1;c.stroke()
+		c.save();c.translate(n.x,n.z);c.rotate(-yaw)
+		c.fillStyle=down?'#ffb0a8':'#ffe27a';c.font=`900 ${full?82:10.4}px Impact, sans-serif`;c.textAlign='center';c.textBaseline='middle'
+		c.fillText('?',0,full?5:1)
+		c.restore()
+	}
+	// Xeno scanner module: aliens within the mech's detection radius are revealed as purple dots.
+	if(p.equippedMods?.includes('scanner')){
+		for(const o of game.enemies){
+			if(o.dead)continue
+			if(!inDetect(o))continue
+			dot(o,'#b85cff',full?10:2.0)
+		}
+	}
+	// Large alien base icons + names on the full map (always visible, drawn above the dot markers).
+	if(full){
+		for(const b of activeBases){
+			c.beginPath();c.arc(b.x,b.z,32,0,Math.PI*2)
+			c.fillStyle='#7b1fa2';c.fill();c.strokeStyle='#f0b3ff';c.lineWidth=7;c.stroke()
+			c.beginPath();c.arc(b.x,b.z,13,0,Math.PI*2)
+			c.fillStyle='#ff7af5';c.fill()
+			// little crossed spire marks so the icon reads as a fortified base
+			c.strokeStyle='#2a1038';c.lineWidth=5
+			c.beginPath();c.moveTo(b.x-18,b.z-18);c.lineTo(b.x+18,b.z+18);c.moveTo(b.x+18,b.z-18);c.lineTo(b.x-18,b.z+18);c.stroke()
+			c.save();c.translate(b.x,b.z);c.rotate(-yaw)
+			c.font='900 56px Impact, sans-serif';c.textAlign='center';c.textBaseline='middle'
+			c.lineWidth=12;c.strokeStyle='rgba(18,8,28,.92)';c.strokeText(b.name,0,-84)
+			c.fillStyle='#ffe6ff';c.fillText(b.name,0,-84)
+			c.restore()
+		}
+	}
+	// Parked / following mech marker while the player is on foot (orange diamond).
+	if(p.hasMech&&p.onFoot){
+		const mx=p.mechX,mz=p.mechZ
+		if(full||Math.hypot(p.x-mx,p.z-mz)<58){
+			c.save();c.translate(mx,mz);c.rotate(-(p.mechHeading||0))
+			c.fillStyle='#ffb02e';c.strokeStyle='#1d2430';c.lineWidth=full?9:1
+			const r=full?40:3.5
+			c.beginPath();c.moveTo(0,-r);c.lineTo(r,0);c.lineTo(0,r);c.lineTo(-r,0);c.closePath();c.fill();c.stroke()
+			c.restore()
+		}
+	}
+	// Co-op partner mechs.
+	if(game.peers?.size){
+		for(const r of game.peers.values()){
+			if(!full&&distance(p,r)>58)continue
+			const col='#'+(r.color||0x7aff7a).toString(16).padStart(6,'0')
+			const rx=r.rx??r.x,rz=r.rz??r.z
+			c.save();c.translate(rx,rz);c.rotate(-(r.rYaw??r.yaw??0))
+			c.fillStyle=r.dead?'#ff5b4d':col;c.strokeStyle='#1d2430';c.lineWidth=full?8:.9
+			const rr=full?36:3.0
+			c.beginPath();c.moveTo(0,rr*1.35);c.lineTo(-rr*.85,-rr*.9);c.lineTo(rr*.85,-rr*.9);c.closePath()
+			c.fill();c.stroke()
+			c.restore()
+		}
+	}
+	// Player position + facing arrow (teal). While driving, the player arrow IS the mech.
+	c.save();c.translate(p.x,p.z);c.rotate(-p.yaw)
+	c.fillStyle='#63fff0';c.strokeStyle='#1d2430';c.lineWidth=full?9:.9
+	const pr=full?42:3.5
+	c.beginPath();c.moveTo(0,pr*1.35);c.lineTo(-pr*.85,-pr*.9);c.lineTo(pr*.85,-pr*.9);c.closePath()
+	c.fill();c.stroke()
+	c.restore()
+}
+
+let update=0
+export function hud(game,flash,coop){
+	const {p,near}=game
+	const action=id('action'),s=performance.now()
+	if(!action)return
+	const onFoot=!!p.onFoot,building=onFoot&&p.montage>0
+	const cineOn=onFoot&&p.cinematic>0
+	const introFoot=onFoot&&!p.hasMech
+	const footworld=onFoot&&!!p.hasMech
+	document.body.classList.toggle('onfoot',introFoot)
+	document.body.classList.toggle('footworld',footworld)
+	document.body.classList.toggle('building',building)
+	document.body.classList.toggle('cinematic',cineOn)
+	const cineEl=id('cinematic'),cineSkip=id('cineSkip')
+	if(cineEl){
+		cineEl.hidden=!cineOn
+		if(cineSkip)cineSkip.hidden=!cineOn
+		if(cineOn){
+			const ct=p.cinematic
+			const segs=[
+				[0,3.2,'THE ALIENS HAVE INVADED','The island has fallen. Someone has to stand up and fight back.'],
+				[3.2,6.6,'THEIR STRONGHOLDS SPREAD ACROSS THE ISLAND','Aliens patrol every street and every rooftop.'],
+				[6.6,9.9,'SOME SURVIVORS ARE STILL TRAPPED','Holding out on a rooftop, surrounded by the invaders.'],
+				[9.9,cinematicTime,ct<11.7?'ALL WE HAVE IS SCRAP...':'WHAT CAN WE DO TO HELP?',ct<11.7?'Just a junkyard full of scrap... and one stubborn survivor.':'Someone has to stand up. Time to build something that fights back.']
+			]
+			const seg=segs.find(s=>ct>=s[0]&&ct<s[1])||segs[segs.length-1]
+			const local=ct-seg[0],dur=seg[1]-seg[0]
+			const fade=Math.max(0,Math.min(1,local*4,(dur-local)*4))
+			id('cineTitle').textContent=seg[2]
+			id('cineSub').textContent=seg[3]
+			const tx=cineEl.firstElementChild
+			if(tx)tx.style.opacity=fade.toFixed(2)
+		}
+	}
+	const introEl=id('introHud')
+	if(introEl){
+		introEl.hidden=!introFoot||building||cineOn
+		if(!introEl.hidden){
+			const total=game.totalParts(),left=(game.map.introPiles||[]).filter(o=>!o.dead).length
+			const costKeys=Object.keys(mechBuildCost)
+			const touchNow=!!(globalThis.matchMedia?.('(pointer: coarse)')?.matches)||!!document.body.classList?.contains?.('touch')
+			const buildHint=touchNow?'walk up to a pile and tap <b>Scavenge</b>':'walk up and hold <b>E</b>'
+			introEl.innerHTML=`<b>BUILD YOUR FIRST MECH</b><div class="introParts">${costKeys.map(k=>`<span class="${(total[k]||0)>=mechBuildCost[k]?'ok':''}">${icon(k)}<em>${Math.min(total[k]||0,mechBuildCost[k])}/${mechBuildCost[k]}</em></span>`).join('')}</div><p>${left>0?`Scavenge the Junkyard scrap piles (${left} left) — ${buildHint}.`:`All parts salvaged! Step onto the yellow pad and ${touchNow?'tap <b>Build Mech</b>':'press <b>E</b>'} to build your mech.`}</p>`
+		}
+	}
+	const montEl=id('montage')
+	if(montEl){
+		montEl.hidden=!building||cineOn
+		if(building&&!cineOn){
+			const step=Math.min(11,Math.floor(p.montage/.27))
+			id('montageBar').style.width=(((step+1)/12)*100).toFixed(1)+'%'
+			id('montageStage').textContent=step<4?'Assembling the legs...':step<8?'Mounting the body, cab & engine...':'Fitting the hydraulic arms...'
+		}
+	}
+	id('vignette').style.boxShadow=flash>0?`inset 0 0 72px 24px rgba(255,46,13,${flash*2})`:''
+	id('health').style.width=100*p.hp/p.max+'%'
+	id('hp').textContent=p.hp+' / '+p.max
+	const shieldEl=id('shield')
+	if(shieldEl){
+		const sm=p.shieldMax||0
+		shieldEl.style.width=(sm?100*Math.max(0,Math.min(1,p.shield/sm)):0)+'%'
+		shieldEl.style.opacity=(p.shieldBreak>0?.35:1)
+	}
+
+	const fuelPct=Math.max(0,Math.min(100,100*p.fuel/p.maxFuel))
+	id('fuelFill').style.width=fuelPct+'%'
+	const lowFuel=p.fuel<22
+	id('fuelFill').parentElement?.classList?.toggle('lowFuel',lowFuel)
+	id('fuelTxt').textContent=p.fuel<=.5?'EMPTY':Math.round(p.fuel)+'%'
+	const playerChip=id('playerChip')
+	if(playerChip){
+		playerChip.hidden=!footworld
+		if(footworld){
+			const pm=p.playerMax||100,ph=Math.max(0,Math.min(pm,p.playerHp??pm))
+			const phEl=id('playerHealth');if(phEl)phEl.style.width=(100*ph/pm)+'%'
+			const ptEl=id('playerHpTxt');if(ptEl)ptEl.textContent=ph+' / '+pm
+		}
+	}
+
+	const used=game.cargoUsed(),cap=game.cargoMax(),full=used>=cap
+	id('cargoTxt').textContent=full?`FULL ${used}/${cap}`:`${used}/${cap}`
+	id('cargoBox').classList?.toggle('cargoFull',full)
+
+	const total=game.totalParts()
+	for(const k of materialKeys){
+		const el=id('res-'+k)
+		if(el)el.textContent=total[k]||0
+	}
+	id('crystals').textContent=p.crystals
+
+	const b=game.zone
+	const zone=id('zone')
+	zone.hidden=!b
+	if(b){
+		const left=b.pillars.filter(o=>!o.dead).length
+		zone.textContent=b.name+'  ·  '+(left?'Shield pillars  '+left+'/4':'Power core  '+Math.ceil(b.core.hp/b.core.max*100)+'%')
+	}
+	const coopBtn=id('coopHud')
+	if(coopBtn){
+		const st=coop?.state
+		const showCoop=st&&st.role!=='none'&&(st.status==='hosting'||st.status==='connected'||st.status==='connecting')
+		coopBtn.hidden=!showCoop
+		if(showCoop){
+			const count=1+(game.peers?.size||0)
+			coopBtn.innerHTML=`${icon('coop')}<span>PIN <b>${st.pin||'----'}</b> · ${count}P</span>`
+			coopBtn.classList?.toggle('live',count>1)
+		}
+	}
+
+	const dashBtn=id('dash')
+	if(dashBtn){
+		dashBtn.style.opacity=(p.cool>0||p.fuel<1.5)?.48:1
+		const sp=dashBtn.querySelector('span')
+		if(sp)sp.textContent=p.cool>0?p.cool.toFixed(1)+'s':'Boost'
+	}
+	// Exit / Enter mech button (visible whenever a mech exists; on foot it enables when near the parked mech).
+	const mechDist=p.onFoot&&p.hasMech?Math.hypot(p.x-p.mechX,p.z-p.mechZ):0
+	const mechBtn=id('mechToggle')
+	if(mechBtn){
+		const show=!!p.hasMech&&!p.dead&&!cineOn&&!building
+		mechBtn.hidden=!show
+		if(show){
+			const near=mechDist<3.8
+			mechBtn.disabled=p.onFoot&&!near
+			mechBtn.dataset.go=p.onFoot?'mech-enter':'mech-exit'
+			mechBtn.classList?.toggle('enterMode',p.onFoot)
+			mechBtn.classList?.toggle('near',p.onFoot&&near)
+			mechBtn.innerHTML=p.onFoot
+				?`${icon('enter')}<span>${near?'Enter Mech':'Mech '+Math.round(mechDist)+'m'}</span>`
+				:`${icon('robot')}<span>Exit Mech</span><b>X</b>`
+		}
+	}
+	// Return beacon button (only when the module is equipped; shows the 5-minute recharge countdown).
+	const recallBtn=id('recallBtn')
+	if(recallBtn){
+		const show=!!p.hasMech&&!p.dead&&p.equippedMods.includes('recall')
+		recallBtn.hidden=!show
+		if(show){
+			const cd=Math.max(0,p.recallCool||0)
+			recallBtn.disabled=cd>0
+			recallBtn.classList?.toggle('cooling',cd>0)
+			const total=Math.ceil(cd),m=Math.floor(total/60),sec=total%60
+			const txt=id('recallTxt')
+			if(txt)txt.textContent=cd>0?`${m}:${String(sec).padStart(2,'0')}`:'Ready'
+		}
+	}
+	const aimLabel=id('aimStick')?.querySelector?.('span')
+	if(aimLabel)aimLabel.textContent=p.onFoot?'FIRE / PISTOL':((p.arms[0]<0&&p.arms[1]<0)?'PUNCH':'FIRE')
+	id('notice').hidden=messageUntil<s
+	const dlg=id('dialog')
+	if(dlg&&(cineOn||s>dialogUntil))dlg.hidden=true
+
+	// Phone/touch prompts drop the keyboard "E" hint and use short labels ("Scavenge", "Workshop").
+	const touchUI=!!(globalThis.matchMedia?.('(pointer: coarse)')?.matches)||!!document.body.classList?.contains?.('touch')
+	const keyHint=touchUI?'':'E   '
+	let actionLabel='',actionPct=0
+	const repairKey=touchUI?'':'R   '
+	const mechNear=p.onFoot&&p.hasMech?mechDist:999
+	if(p.onFoot&&p.hasMech&&p.hp<p.max&&mechNear<3.8&&!building&&!cineOn){
+		// On-foot repair prompt: shows live repair progress, or how many hull points the available parts cover.
+		const repairing=p.repairDur>0
+		actionPct=repairing?Math.min(100,Math.round((p.repairing||0)*100)):0
+		if(repairing)actionLabel=touchUI?`Repairing… ${actionPct}%`:`Repairing hull… ${actionPct}%`
+		else{
+			const q=game.repairQuote?.()
+			actionLabel=q&&q.heal>0?`${repairKey}Repair Mech (+${q.heal})`:(touchUI?'Need Metal · Wires · Wood':'No repair parts (Metal · Wires · Wood)')
+		}
+	}else if(near&&!building&&!cineOn){
+		const scavenging=p.scavengeTarget===near&&p.scavengeProgress>0
+		actionPct=scavenging?Math.min(100,Math.round(p.scavengeProgress*100)):0
+		if(near.rescue){
+			const info=survivorRoles[near.key],guards=game.guardCount?game.guardCount(near.key):0
+			actionLabel=guards>0
+				?`Clear the aliens (${guards}) to rescue ${info.name}`
+				:`${keyHint}Rescue ${info.role}`
+		}else if(near===home){
+			actionLabel=p.onFoot
+				?(p.hasMech?'Unload Cargo':(game.canAfford(mechBuildCost)?`${keyHint}Build Mech`:'Scavenge all piles first'))
+				:`${keyHint}Workshop`
+		}else actionLabel=scavenging
+			?(touchUI?`Scavenging… ${actionPct}%`:`Scavenging ${near.scavengeLabel||'wreck'}… ${actionPct}%`)
+			:full&&!(p.fuel<p.maxFuel-.5&&(near.propKind==='car'||near.propKind==='tank'))
+			?'Cargo Full · Return to Yard'
+			:touchUI?'Scavenge':`${keyHint}Scavenge ${near.scavengeLabel||'wreck'}`
+	}
+	id('actionTxt').textContent=actionLabel
+	id('scavBar').style.width=actionPct+'%'
+	action.hidden=!actionLabel
+
+	const storedGas=(p.cargo.gas||0)+(p.stash.gas||0)
+	const gasStockEl=id('gasStock')
+	if(gasStockEl){
+		gasStockEl.hidden=storedGas<=0
+		if(storedGas>0)gasStockEl.innerHTML=`${icon('gas')}<b>${storedGas}</b>`
+	}
+	let tipText=''
+	if(p.onFoot&&p.hasMech){
+		if(p.hp<p.max)tipText='Stand beside your mech and press R to repair it (Metal + Wires + Wood)'
+		else if((p.playerHp??100)<(p.playerMax||100))tipText='Pistol: unlimited ammo · board your mech (X) to stay safe'
+	}else if(p.fuel<=.5)tipText=storedGas>0?'OUT OF GAS  ·  Press F to pour stored Gas into the tank':'OUT OF GAS  ·  Scavenge a car or fuel tanker for Gas!'
+	else if(full)tipText='CARGO FULL  ·  Return to the Junkyard pad to unload into Storage'
+	else if(p.shieldBreak>0)tipText=`SHIELD COLLAPSED  ·  Restarting in ${Math.ceil(p.shieldBreak)}s`
+	else if(p.elapsed<14)tipText='Left click Punch · Shift Sprint · E Scavenge/Rescue · X Exit Mech · Space Boost (module)'
+	else if(p.hp<18)tipText='Exit the mech (X) · stand beside it · R Repair (Metal + Wires + Wood)'
+	id('tip').textContent=tipText
+
+	if(s>update){
+		update=s+98;drawMinimap(game)
+	}
+	const fx=id('fx')
+	if(fx.width!==innerWidth||fx.height!==innerHeight){fx.width=innerWidth;fx.height=innerHeight}
+	const ctx=fx.getContext('2d')
+	ctx.clearRect(0,0,innerWidth,innerHeight)
+	const damagedProps=(game.map.destructibles||[]).filter(o=>!o.dead&&o.hp<o.max&&distance(o,p)<20)
+	for(const o of [...game.enemies,...game.map.structures,...damagedProps]){
+		if(o.dead||(!o.base&&o.hp>=o.max)||distance(o,p)>20)continue
+		const [x,y]=project(o.x,o.top||[2.49,2.53,3.02,1.732][o.k]||2.0,o.z)
+		const w=o.base?71:o.rect?52:34
+		if(o.base){
+			ctx.font='bold 11px Arial';ctx.textAlign='center'
+			const label=o.type==='core'&&o.base.shield?'SHIELDED':o.type.toUpperCase()
+			ctx.fillStyle='#25172fde';ctx.fillRect(x-w/2-2,y-18,w+4,17)
+			ctx.fillStyle='#fff2f8';ctx.fillText(label,x,y-6)
+		}
+		ctx.fillStyle='#211924';ctx.fillRect(x-w/2-2,y-2,w+4,8)
+		ctx.fillStyle=o.base?'#fd6afb':o.propKind?'#ffbc48':'#ff6a50'
+		ctx.fillRect(x-w/2,y,w*Math.max(0,o.hp)/o.max,4)
+	}
+
+	// Co-op partner overhead nametag + hull bar, or edge-of-screen directional indicator when off-screen!
+	if(game.peers?.size){
+		const mx=64,my=78,mb=148
+		for(const r of game.peers.values()){
+			const rx=r.rx??r.x,rz=r.rz??r.z
+			const col='#'+(r.color||0x63fff0).toString(16).padStart(6,'0')
+			const [sx,sy]=project(rx,2.85,rz)
+			const onScreen=sx>mx&&sx<innerWidth-mx&&sy>my&&sy<innerHeight-mb
+			if(onScreen){
+				const w=56,tag=r.dead?`${r.callsign||'PARTNER'} · WRECKED`:(r.callsign||'PARTNER')
+				ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.textBaseline='alphabetic'
+				const tw=Math.max(w+6,(ctx.measureText(tag)?.width??tag.length*7)+12)
+				ctx.fillStyle='#191422e0';ctx.fillRect(sx-tw/2,sy-21,tw,16)
+				ctx.fillStyle=r.dead?'#ff7b6e':col;ctx.fillText(tag,sx,sy-9)
+				if(!r.dead){
+					ctx.fillStyle='#211924';ctx.fillRect(sx-w/2-2,sy-3,w+4,8)
+					ctx.fillStyle=col;ctx.fillRect(sx-w/2,sy-1,w*Math.max(0,Math.min(1,(r.hp||0)/Math.max(1,r.max||50))),4)
+				}
+			}else{
+				const cx=innerWidth/2,cy=innerHeight/2
+				let dx=sx-cx,dy=sy-cy
+				const len=Math.hypot(dx,dy)||1
+				dx/=len;dy/=len
+				const tx=Math.abs(dx)>.001?(dx>0?(innerWidth-mx-cx):(mx-cx))/dx:1e9
+				const ty=Math.abs(dy)>.001?(dy>0?(innerHeight-mb-cy):(my-cy))/dy:1e9
+				const t=Math.min(tx,ty),ax=cx+dx*t,ay=cy+dy*t
+				ctx.save();ctx.translate(ax,ay);ctx.rotate(Math.atan2(dy,dx))
+				ctx.fillStyle=r.dead?'#ff5b4d':col;ctx.strokeStyle='#1f1722';ctx.lineWidth=3
+				ctx.beginPath();ctx.moveTo(20,0);ctx.lineTo(-8,-11);ctx.lineTo(-3,0);ctx.lineTo(-8,11);ctx.closePath();ctx.fill();ctx.stroke()
+				ctx.restore()
+				const lx=Math.max(mx+42,Math.min(innerWidth-mx-42,ax-dx*28)),ly=Math.max(my+10,Math.min(innerHeight-mb-10,ay-dy*28))
+				const lbl=`${r.callsign||'PARTNER'} ${Math.round(Math.hypot(rx-p.x,rz-p.z))}m`
+				ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle'
+				const tw=(ctx.measureText(lbl)?.width??lbl.length*6.8)+12
+				ctx.fillStyle='#191422e0';ctx.fillRect(lx-tw/2,ly-9,tw,18)
+				ctx.fillStyle=col;ctx.fillText(lbl,lx,ly)
+			}
+		}
+	}
+
+	// Radio status strip + edge-of-screen survivor pointer.
+	const radioEl=id('radio')
+	if(radioEl){
+		const hasRadio=p.equippedMods.includes('radio')
+		const active=(game.npcs||[]).filter(n=>n.state!=='saved')
+		const followers=active.filter(n=>n.state!=='stranded')
+		let target=null,score=1e9
+		for(const n of active){
+			if(n.state==='stranded'&&!hasRadio)continue
+			const d=distance(p,n)
+			const sc=(n.state==='follow'||n.state==='down')?d-45:d
+			if(sc<score){score=sc;target=n}
+		}
+		radioEl.hidden=!(hasRadio||followers.length)
+		radioEl.classList.toggle('alarm',target?.state==='down')
+		if(!radioEl.hidden){
+			if(target){
+				const info=survivorRoles[target.key],d=Math.round(distance(p,target))
+				const status=target.state==='down'?`DOWN ${Math.max(0,target.downTimer).toFixed(1)}s`:target.state==='follow'?'Following':`Trapped on ${target.site?.place||'roof'}`
+				radioEl.innerHTML=`<b>${hasRadio?'RADIO':'SQUAD'}</b> <span style="color:#${info.color.toString(16).padStart(6,'0')}">${info.name}</span> · ${info.role} · ${status} · ${d}m`
+			}else radioEl.innerHTML='<b>RADIO</b> <span>No distress signals</span>'
+		}
+		if(target&&hasRadio){
+			const n=target
+			const [sx,sy]=project(n.x,(n.state==='stranded'?(n.site?.roofY??n.roofY??0):1.25)+1.25,n.z)
+			const mx=62,my=78,mb=150
+			const onScreen=sx>mx&&sx<innerWidth-mx&&sy>my&&sy<innerHeight-mb
+			if(!onScreen){
+				const cx=innerWidth/2,cy=innerHeight/2
+				let dx=sx-cx,dy=sy-cy
+				const len=Math.hypot(dx,dy)||1
+				dx/=len;dy/=len
+				const tx=Math.abs(dx)>.001?(dx>0?(innerWidth-mx-cx):(mx-cx))/dx:1e9
+				const ty=Math.abs(dy)>.001?(dy>0?(innerHeight-mb-cy):(my-cy))/dy:1e9
+				const t=Math.min(tx,ty),ax=cx+dx*t,ay=cy+dy*t
+				const info=survivorRoles[n.key],col='#'+info.color.toString(16).padStart(6,'0')
+				ctx.save();ctx.translate(ax,ay);ctx.rotate(Math.atan2(dy,dx))
+				const pulse=1+.12*Math.sin(s*.008)
+				ctx.fillStyle=n.state==='down'?'#ff5b4d':col
+				ctx.strokeStyle='#1f1722';ctx.lineWidth=3
+				ctx.beginPath();ctx.moveTo(24*pulse,0);ctx.lineTo(-8,-13);ctx.lineTo(-2,0);ctx.lineTo(-8,13);ctx.closePath();ctx.fill();ctx.stroke()
+				ctx.restore()
+				const lx=Math.max(mx+40,Math.min(innerWidth-mx-40,ax-dx*30)),ly=Math.max(my+10,Math.min(innerHeight-mb-10,ay-dy*30))
+				const lbl=n.state==='down'?`${info.name} DOWN ${Math.max(0,n.downTimer).toFixed(1)}s`:`${info.role} ${Math.round(distance(p,n))}m`
+				ctx.font='bold 12px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle'
+				const tw=(ctx.measureText(lbl)?.width??lbl.length*7.2)+14
+				ctx.fillStyle='#1b1524de';ctx.fillRect(lx-tw/2,ly-10,tw,20)
+				ctx.fillStyle=n.state==='down'?'#ffb0a8':col;ctx.fillText(lbl,lx,ly)
+			}
+		}
+	}
+}

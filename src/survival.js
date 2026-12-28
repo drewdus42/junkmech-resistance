@@ -1,0 +1,2679 @@
+import {home,yaw,distance} from './island.js'
+import {radius as fieldRadius,syncBase} from './strongholds.js'
+import {inYard} from './yard.js'
+import {inland} from './ground.js'
+import {clamp,random,TAU} from './model.js'
+
+export const materialKeys=['metal','wood','wires','glass','battery','gas']
+export const materials={
+	metal:{name:'Metal',color:0xe2a94b},
+	wood:{name:'Wood',color:0xc88349},
+	wires:{name:'Wires',color:0xf27640},
+	glass:{name:'Glass',color:0x7be6f7},
+	battery:{name:'Battery',color:0xa8ef48},
+	gas:{name:'Gas',color:0xff5442},
+}
+export const emptyBag=()=>({metal:0,wood:0,wires:0,glass:0,battery:0,gas:0})
+export const bagCount=b=>materialKeys.reduce((n,k)=>n+(b?.[k]||0),0)
+
+// Base weapon damages halved; you can assemble up to 2 guns and mount one on each arm!
+export const guns=[
+	{name:'Rivet gun',desc:'Fast, accurate ballistic rivets',cost:{metal:8,wood:3,wires:5,battery:1},damage:6.5,delay:.164,pellets:1,color:0xffd475,speed:31,range:16},
+	{name:'Twin pipes',desc:'Five heavy buckshot pellets',cost:{metal:11,wood:6,wires:6,glass:2,battery:2},damage:7.5,delay:.6,pellets:5,color:0xffad31,speed:27,range:10},
+	{name:'Slug rifle',desc:'High-caliber armor-piercing cannon',cost:{metal:16,wires:9,glass:6,battery:4},damage:31.5,delay:.795,pellets:1,color:0xffbd63,speed:44,range:22},
+	{name:'Flamethrower',desc:'Close-range cone of burning gel · unlimited fuel, no ammo',cost:{metal:10,wires:4,glass:2,gas:4,battery:2},damage:1.7,delay:.075,pellets:5,color:0xff8a2b,speed:15.5,range:7.4,flame:true,spread:.15}
+]
+export const energyGuns=[
+	{name:'Pulse repeater',desc:'Rapid violet plasma bolts',damage:9.5,delay:.135,pellets:1,color:0xd57aff,speed:38,range:19},
+	{name:'Plasma scatter',desc:'Seven superheated plasma bolts',damage:8.5,delay:.56,pellets:7,color:0xf288ff,speed:32,range:14},
+	{name:'Ion lance',desc:'Pierces the entire firing line',damage:49,delay:.734,pellets:1,color:0xad83ff,speed:57,range:26},
+	{name:'Plasma flamer',desc:'Violet ion flames that bathe everything in a wide cone',damage:2.1,delay:.07,pellets:5,color:0xd57aff,speed:16,range:8,flame:true,spread:.15}
+]
+export const infusions=[
+	{key:'weapon',name:'Energy core',cost:6,desc:'Unlock the energy version of every gun & plasma fists'},
+	{key:'drive',name:'Phase drive',cost:4,desc:'Boost cooldown -35% and half boost fuel burn'},
+	{key:'shield',name:'Flux shield',cost:8,desc:'Unlock the Flux shield module (40 HP shield · restarts 10 s after breaking)'},
+	{key:'hover',name:'Anti-grav core',cost:10,desc:'Unlock Hover legs at the Legs bench · also needs the Engineer rescued'}
+]
+
+// Craftable junkyard modules: Assemble from specific salvaged components, then Equip onto your mech!
+export const modules=[
+	{key:'radio',name:'Salvage radio',desc:'Alerts you when survivors are in danger and points to them at screen edge',cost:{metal:3,wires:2,battery:1}},
+	{key:'boost',name:'Boost thrusters',desc:'Installs rear thrusters and unlocks Space / boost button to dash',cost:{metal:5,wires:3,battery:2}},
+	{key:'burner',name:'Afterburner chamber',desc:'+50% boost duration',cost:{metal:6,wires:3,battery:2}},
+	{key:'economizer',name:'Fuel economizer',desc:'-30% Gas burned driving, sprinting and boosting',cost:{metal:5,wood:2,wires:3,battery:2}},
+	{key:'hammer',name:'Hydraulic hammer',desc:'+60% Wrecking Fist punch damage',cost:{metal:6,wood:3,wires:2,battery:1}},
+	{key:'sight',name:'Optic barrel kit',desc:'+35% weapon damage and +12% range',cost:{metal:4,wires:2,glass:3}},
+	{key:'feeder',name:'Autoloader coil',desc:'+30% weapon damage and +15% fire rate',cost:{metal:5,wires:4,battery:3}},
+	{key:'plating',name:'Timber & door armor',desc:'+25 max hull armor',cost:{metal:5,wood:5,glass:2},hp:25},
+	{key:'cage',name:'Reinforced roll-cage',desc:'+30 max hull and 12% less damage taken',cost:{metal:8,wood:3,glass:3},hp:30},
+	{key:'servos',name:'Overdrive servos',desc:'+20% walk speed and faster boost recharge',cost:{metal:4,wires:4,battery:3}},
+	{key:'rig',name:'Cargo & magnet rig',desc:'+14 cargo room and +3 m pickup/scavenge reach',cost:{metal:4,wood:5,wires:3,battery:2},cap:14},
+	{key:'tank',name:'Aux fuel drum',desc:'+60 max fuel tank and 22% less gas burned',cost:{metal:5,wood:2},fuel:60},
+	{key:'headlights',name:'Twin headlights',desc:'Mounts twin lamps on the cab · lights up the trail at night',cost:{metal:4,wires:2,glass:3,battery:1}},
+	{key:'shield',name:'Flux shield emitter',desc:'40 HP energy shield · restarts 10 s after its HP runs out',cost:{metal:8,wires:6,glass:4,battery:5}},
+	// Crystal-powered modules: built at the Modules bench once the Scientist is rescued; cost Alien Crystals + parts.
+	{key:'scanner',name:'Xeno scanner',desc:'Reveals aliens as purple dots on the island map and minimap · +50 m detection radius',cost:{metal:10,wires:8,glass:5,battery:4},crystals:6,requires:'scientist'},
+	{key:'follow',name:'Command uplink',desc:'When you exit, the mech follows you on foot and defends you automatically',cost:{metal:18,wires:12,glass:4,battery:6},crystals:10,requires:'scientist'},
+	{key:'recall',name:'Return beacon',desc:'Teleports you and the mech back to the Junkyard · 5 minute recharge',cost:{metal:16,wires:14,glass:6,battery:8},crystals:15,requires:'scientist'},
+	{key:'turret',name:'Roof sentry turret',desc:'Auto-aims and fires 360° around the mech at nearby aliens · pistol-level damage',cost:{metal:20,wires:10,glass:6,battery:8},crystals:14,requires:'scientist'},
+	{key:'radar',name:'Long-range radar',desc:'Extends map & minimap detection radius around the mech by +120 m',cost:{metal:10,wires:8,glass:4,battery:4}}
+]
+
+// Survivors trapped on rooftops around the town. Each unlocks a workshop discipline at the Junkyard.
+// On-foot intro: exact parts needed to assemble the starter mech from the Junkyard piles.
+export const mechBuildCost={metal:10,wood:4,wires:5,glass:3,battery:2}
+export const mechBuildTime=3.4
+export const cinematicTime=14.4
+
+export const survivorRoles={
+	weapons:{
+		name:'Mara',role:'Weapons Specialist',color:0xff9a3c,unlock:'Weapon crafting',
+		shout:'Hey! Up here! Clear these aliens out and I can climb down!',
+		blocked:'Still too many of them down there! Clear the building first!',
+		rescued:'You came! Get me back to your Junkyard and I\'ll set up your weapons bench!',
+		down:'Agh—they got me! Give me a few seconds, I\'ll get back up!',
+		revive:'I\'m up! Keep moving, I\'m right behind you!',
+		saved:'You made it! I\'m a weapons specialist. I can build guns for your rig and keep the resistance armed—but I\'ll need scrap metal, wiring and batteries for the workbench.'
+	},
+	engineer:{
+		name:'Gus',role:'Engineer',color:0xffd24a,unlock:'Alternate legs & chassis',
+		shout:'Hey, mech! I\'m stuck up here! Get rid of these things so I can come down!',
+		blocked:'Not yet! Those aliens are still crawling all over this place!',
+		rescued:'Good timing! Get me back to your Junkyard—I\'ll refit your legs and chassis!',
+		down:'Ow! My knee! Give me a minute, I\'ll walk it off!',
+		revive:'Right as rain! Let\'s roll!',
+		saved:'Thanks for the escort! I\'m an engineer. I can fit alternate legs and chassis onto your mech—but I\'ll need salvaged parts and supplies to build them.'
+	},
+	scientist:{
+		name:'Dr. Voss',role:'Scientist',color:0xcf8cff,unlock:'Crystal infusing',
+		shout:'Please—up here! I need help! Drive those aliens away!',
+		blocked:'They\'re still surrounding the building! Please clear them out!',
+		rescued:'Oh, thank you! Take me to your Junkyard—I can show you how to infuse crystals!',
+		down:'The field... it\'s too strong... just a moment...',
+		revive:'Recalibrated! I\'m with you!',
+		saved:'You saved me! I\'m a scientist. I can infuse alien crystals into your mech to unlock their energy—but I\'ll need purple crystals from elite aliens and strongholds.'
+	}
+}
+
+export const parts={
+	legs:[
+		{name:'Reverse-joint',cost:{},desc:'Lumbering heavy stride · 20% shorter boost cooldown',speed:.74,cooldown:.8,damage:1,ram:18,cap:0},
+		{name:'Quadruped',cost:{metal:7,wood:3,wires:3,battery:2},desc:'Fast wheel-strut walker (+20% speed)',speed:1.2,cooldown:1,damage:1,ram:20,cap:2},
+		{name:'Tank tracks',cost:{metal:11,wires:3,battery:3},desc:'30% less damage, double ram power, +6 cargo',speed:.8,cooldown:1,damage:.7,ram:38,cap:6},
+		{name:'Multi-leg crawler',cost:{metal:8,wires:4,battery:3},desc:'+10% speed and 15% less damage taken',speed:1.1,cooldown:.92,damage:.85,ram:26,cap:4},
+		{name:'Hover legs',cost:{metal:12,wires:6,glass:4,battery:3},desc:'Anti-grav hover skirt · +25% speed, glides and +2 cargo',speed:1.25,cooldown:.9,damage:.9,ram:22,cap:2,hover:true}
+	],
+	chassis:[
+		{name:'Scavenger',cost:{},desc:'+8 cargo room and +2 m pickup reach',speed:1,damage:1,rate:1,reach:2,cap:8},
+		{name:'Breaker',cost:{metal:9,wood:4,glass:3},desc:'25% less damage taken, +4 cargo room',speed:.9,damage:.75,rate:1,reach:0,cap:4},
+		{name:'Dynamo',cost:{metal:7,wires:6,glass:2,battery:4},desc:'25% faster attack & fire rate',speed:1,damage:1,rate:1.25,reach:0,cap:0}
+	]
+}
+
+export const fieldRepairCost={metal:2,wood:1}
+export const yardRepairCost={metal:2}
+
+// Tripled base alien HP: Warden 129, Harrier 93, Crusher 321, Hound 66
+const stats=[ // hull, speed, radius, damage
+	[129,2.49,.63,10],[93,3.59,.54,9],[321,2.24,.838,17],[66,4.08,.52,8]
+]
+const saveKey='junkmech.island.v4'
+export function clearSave(){try{localStorage.removeItem(saveKey)}catch{}}
+
+export function saved(){
+	try{
+		const data=JSON.parse(localStorage.getItem(saveKey))
+		if(data?.p&&Number.isFinite(data.p.x)&&Number.isFinite(data.p.z))return data
+	}catch{}
+}
+
+const angle=(x,z)=>Math.atan2(x,z)
+const direction=t=>({x:Math.sin(t),z:Math.cos(t)})
+const shortAngle=(from,to)=>Math.atan2(Math.sin(to-from),Math.cos(to-from))
+
+function overlap(o,u,r){
+	const dx=u.x-o.x,dz=u.z-o.z
+	if(o.rect)return Math.abs(dx)<r+o.r&&Math.abs(dz)<r+(o.rz??o.r)
+	return dx*dx+dz*dz<(r+o.r)**2
+}
+
+function rollYield(kind,careful,rng,fuelCans=4){
+	const pick=arr=>arr[Math.floor(rng(0,arr.length))]
+	const out=[]
+	if(kind==='car'){
+		if(careful){
+			out.push('gas','metal','wires',rng()<.6?'glass':'metal',rng()<.72?'battery':'metal')
+			if(rng()<.55)out.push('gas')
+		}else{
+			out.push('metal')
+			if(rng()<.5)out.push(pick(['metal','wires','glass']))
+			if(rng()<.12)out.push('gas')
+		}
+	}else if(kind==='appliance'){
+		if(careful){
+			out.push('metal','wires',pick(['battery','glass']),pick(['wires','battery','wood']))
+		}else{
+			out.push(pick(['metal','wires']))
+		}
+	}else if(kind==='container'){
+		if(careful){
+			out.push('metal','metal','wood','wires','battery',pick(['gas','glass','battery']))
+		}else{
+			out.push('metal','wood',pick(['metal','wires']))
+		}
+	}else if(kind==='pole'){
+		if(careful)out.push('wires','wires','wood')
+		else out.push(rng()<.65?'wires':'wood')
+	}else if(kind==='lamp'){
+		if(careful)out.push('glass','wires','metal')
+		else out.push(rng()<.7?'glass':'wires')
+	}else if(kind==='tank'){
+		// Fuel tankers & oil tanks carry several cans of Gas: careful draining fills the tank, overflow goes to inventory.
+		if(careful){
+			out.push('gas','gas','gas','metal','metal')
+			for(let i=3;i<Math.max(3,fuelCans);i++)out.push('gas')
+		}else{
+			out.push('metal','metal')
+			// Shattering a fuel tank detonates most of it, but a few cans survive the blast.
+			for(let i=0;i<Math.max(1,Math.ceil(fuelCans/4));i++)out.push('gas')
+		}
+	}else if(kind==='barricade'){
+		out.push(rng()<.55?'wood':'metal')
+	}else if(kind==='tree'){
+		out.push('wood')
+		if(rng()<.45)out.push('wood')
+	}
+	return out
+}
+
+export function simulation(map,emit=()=>{}){
+	const rng=random(5106)
+	// Transient audio state is neither saved nor sent to peers.
+	const bootStride=1.39
+	const lastCall=new WeakMap()
+	function callOut(e){
+		if(p.elapsed-(lastCall.get(e)??-100)<7.5||distance(e,p)>14)return
+		lastCall.set(e,p.elapsed)
+		emit('sfx',{kind:'alert',arg:e.k,source:e,elite:e.elite})
+	}
+	const enemies=[],shots=[],loot=[],npcs=[]
+	const peers=new Map() // peerId -> remote co-op mech state
+	const recentDeadEids=[]
+	let nearby=[],nextSave=0,fullWarnAt=0,gasWarnAt=0,respawnClock=6
+	let nextEid=1,nextLid=1,hasStarted=false
+	let coopRole='none',myPeerId='host',guestSessionId='',netSend=()=>{}
+	;(map.structures||[]).forEach((o,i)=>{o.sIdx=i})
+	// Mech base HP halved to 50; starts with NO guns, only twin hydraulic fists: arms = [-1, -1]!
+	const p={
+		x:home.x,z:home.z,r:.743,yaw:yaw+.41,
+		arms:[-1,-1], // [leftArm, rightArm], -1 = hydraulic wrecking fist, 0..3 = gun ID
+		gunCounts:guns.map(()=>0), // up to 2 assembled copies of each gun (one for each arm!)
+		assembled:{legs:[0],chassis:[0],modules:[]},
+		equippedMods:[],
+		levels:{gun:0,drive:0,armor:0,magnet:0},
+		legs:0,chassis:0,heading:yaw+.41,walking:0,gait:0,
+		cargo:emptyBag(),stash:emptyBag(),crystals:0,
+		fuel:100,maxFuel:100,
+		infusions:{weapon:0,drive:0,shield:0,hover:0},energy:false,
+		shield:0,shieldMax:0,shieldDelay:0,shieldBreak:0,hp:50,max:50,
+		dash:0,cool:0,iframes:0,carryX:0,carryZ:0,
+		onFoot:false,hasMech:false,mechX:home.x,mechZ:home.z,mechHeading:yaw+.41,mechYaw:yaw+.41,mechWalk:0,mechGait:0,
+		playerHp:100,playerMax:100,playerIframes:0,pistolCool:0,
+		recallCool:0,turretCool:0,turretAim:0,mechDefendCool:0,
+		repairing:0,repairDur:0,repairHeal:0,repairCost:null,
+		montage:0,montageTick:0,introGreeted:false,cinematic:0,
+		rescued:[],radioSeen:false,cheats:{invincible:false,infiniteFuel:false},
+		armTimers:[0,0],punchAnim:[0,0],kickAnim:[0,0],nextPunchSide:0,
+		scavengeTarget:null,scavengeProgress:0,scavengeHold:false,
+		elapsed:0,kills:0,salvaged:0,walk:0,dead:false
+	}
+
+	// Flux shield comes from the equipped Flux shield emitter module (unlocked by crystal infusion).
+	const maxShield=()=>p.shieldMax||0
+	const SHIELD_HP=40, SHIELD_RESTART=10, SHIELD_REGEN_DELAY=4
+	// On-foot survivor, pistol, repair, recall & sentry tuning.
+	const PLAYER_MAX=100
+	const PLAYER_PISTOL={damage:9,delay:.24,speed:36,range:15,color:0xffe08a}
+	const REPAIR_RATE={metal:.16,wires:.12,wood:.10}
+	const REPAIR_START_TIME=1.2, REPAIR_TIME_PER_HP=.11
+	const TURRET={range:15,delay:.34,damage:8,speed:34,shotLife:15/34}
+	const RECALL_COOLDOWN=300
+	// No ranged aliens (Wardens k=0 / Harriers k=1) spawn in the starter city zone around the Junkyard.
+	const STARTER_CITY_RADIUS=140
+	// Map/minimap detection: yellow scrap dots (and scanner alien dots) only show within this radius around the mech.
+	// The Long-range radar module adds +120 m and the Xeno scanner adds +50 m on top of the 100 m base sensor range.
+	const DETECT_BASE=100, DETECT_RADAR_BONUS=120, DETECT_SCANNER_BONUS=50
+	function detectionRadius(){
+		let r=DETECT_BASE
+		if(p.equippedMods.includes('radar'))r+=DETECT_RADAR_BONUS
+		if(p.equippedMods.includes('scanner'))r+=DETECT_SCANNER_BONUS
+		return r
+	}
+
+	function syncStats(){
+		const has=k=>p.equippedMods.includes(k)
+		p.levels.gun=(has('sight')?1:0)+(has('feeder')?2:0)
+		p.levels.armor=(has('plating')?1:0)+(has('cage')?2:0)
+		p.levels.drive=has('servos')?2:0
+		p.levels.magnet=(has('rig')?2:0)+(has('tank')&&!has('rig')?1:0)
+		const targetMax=50+(has('plating')?25:0)+(has('cage')?30:0)
+		if(targetMax>p.max)p.hp+=targetMax-p.max
+		p.max=targetMax
+		p.hp=Math.min(p.hp,p.max)
+		const targetFuel=100+(has('tank')?60:0)
+		if(targetFuel>p.maxFuel)p.fuel+=targetFuel-p.maxFuel
+		p.maxFuel=targetFuel
+		p.fuel=Math.min(p.fuel,p.maxFuel)
+		const targetShield=has('shield')?SHIELD_HP:0
+		p.shieldMax=targetShield
+		if(!targetShield){p.shield=0;p.shieldBreak=0}
+		else p.shield=Math.min(p.shield||0,targetShield)
+	}
+
+	function cargoMax(){
+		return 18+(parts.legs[p.legs]?.cap||0)+(parts.chassis[p.chassis]?.cap||0)+(p.equippedMods.includes('rig')?14:0)
+	}
+	function cargoUsed(){
+		return bagCount(p.cargo)
+	}
+	function totalParts(){
+		const total=emptyBag()
+		for(const k of materialKeys)total[k]=(p.stash[k]||0)+(p.cargo[k]||0)
+		return total
+	}
+	function canAfford(cost,useStashOnly=false){
+		const pool=useStashOnly?p.stash:totalParts()
+		return Object.entries(cost||{}).every(([k,n])=>(pool[k]||0)>=n)
+	}
+	function spendParts(cost,preferCargo=false){
+		if(!canAfford(cost,false))return false
+		for(const [k,need] of Object.entries(cost||{})){
+			let left=need
+			const first=preferCargo?p.cargo:p.stash
+			const second=preferCargo?p.stash:p.cargo
+			const take=Math.min(first[k]||0,left)
+			first[k]-=take;left-=take
+			if(left>0)second[k]-=left
+		}
+		return true
+	}
+
+	const game={
+		p,enemies,shots,loot,npcs,peers,map,
+		start,tick,interact,setScavengeHold,dropCargo,
+		boost,assemble,equipArm,fit,toggleModule,
+		infuse,toggleEnergy,repair,refuel,respawn,save,
+		exitMech,enterMech,recall,
+		cargoMax,cargoUsed,totalParts,canAfford,guardCount,
+		unlocked:key=>p.rescued.includes(key),
+		get coopRole(){return coopRole},
+		setNetSender:fn=>{netSend=fn||(()=>{})},
+		setCoopRole:(role,id)=>{coopRole=role||'none';myPeerId=id||'host'},
+		near:null,zone:null,night:0,
+		available:()=>map.bases.filter(b=>b.active).length
+	}
+	const notify=title=>emit('message',{title})
+	const sharedNotify=title=>{
+		notify(title)
+		if(coopRole==='host')netSend('notice',{title})
+	}
+	const sharedDialog=dlg=>{
+		emit('dialog',dlg)
+		if(coopRole==='host')netSend('dialog',{dialog:dlg})
+	}
+	const hit=(unit,color,n=6)=>emit('burst',{x:unit.x,z:unit.z,color,n})
+	// Combat/squad targets: the driving mech, co-op partner mechs, or the on-foot player (p) once a mech exists.
+	const activeMechs=()=>{
+		const list=[]
+		if(!p.dead&&(!p.onFoot||p.hasMech))list.push(p)
+		for(const r of peers.values())if(!r.dead&&!r.onFoot)list.push(r)
+		return list.length?list:[p]
+	}
+	const mechPoint=()=>(p.onFoot&&p.hasMech)?{x:p.mechX,z:p.mechZ}:{x:p.x,z:p.z}
+	const mechYawNow=()=>(p.onFoot&&p.hasMech)?p.mechYaw:p.yaw
+	const mechHeadingNow=()=>(p.onFoot&&p.hasMech)?p.mechHeading:p.heading
+	function cancelRepair(){
+		p.repairDur=0;p.repairing=0;p.repairHeal=0;p.repairCost=null
+	}
+	function repairQuote(){
+		const missing=Math.max(0,p.max-p.hp)
+		if(!missing)return {missing:0,heal:0,cost:{metal:0,wires:0,wood:0},time:0}
+		const pool=totalParts()
+		const heal=Math.max(0,Math.min(missing,
+			Math.floor((pool.metal||0)/REPAIR_RATE.metal),
+			Math.floor((pool.wires||0)/REPAIR_RATE.wires),
+			Math.floor((pool.wood||0)/REPAIR_RATE.wood)))
+		return {
+			missing,heal,
+			cost:{metal:Math.ceil(heal*REPAIR_RATE.metal),wires:Math.ceil(heal*REPAIR_RATE.wires),wood:Math.ceil(heal*REPAIR_RATE.wood)},
+			time:heal>0?REPAIR_START_TIME+heal*REPAIR_TIME_PER_HP:0
+		}
+	}
+	game.repairQuote=repairQuote
+	game.mechDistance=()=>p.hasMech?Math.hypot(p.x-mechPoint().x,p.z-mechPoint().z):Infinity
+	game.detectionRadius=detectionRadius
+
+	// Pour 1 stored Gas can from inventory (cargo first, then Junkyard stash) into the mech's fuel tank (+40 Fuel).
+	// Also called silently by the engine when the tank runs dry, so carried Gas auto-refuels the mech.
+	function refuel(silent=false){
+		if(p.onFoot||p.dead){
+			if(!silent)notify('Mech not deployed')
+			return false
+		}
+		if(p.fuel>=p.maxFuel-.5){
+			if(!silent)notify('Fuel tank full')
+			return false
+		}
+		const cargoGas=p.cargo.gas||0,stashGas=p.stash.gas||0
+		if(cargoGas+stashGas<1){
+			if(!silent){
+				emit('sfx',{kind:'sputter'})
+				notify('No Gas stored · Scavenge cars or fuel tanks')
+			}
+			return false
+		}
+		if(cargoGas>=1)p.cargo.gas=cargoGas-1
+		else p.stash.gas=stashGas-1
+		const before=p.fuel
+		p.fuel=Math.min(p.maxFuel,p.fuel+40)
+		if(!silent){
+			emit('sfx',{kind:'refuel'})
+			notify('+'+Math.round(p.fuel-before)+' Fuel'+(p.fuel<p.maxFuel?' · '+(p.cargo.gas||0)+(p.stash.gas||0)+' Gas left':''))
+			save()
+		}
+		return true
+	}
+
+	function dropCargo(key){
+		if(!materialKeys.includes(key)||(p.cargo[key]||0)<=0)return false
+		p.cargo[key]--
+		dropItem({x:p.x-Math.sin(p.heading)*1.35,z:p.z-Math.cos(p.heading)*1.35},key,1,.25)
+		emit('sfx',{kind:'ui'})
+		save()
+		return true
+	}
+
+	function unloadCargo(){
+		const count=cargoUsed()
+		const summary=[],flowItems=[]
+		if(count>0){
+			for(const k of materialKeys){
+				const n=p.cargo[k]||0
+				if(n>0){
+					for(let j=0;j<Math.min(6,n)&&flowItems.length<24;j++)flowItems.push(k)
+					p.stash[k]=(p.stash[k]||0)+n
+					p.cargo[k]=0
+					summary.push(`+${n} ${materials[k].name}`)
+				}
+			}
+		}
+		if(p.fuel<35)p.fuel=35
+		if(!count)return false
+		emit('sfx',{kind:'unload'})
+		emit('unloadFlow',{from:{x:p.x,z:p.z},items:flowItems})
+		hit(p,0xffcc55,10)
+		notify('Stored '+summary.join(', '))
+		save()
+		return true
+	}
+
+	function save(){
+		if(p.montage>0||p.cinematic>0)return false
+		// Guest co-op sessions save ONLY the guest's own loadout & inventory under the session key, never overwriting single-player!
+		if(coopRole==='guest'){
+			if(!guestSessionId)return false
+			try{
+				localStorage.setItem('junkmech.coop.guest.'+guestSessionId,JSON.stringify({
+					arms:p.arms,gunCounts:p.gunCounts,
+					assembled:p.assembled,equippedMods:p.equippedMods,
+					legs:p.legs,chassis:p.chassis,
+					cargo:p.cargo,stash:p.stash,crystals:p.crystals,
+					fuel:p.fuel,maxFuel:p.maxFuel,
+					infusions:p.infusions,energy:p.energy,
+					shield:p.shield,shieldMax:p.shieldMax,shieldBreak:p.shieldBreak,hp:p.hp,max:p.max,
+					onFoot:p.onFoot,hasMech:p.hasMech,mechX:p.mechX,mechZ:p.mechZ,mechHeading:p.mechHeading,mechYaw:p.mechYaw,
+					playerHp:p.playerHp,playerMax:p.playerMax,recallCool:p.recallCool
+				}))
+				return true
+			}catch{return false}
+		}
+		try{
+			const worldState=(map.destructibles||[]).map(o=>o.dead?[0,o.x,o.z]:[o.hp,o.x,o.z])
+			localStorage.setItem(saveKey,JSON.stringify({
+				p:{
+					x:p.x,z:p.z,yaw:p.yaw,heading:p.heading,
+					arms:p.arms,gunCounts:p.gunCounts,
+					assembled:p.assembled,equippedMods:p.equippedMods,
+					legs:p.legs,chassis:p.chassis,
+					cargo:p.cargo,stash:p.stash,crystals:p.crystals,
+					fuel:p.fuel,maxFuel:p.maxFuel,
+					infusions:p.infusions,energy:p.energy,
+					shield:p.shield,shieldMax:p.shieldMax,shieldBreak:p.shieldBreak,hp:p.hp,max:p.max,
+					rescued:p.rescued,radioSeen:p.radioSeen,cheats:p.cheats,
+					onFoot:p.onFoot,hasMech:p.hasMech,mechX:p.mechX,mechZ:p.mechZ,mechHeading:p.mechHeading,mechYaw:p.mechYaw,
+					playerHp:p.playerHp,playerMax:p.playerMax,recallCool:p.recallCool,
+					introGreeted:p.introGreeted,
+					elapsed:p.elapsed,kills:p.kills,salvaged:p.salvaged,dead:p.dead
+				},
+				structures:map.structures.map(o=>o.hp),
+				clocks:map.bases.map(b=>b.clock),
+				worldState,
+				loot,
+				enemies,
+				npcs:npcs.map(n=>({key:n.key,x:n.x,z:n.z,state:n.state,hp:n.hp,downTimer:n.downTimer,alerted:n.alerted,met:n.met,clearedNotice:n.clearedNotice}))
+			}))
+			return true
+		}catch{return false}
+	}
+
+	function start(data=null){
+		hasStarted=true
+		enemies.length=0;shots.length=0;loot.length=0;npcs.length=0;recentDeadEids.length=0
+		nextEid=1;nextLid=1
+		if(data&&typeof data==='object'&&data.p){
+			const dp=data.p
+			const migratedCounts=guns.map((_,i)=>Array.isArray(dp.gunCounts)?(dp.gunCounts[i]||0):0)
+			if(!dp.gunCounts&&Array.isArray(dp.assembled?.guns)){
+				for(const gId of dp.assembled.guns)if(guns[gId])migratedCounts[gId]=Math.max(1,migratedCounts[gId])
+			}
+			const migratedArms=Array.isArray(dp.arms)&&dp.arms.length===2
+				?[...dp.arms]
+				:[-1,Number.isInteger(dp.weapon)&&migratedCounts[dp.weapon]>0?dp.weapon:-1]
+			const cleanBag=src=>{
+				const b=emptyBag()
+				for(const k of materialKeys)b[k]=src?.[k]||0
+				return b
+			}
+			Object.assign(p,{
+				x:dp.x??home.x,z:dp.z??home.z,
+				yaw:dp.yaw??yaw+.41,heading:dp.heading??dp.yaw??yaw+.41,
+				arms:migratedArms,
+				gunCounts:migratedCounts,
+				legs:dp.legs??0,chassis:dp.chassis??0,
+				assembled:{
+					legs:[...(dp.assembled?.legs||[0])],
+					chassis:[...(dp.assembled?.chassis||[0])],
+					modules:[...(dp.assembled?.modules||[])]
+				},
+				equippedMods:[...(dp.equippedMods||[])],
+				stash:cleanBag(dp.stash),
+				cargo:cleanBag(dp.cargo),
+				crystals:dp.crystals||0,
+				fuel:dp.fuel??100,maxFuel:dp.maxFuel??100,
+				infusions:{weapon:0,drive:0,shield:0,hover:0,...(dp.infusions||{})},
+				energy:!!dp.energy,
+				shield:dp.shield||0,shieldMax:0,shieldDelay:0,shieldBreak:dp.shieldBreak||0,
+				hp:dp.hp??50,max:dp.max??50,
+				rescued:[...(dp.rescued||[])],radioSeen:!!dp.radioSeen,cheats:{invincible:false,infiniteFuel:false,...(dp.cheats||{})},
+				hasMech:dp.hasMech??!dp.onFoot,
+				mechX:dp.mechX??dp.x??home.x,mechZ:dp.mechZ??dp.z??home.z,
+				mechHeading:dp.mechHeading??dp.heading??dp.yaw??yaw+.41,mechYaw:dp.mechYaw??dp.yaw??dp.heading??yaw+.41,
+				mechWalk:0,mechGait:0,
+				playerHp:dp.playerHp??PLAYER_MAX,playerMax:dp.playerMax??PLAYER_MAX,playerIframes:0,pistolCool:0,
+				recallCool:dp.recallCool||0,turretCool:0,turretAim:0,mechDefendCool:0,
+				repairing:0,repairDur:0,repairHeal:0,repairCost:null,
+				onFoot:!!dp.onFoot,montage:0,montageTick:0,introGreeted:!!dp.introGreeted,cinematic:0,
+				elapsed:dp.elapsed||0,kills:dp.kills||0,salvaged:dp.salvaged||0,dead:!!dp.dead,
+				walking:0,gait:0,cool:0,dash:0,carryX:0,carryZ:0,iframes:1.5,walk:0,
+				armTimers:[0,0],punchAnim:[0,0],kickAnim:[0,0],nextPunchSide:0,
+				scavengeTarget:null,scavengeProgress:0,scavengeHold:false
+			})
+			p.r=p.onFoot?.34:.743
+			syncStats()
+			if(p.shieldMax>0){
+				p.shield=dp.shield!=null?Math.max(0,Math.min(p.shieldMax,dp.shield)):p.shieldMax
+				if(p.shieldBreak>0&&p.shield>0)p.shieldBreak=0
+			}
+			if(dp.hp!=null)p.hp=Math.min(p.max,dp.hp)
+			;(map.destructibles||[]).forEach((o,i)=>{
+				const st=data.worldState?.[i]
+				if(st){
+					const [hp,ox,oz]=st
+					if(Number.isFinite(ox)&&Number.isFinite(oz)&&(ox!==o.x||oz!==o.z)){
+						o.x=ox;o.z=oz;o.m.position.set(ox,0,oz)
+					}
+					o.hp=hp
+					o.dead=hp<=0
+					if(o.dead)map.destroyProp?.(o)
+				}
+			})
+			// Old saves (already piloting a mech) never see the new on-foot Junkyard intro piles.
+			if(!p.onFoot)for(const o of map.introPiles||[]){o.dead=true;o.hp=0;o.m.visible=false}
+			map.structures.forEach((o,i)=>{
+				o.hp=data.structures?.[i]??o.max;o.dead=o.hp<=0
+			})
+			for(const b of map.bases){syncBase(b);b.clock=data.clocks?.[b.id]??4}
+			for(const l of data.loot||[]){
+				const lid=l.lid||nextLid++
+				if(lid>=nextLid)nextLid=lid+1
+				loot.push({...l,lid})
+			}
+			for(const e of (data.enemies||[]).filter(x=>!x.dead)){
+				const eid=e.eid||nextEid++
+				if(eid>=nextEid)nextEid=eid+1
+				enemies.push({...e,eid})
+			}
+			npcs.length=0
+			if(Array.isArray(data.npcs))for(const s of data.npcs)if(s&&survivorRoles[s.key]&&siteByKey(s.key))npcs.push(makeNpc(s.key,s))
+			for(const k of Object.keys(survivorRoles))if(!npcs.some(n=>n.key===k)&&!p.rescued.includes(k)&&siteByKey(k))npcs.push(makeNpc(k))
+			for(const n of npcs)if(n.state==='stranded')ensureGuards(n.site)
+		}else{
+			// Start ON FOOT in the Junkyard with no mech: scavenge the intro piles to build the first rig!
+			Object.assign(p,{
+				x:home.x+.8,z:home.z+4.2,yaw:yaw+.41,heading:yaw+.41,
+				arms:[-1,-1],gunCounts:guns.map(()=>0),
+				assembled:{legs:[0],chassis:[0],modules:[]},equippedMods:[],
+				cargo:emptyBag(),stash:emptyBag(),crystals:0,
+				infusions:{weapon:0,drive:0,shield:0,hover:0},energy:false,shield:0,shieldMax:0,shieldDelay:0,shieldBreak:0,
+				legs:0,chassis:0,walking:0,gait:0,
+				hp:50,max:50,fuel:100,
+				onFoot:true,hasMech:false,mechX:home.x,mechZ:home.z,mechHeading:yaw+.41,mechYaw:yaw+.41,mechWalk:0,mechGait:0,
+				playerHp:PLAYER_MAX,playerMax:PLAYER_MAX,playerIframes:0,pistolCool:0,
+				recallCool:0,turretCool:0,turretAim:0,mechDefendCool:0,
+				repairing:0,repairDur:0,repairHeal:0,repairCost:null,
+				montage:0,montageTick:0,introGreeted:false,cinematic:.0001,r:.34,
+				rescued:[],radioSeen:false,carryX:0,carryZ:0,
+				cheats:{invincible:false,infiniteFuel:false},
+				elapsed:0,kills:0,salvaged:0,dead:false,walk:0,
+				armTimers:[0,0],punchAnim:[0,0],kickAnim:[0,0],nextPunchSide:0,
+				scavengeTarget:null,scavengeProgress:0,scavengeHold:false
+			})
+			// The old randomized yard scrap piles are retired: the only scavengeables in the Junkyard are the exact intro piles.
+			for(const o of map.destructibles||[]){
+				if(o.scavenge&&!o.intro&&inYard(o.x,o.z)){o.dead=true;o.hp=0;map.destroyProp?.(o)}
+			}
+			for(const o of map.introPiles||[]){o.dead=false;o.hp=o.max;o.m.visible=true}
+			syncStats()
+			npcs.length=0
+			for(const k of Object.keys(survivorRoles))if(siteByKey(k))npcs.push(makeNpc(k))
+			for(const n of npcs)ensureGuards(n.site)
+			for(const [x,z,k] of [[5,-3,3],[-7.5,2.8,3],[1.8,-6.5,3],[9.5,5.5,1],[3.5,21,1],[14,-14,2]])spawn(x,z,k)
+			for(const b of map.bases){
+				for(let i=0;i<10+b.tier*2;i++)reinforce(b,i*2.39996)
+			}
+			// Populate patrols across the 5x island
+			for(let i=0;i<920;i++){
+				const span=i<180?180:690
+				const x=rng(-span,span),z=rng(-span,span)
+				if(Math.hypot(x,z)>21)spawn(x,z,Math.floor(rng(0,4)))
+			}
+		}
+		updateNear()
+		save()
+	}
+
+	function reinforce(b,theta){
+		if(!b.active)return false
+		for(let i=0;i<9;i++){
+			const a=theta+i*.551
+			const r=rng(fieldRadius+2.45,fieldRadius+10.4)
+			const x=b.x+Math.sin(a)*r,z=b.z+Math.cos(a)*r
+			if(Math.hypot(p.x-x,p.z-z)<8||enemies.some(e=>Math.hypot(x-e.x,z-e.z)<2.12))continue
+			if(spawn(x,z,Math.floor(rng(0,4)),b))return true
+		}
+		return false
+	}
+
+	function spawn(x,z,k,base=null){
+		// Starter city around the Junkyard is a no-ranged-alien zone: random Wardens (k=0) / Harriers (k=1) become Hounds.
+		if(!base&&k<2&&Math.hypot(x,z)<STARTER_CITY_RADIUS)k=3
+		let [hp,speed,r,damage]=stats[k]
+		if(inYard(x,z)||(!base&&map.bases.some(b=>distance(b,{x,z})<25)))return false
+		const tier=base?.tier??(Math.hypot(x,z)>280?2:Math.hypot(x,z)>140?1:0)
+		if(base){
+			hp=Math.ceil(hp*(1+.164*base.tier))
+			damage+=base.tier
+			speed+=.13*base.tier
+		}
+		// Higher-level aliens (heavy Crushers k===2 and Tier 2+ elite Wardens) carry 1 alien crystal!
+		const elite=k===2||(k===0&&tier>=2)
+		if(inland(x,z)<3||distance(home,{x,z})<8||map.blocks.some(ob=>!ob.dead&&Math.abs(ob.x-x)<8&&Math.abs(ob.z-z)<8&&overlap(ob,{x,z},r)))return
+		enemies.push({eid:nextEid++,x,z,k,tier,elite,baseId:base?.id??-1,hp,max:hp,speed,r,damage,t:rng(0,TAU),yaw:rng(0,TAU),reload:rng(.57,2),flash:0,stun:0})
+		return true
+	}
+
+	const rescueSites=map.rescueSites||[]
+	const siteByKey=key=>rescueSites.find(s=>s.key===key)
+
+	// Rescued survivors stay at the Junkyard, standing around the pad and workshop.
+	const SAVED_SPOTS={
+		weapons:{x:home.x+3.8,z:home.z+2.0,heading:-.95},
+		engineer:{x:home.x-3.4,z:home.z+2.5,heading:.62},
+		scientist:{x:home.x+3.6,z:home.z-2.2,heading:-.55}
+	}
+	function placeSavedNPC(n){
+		const s=SAVED_SPOTS[n.key]||{x:home.x+1.2,z:home.z+3.2,heading:0}
+		n.x=s.x;n.z=s.z;n.heading=s.heading;n.tx=s.x;n.tz=s.z
+		n.hp=n.maxHp;n.downTimer=0;n.downMax=7;n.moving=0;n.wiggle=0
+	}
+	function makeNpc(key,data){
+		const site=siteByKey(key)
+		const n={key,site,r:.34,x:site.roofX??site.x,z:site.roofZ??site.z,roofY:site.roofY??0,state:'stranded',heading:site.facing??0,hp:30,maxHp:30,downTimer:0,downMax:7,alerted:false,met:false,clearedNotice:false,wiggle:0,moving:0}
+		if(data)Object.assign(n,{x:data.x??n.x,z:data.z??n.z,state:data.state||'stranded',hp:data.hp??n.hp,downTimer:data.downTimer||0,alerted:!!data.alerted,met:!!data.met,clearedNotice:!!data.clearedNotice})
+		if(n.state==='saved')placeSavedNPC(n)
+		return n
+	}
+
+	function guardCount(key){
+		let count=0
+		for(const e of enemies)if(!e.dead&&e.site===key)count++
+		return count
+	}
+
+	function ensureGuards(site){
+		if(guardCount(site.key))return
+		const kinds=[3,3,1,0,3,1]
+		for(let i=0;i<kinds.length;i++){
+			const k=kinds[i],[hp,speed,r,damage]=stats[k]
+			for(let tries=0;tries<10;tries++){
+				const a=i*TAU/kinds.length+rng(-.32,.32)+tries*.7
+				const rad=site.r+2.5+rng(0,3.1)+tries*.5
+				const x=site.x+Math.sin(a)*rad,z=site.z+Math.cos(a)*rad
+				if(inYard(x,z)||inland(x,z)<4||distance(home,{x,z})<7)continue
+				if(enemies.some(e=>!e.dead&&Math.hypot(e.x-x,e.z-z)<1.8))continue
+				if(map.blocks.some(ob=>!ob.dead&&(ob.rect?Math.abs(ob.x-x)<ob.r+1.3&&Math.abs(ob.z-z)<(ob.rz??ob.r)+1.3:Math.hypot(ob.x-x,ob.z-z)<ob.r+1.5)))continue
+				enemies.push({eid:nextEid++,x,z,k,tier:0,elite:false,baseId:-1,site:site.key,phase:rng(0,TAU),hp,max:hp,speed,r,damage,t:rng(0,TAU),yaw:a+Math.PI,reload:rng(.57,2),flash:0,stun:0})
+				break
+			}
+		}
+	}
+
+	const followers=[]
+	function knockNPC(n){
+		if(n.state!=='follow')return
+		const info=survivorRoles[n.key]
+		n.state='down';n.hp=0;n.downTimer=n.downMax=7;n.wiggle=0;n.moving=0
+		emit('sfx',{kind:'knock'})
+		hit(n,0xff5b3d,7)
+		sharedDialog({speaker:info.name,role:info.role,text:info.down,tone:'alert'})
+		sharedNotify(info.name+' is down! Back them up for '+Math.round(n.downMax)+'s.')
+	}
+	function damageNPC(n,dmg){
+		if(n.state!=='follow')return
+		n.hp-=dmg
+		if(n.hp<=0){knockNPC(n);return}
+		hit(n,0xff5b3d,3)
+	}
+	function saveNPC(n){
+		const info=survivorRoles[n.key]
+		n.state='saved';n.hp=n.maxHp;n.downTimer=0;n.moving=0
+		placeSavedNPC(n)
+		if(!p.rescued.includes(n.key))p.rescued.push(n.key)
+		emit('sfx',{kind:'rescue'})
+		hit(n,0xffe27a,14)
+		hit(p,0xffe27a,12)
+		sharedDialog({speaker:info.name,role:info.role,text:info.saved,tone:'thanks'})
+		sharedNotify(info.unlock+' unlocked at the Junkyard · '+info.name+' is waiting there!')
+		updateNear();save()
+	}
+	function tryRescue(site,rescuerId='host'){
+		if(coopRole==='guest'){
+			netSend('rescue',{key:site.key})
+			return
+		}
+		const n=npcs.find(q=>q.key===site.key)
+		if(!n||n.state!=='stranded')return
+		const info=survivorRoles[n.key],guards=guardCount(site.key)
+		if(guards>0){
+			emit('sfx',{kind:'full'})
+			sharedDialog({speaker:info.name,role:info.role,text:info.blocked,tone:'shout'})
+			sharedNotify(guards+' aliens still surround the building!')
+			return
+		}
+		const rescuer=rescuerId!=='host'&&peers.get(rescuerId)?peers.get(rescuerId):p
+		const a=Math.atan2(rescuer.x-site.x,rescuer.z-site.z)
+		n.x=site.x+Math.sin(a)*(site.r+1.35);n.z=site.z+Math.cos(a)*(site.r+1.35)
+		n.state='follow';n.escortId=rescuerId;n.heading=a;n.hp=n.maxHp;n.wiggle=0
+		emit('sfx',{kind:'fit'})
+		hit(n,0xffd166,10)
+		sharedDialog({speaker:info.name,role:info.role,text:info.rescued,tone:'shout'})
+		sharedNotify(info.name+' is following · escort them to the Junkyard')
+		updateNear()
+	}
+
+	function tickNPCs(dt){
+		const radio=p.equippedMods.includes('radio')
+		if(radio&&!p.radioSeen){
+			p.radioSeen=true
+			if(npcs.some(n=>n.state!=='saved')){
+				emit('sfx',{kind:'radio'})
+				emit('dialog',{speaker:'RADIO',role:'DISTRESS SIGNALS',text:'Survivor beacons detected. Follow the edge arrows and bring them to the Junkyard alive!',tone:'radio'})
+			}
+		}
+		if(coopRole==='guest'){
+			game.followers=npcs.filter(n=>n.state==='follow')
+			return
+		}
+		const squad=activeMechs()
+		followers.length=0
+		for(const n of npcs){
+			const info=survivorRoles[n.key],site=n.site
+			if(!info||!site||n.state==='saved')continue
+			let lead=n.escortId&&n.escortId!=='host'&&peers.get(n.escortId)&&!peers.get(n.escortId).dead
+				?peers.get(n.escortId)
+				:null
+			if(!lead){
+				let bestD=1e9
+				for(const m of squad){
+					const dm=Math.hypot(m.x-n.x,m.z-n.z)
+					if(dm<bestD){bestD=dm;lead=m}
+				}
+			}
+			const dp=Math.hypot(lead.x-n.x,lead.z-n.z)
+			const localDp=Math.hypot(p.x-n.x,p.z-n.z)
+			if(n.state==='stranded'){
+				if(radio&&!n.alerted&&localDp<62){
+					n.alerted=true
+					emit('sfx',{kind:'radio'})
+					emit('dialog',{speaker:'RADIO',role:'DISTRESS SIGNAL',text:info.role+' '+info.name+' is trapped on a roof nearby. Follow the arrow!',tone:'radio'})
+				}
+				if(!n.met&&dp<12.5){
+					n.met=true
+					n.heading=Math.atan2(lead.x-site.x,lead.z-site.z)
+					sharedDialog({speaker:info.name,role:info.role,text:info.shout,tone:'shout'})
+				}
+				if(n.met&&!n.clearedNotice&&guardCount(site.key)===0){
+					n.clearedNotice=true
+					sharedDialog({speaker:info.name,role:info.role,text:'They\'re clear! I\'m coming down—get ready!',tone:'shout'})
+				}
+				continue
+			}
+			if(n.state==='down'){
+				n.downTimer-=dt
+				if(n.downTimer<=0){
+					n.state='follow';n.hp=n.maxHp
+					emit('sfx',{kind:'ui'})
+					sharedDialog({speaker:info.name,role:info.role,text:info.revive,tone:'shout'})
+					sharedNotify(info.name+' is back up!')
+				}
+				continue
+			}
+			// state 'follow'
+			followers.push(n)
+			if(distance(home,n)<4.25){saveNPC(n);continue}
+			if(dp>2.15){
+				if(dp>32){
+					n.x=lead.x-Math.sin(lead.heading||0)*3;n.z=lead.z-Math.cos(lead.heading||0)*3
+				}else{
+					let dx=lead.x-n.x,dz=lead.z-n.z
+					const dist=Math.hypot(dx,dz)||1
+					dx/=dist;dz/=dist
+					const speed=dp>9?6.9:6.1
+					const beforeX=n.x,beforeZ=n.z
+					move(n,dx*speed*dt,dz*speed*dt)
+					if(Math.hypot(n.x-beforeX,n.z-beforeZ)<speed*dt*.35){
+						n.wiggle-=dt
+						if(n.wiggle<=0){
+							n.wiggle=.45
+							const side=n.wiggleSide?n.wiggleSide*-1:1
+							n.wiggleSide=-side
+							move(n,-dz*side*speed*dt,dx*side*speed*dt)
+						}
+					}
+				}
+				n.heading=Math.atan2(lead.x-n.x,lead.z-n.z)
+				n.moving=1
+			}else{
+				n.moving=0
+				n.heading=Math.atan2(lead.x-n.x,lead.z-n.z)
+			}
+		}
+		game.followers=followers
+	}
+
+	function scavengeReach(){
+		return 2.05+(p.equippedMods.includes('rig')?1.5:0)
+	}
+
+	function updateNear(){
+		game.zone=map.bases.find(b=>b.active&&distance(p,b)<34)??null
+		nearby=map.blocks.filter(o=>!o.dead&&Math.abs(o.x-p.x)<32&&Math.abs(o.z-p.z)<32)
+		game.near=distance(home,p)<2.92?home:null
+		if(!game.near){
+			for(const n of npcs){
+				if(n.state!=='stranded'||!n.site?.rescue)continue
+				if(Math.hypot(p.x-n.site.x,p.z-n.site.z)<n.site.r+3.0){game.near=n.site;break}
+			}
+		}
+		let best=null
+		const reach=scavengeReach()
+		for(const o of nearby){
+			if(o.scavenge&&distance(o,p)<o.r+reach&&(!best||distance(o,p)<distance(best,p)))best=o
+		}
+		// Wrecks right beside the pad take priority over the Workshop prompt.
+		if(best&&(!game.near||game.near===home))game.near=best
+	}
+
+	function move(u,x,z){
+		const oldX=u.x,oldZ=u.z
+		for(let i=0;i<2;i++){
+			const axis=i?'z':'x',change=i?z:x
+			if(!change)continue
+			u[axis]+=change
+			for(const o of nearby){
+				if(o.dead||!overlap(o,u,u.r))continue
+				if(u===p&&(p.dash>0||p.legs===2)&&o.hp&&!o.base&&o.hp<=34){
+					damage(o,40)
+					if(o.dead)continue
+				}
+				const offset=i?u.x-o.x:u.z-o.z
+				const limit=o.rect?(i?o.rz??o.r:o.r)+u.r:Math.sqrt(Math.max(0,(u.r+o.r)**2-offset**2))
+				const sign=Math.sign(u[axis]-change-o[axis])||-Math.sign(change)
+				u[axis]=o[axis]+sign*(limit+.001)
+			}
+		}
+		for(const b of map.bases)if(b.shield){
+			const dx=u.x-b.x,dz=u.z-b.z,min=fieldRadius+u.r+.033
+			if(dx*dx+dz*dz<min*min){
+				const f=min/(Math.hypot(dx,dz)||1)
+				u.x=b.x+dx*f;u.z=b.z+dz*f
+			}
+		}
+		if(inland(u.x,u.z)<u.r+.116){u.x=oldX;u.z=oldZ}
+	}
+
+	function canSiphonWhenFull(item){
+		return p.fuel<p.maxFuel-.5&&(item?.propKind==='car'||item?.propKind==='tank')
+	}
+
+	function setScavengeHold(active){
+		p.scavengeHold=active
+		if(active&&game.near&&game.near!==home&&!game.near.dead){
+			if(cargoUsed()>=cargoMax()&&!canSiphonWhenFull(game.near)){
+				emit('sfx',{kind:'full'})
+				notify('Cargo full · Drop off at Junkyard')
+				return
+			}
+			if(p.scavengeTarget!==game.near){
+				p.scavengeTarget=game.near
+				p.scavengeProgress=0
+			}
+		}
+	}
+
+	function interact(){
+		// On foot beside a damaged mech: the context action repairs it (uses whatever resources are available).
+		if(p.onFoot&&p.hasMech&&p.hp<p.max&&Math.hypot(p.x-p.mechX,p.z-p.mechZ)<3.8){repair();return}
+		const item=game.near
+		if(!item){notify(p.onFoot?(p.hasMech?'Move closer to a wreck to scavenge':'Walk to one of the Junkyard scrap piles to scavenge parts'):'Move closer to a wreck to scavenge');return}
+		if(item===home){
+			if(p.onFoot&&!p.hasMech){startMechBuild();return}
+			if(p.onFoot&&p.hasMech){unloadCargo();return}
+			unloadCargo()
+			emit('garage')
+			return
+		}
+		if(item.rescue){tryRescue(item);return}
+		if(item.dead)return
+		if(!p.onFoot&&cargoUsed()>=cargoMax()&&!canSiphonWhenFull(item)){
+			emit('sfx',{kind:'full'})
+			notify('Cargo full · Drop off at Junkyard')
+			return
+		}
+		p.scavengeTarget=item
+		p.scavengeHold=true
+	}
+
+	function dropItem(origin,type,value=1,scatter=0){
+		const a=rng(0,TAU),d=scatter?rng(.25,scatter):0
+		const item={lid:nextLid++,x:+(origin.x+Math.sin(a)*d).toFixed(3),z:+(origin.z+Math.cos(a)*d).toFixed(3),value,type}
+		loot.push(item)
+		if(coopRole==='host')netSend('lootAdd',{items:[item]})
+		return item
+	}
+
+	function completeScavenge(o){
+		o.dead=true;o.hp=0
+		map.destroyProp?.(o,false)
+		if(coopRole==='host'&&o.dIdx!=null)netSend('prop',{idx:o.dIdx,dead:true,hp:0})
+		else if(coopRole==='guest'&&o.dIdx!=null)netSend('scavDone',{idx:o.dIdx})
+		p.salvaged++
+		p.scavengeTarget=null
+		p.scavengeProgress=0
+		p.scavengeHold=false
+		emit('sfx',{kind:'salvage',arg:o.propKind})
+		const items=o.yield?[...o.yield]:rollYield(o.propKind||'car',true,rng,o.fuelCans)
+		const loaded={}
+		let spilled=0,pouredFuel=0,gasCans=0
+		const inHomeYard=distance(home,p)<4
+		for(const type of items){
+			if(type==='gas'){
+				// Gas fills the mech's fuel tank first; only the overflow is stored as an inventory resource!
+				if(p.fuel<p.maxFuel-.5){
+					const before=p.fuel
+					p.fuel=Math.min(p.maxFuel,p.fuel+40)
+					pouredFuel+=Math.round(p.fuel-before)
+					gasCans++
+					emit('sfx',{kind:'refuel'})
+				}else if(p.onFoot||inHomeYard){
+					p.stash.gas=(p.stash.gas||0)+1
+					loaded.gas=(loaded.gas||0)+1
+				}else if(cargoUsed()<cargoMax()){
+					p.cargo.gas=(p.cargo.gas||0)+1
+					loaded.gas=(loaded.gas||0)+1
+				}else{
+					dropItem(o,'gas',1,.95)
+					spilled++
+				}
+			}else if(p.onFoot||inHomeYard){
+				// On foot or inside the Junkyard: crafting parts go straight into the yard stash.
+				p.stash[type]=(p.stash[type]||0)+1
+				loaded[type]=(loaded[type]||0)+1
+			}else if(cargoUsed()<cargoMax()){
+				p.cargo[type]=(p.cargo[type]||0)+1
+				loaded[type]=(loaded[type]||0)+1
+			}else{
+				dropItem(o,type,1,.95)
+				spilled++
+			}
+		}
+		const flowItems=[]
+		for(let j=0;j<Math.min(4,gasCans)&&flowItems.length<24;j++)flowItems.push('gas')
+		for(const [k,n] of Object.entries(loaded))for(let j=0;j<Math.min(6,n)&&flowItems.length<24;j++)flowItems.push(k)
+		const partsList=Object.entries(loaded).map(([k,n])=>`+${n} ${materials[k].name}`)
+		if(pouredFuel>0)partsList.unshift(`+${pouredFuel} Fuel`)
+		else if(gasCans>0&&!loaded.gas&&!spilled)partsList.unshift('Fuel full')
+		notify((partsList.join('  ')||'Salvage stripped')+(spilled?' · Cargo full!':''))
+		hit(o,0xffc84a,16)
+		if(flowItems.length)emit('scavengeFlow',{from:{x:o.x,z:o.z,r:o.r},items:flowItems})
+		updateNear()
+		save()
+	}
+
+	function startMechBuild(){
+		if(!p.onFoot||p.hasMech||p.montage>0)return
+		if(!canAfford(mechBuildCost,false)){
+			const total=totalParts()
+			const missing=Object.entries(mechBuildCost).filter(([k,n])=>(total[k]||0)<n).map(([k,n])=>`${n-(total[k]||0)} ${materials[k].name}`)
+			emit('sfx',{kind:'full'})
+			notify('Still need '+missing.join(', '))
+			return
+		}
+		// Spend the exact mech cost: after assembly nothing is left over in the Junkyard.
+		spendParts(mechBuildCost,false)
+		p.scavengeTarget=null;p.scavengeProgress=0;p.scavengeHold=false
+		p.montage=.0001;p.montageTick=0
+		emit('sfx',{kind:'assemble'})
+	}
+
+	function tickMontage(dt){
+		p.montage+=dt
+		const stepIdx=Math.floor(p.montage/.27)
+		if(stepIdx>p.montageTick){
+			p.montageTick=stepIdx
+			const a=stepIdx*2.4,r=1.2+((stepIdx*1.7)%1.6)
+			emit('burst',{x:home.x+Math.sin(a)*r,z:home.z+Math.cos(a)*r,color:[0xffd76a,0x8be9ff,0xffb157][stepIdx%3],n:5})
+			emit('sfx',{kind:['wrench','fit','assemble','wrench','fit'][stepIdx%5]})
+		}
+		if(p.montage>=mechBuildTime){
+			p.montage=0;p.montageTick=0;p.onFoot=false;p.hasMech=true;p.r=.743
+			p.x=home.x;p.z=home.z;p.heading=yaw+.41;p.yaw=yaw+.41
+			p.mechX=home.x;p.mechZ=home.z;p.mechHeading=yaw+.41;p.mechYaw=yaw+.41;p.mechWalk=0;p.mechGait=0
+			p.playerHp=p.playerMax;p.playerIframes=0;p.pistolCool=0;p.recallCool=0;p.turretCool=0;p.turretAim=0;p.mechDefendCool=0
+			cancelRepair()
+			p.walk=0;p.gait=0;p.walking=0;p.cool=0;p.dash=0;p.carryX=0;p.carryZ=0;p.iframes=1.5
+			p.fuel=Math.max(p.fuel,100)
+			p.moving=0
+			syncStats()
+			hit(p,0xffe27a,18)
+			emit('sfx',{kind:'rescue'})
+			emit('dialog',{speaker:'WORKBENCH',role:'MECH ONLINE',text:'Your first mech is assembled! Scavenge wrecks, build modules on the yellow pad, and rescue the survivors trapped on rooftops.',tone:'thanks'})
+			notify('Mech assembled!')
+			updateNear();save()
+		}
+	}
+
+	function tickOnFoot(dt,controls={}){
+		const {dx=0,dz=0,sprint=false}=controls
+		p.elapsed+=dt
+		p.cool=Math.max(0,p.cool-dt)
+		if(!p.introGreeted){
+			p.introGreeted=true
+			emit('dialog',{speaker:'SURVIVOR',role:'JUNKYARD',text:'I\'ll scavenge these scrap piles around the yard, then build myself a rig on the yellow pad. Let\'s get to work.',tone:'shout'})
+		}
+		const walking=Math.min(1,Math.hypot(dx,dz))
+		const beforeX=p.x,beforeZ=p.z
+		if(walking>.05){
+			const d=Math.max(1,Math.hypot(dx,dz)),sp=sprint?5.6:3.7
+			move(p,(dx/d)*sp*dt,(dz/d)*sp*dt)
+			const xm=p.x-beforeX,zm=p.z-beforeZ
+			if(Math.hypot(xm,zm)>.0001){
+				const target=angle(xm,zm),diff=shortAngle(p.heading,target)
+				const old=game.bootPhase||0
+				game.bootPhase=(old+Math.hypot(xm,zm)/bootStride)%2
+				if(Math.floor(old)!==Math.floor(game.bootPhase))emit('sfx',{kind:'step',arg:-1,left:game.bootPhase>=1})
+				p.heading+=clamp(diff*10,-7,7)*dt
+				p.moving=1
+			}else p.moving=0
+		}else p.moving=0
+		p.yaw=p.heading
+		updateNear()
+		progressScavengeHold(dt,false)
+		if((nextSave-=dt)<0){nextSave=4;save()}
+	}
+
+	function shatterProp(o){
+		o.dead=true;o.hp=0
+		if(p.scavengeTarget===o){p.scavengeTarget=null;p.scavengeProgress=0;p.scavengeHold=false}
+		const heavy=o.propKind==='container'||o.propKind==='tank'
+		map.destroyProp?.(o,false)
+		if(coopRole==='host'&&o.dIdx!=null)netSend('prop',{idx:o.dIdx,dead:true,hp:0,shatter:true})
+		emit('sfx',{kind:'collapse',extra:heavy,arg:o.propKind,source:o})
+		if(heavy)emit('shake',{strength:o.propKind==='tank'?.28:.17})
+		if(o.propKind==='tank'){
+			hit(o,0xff6a24,34)
+			for(const e of enemies){
+				if(!e.dead&&distance(e,o)<6.8)damage(e,140)
+			}
+		}else{
+			const col=o.propKind==='tree'?0x8fa84c:o.propKind==='lamp'?0x88eeff:0xd99b52
+			hit(o,col,heavy?24:14)
+		}
+		if(coopRole!=='guest'){
+			const items=rollYield(o.propKind||'car',false,rng,o.fuelCans)
+			for(const type of items)dropItem(o,type,1,Math.max(.7,o.r*.65))
+		}
+		updateNear()
+		save()
+	}
+
+	function damage(o,d,extra=null){
+		if(!o||o.dead)return
+		if(coopRole==='guest'){
+			o.flash=.11
+			map.flashProp?.(o)
+			hit(o,o.base?0xef71ff:0xffdc77,3)
+			emit('sfx',{kind:'hit',extra:!!o.base,arg:o.propKind||'enemy',source:o})
+			o.hp=Math.max(1,o.hp-d)
+			if(o.propKind&&o.dIdx!=null)netSend('hit',{kind:'prop',id:o.dIdx,dmg:d})
+			else if(o.base&&o.sIdx!=null)netSend('hit',{kind:'struct',id:o.sIdx,dmg:d})
+			else if(o.eid!=null)netSend('hit',{kind:'enemy',id:o.eid,dmg:d,...(extra||{})})
+			return
+		}
+		o.hp-=d
+		o.flash=.11
+		map.flashProp?.(o)
+		hit(o,o.base?0xef71ff:0xffdc77,3)
+		if(o.hp>0){
+			if(coopRole==='host'&&o.propKind&&o.dIdx!=null)netSend('prop',{idx:o.dIdx,dead:false,hp:Math.ceil(o.hp)})
+			emit('sfx',{kind:'hit',extra:!!o.base,arg:o.propKind||'enemy',source:o})
+			return
+		}
+		if(o.propKind)return shatterProp(o)
+		o.dead=true;o.hp=0
+		if(o.base){
+			const b=o.base
+			emit('sfx',{kind:o.type==='core'?'core':'pillar',source:o})
+			// Only the high-level base Power Core drops a crystal (1 crystal)!
+			if(o.type==='core')dropItem(o,'crystal',1,.35)
+			hit(o,0xf287ff,o.type==='core'?39:17)
+			emit('shake',{strength:.264})
+			syncBase(b)
+			if(!b.active){
+				for(const part of b.parts)hit(part,0xe663ff,10)
+				for(const e of enemies)if(e.baseId===b.id){
+					e.dead=true
+					if(e.eid)recentDeadEids.push(e.eid)
+				}
+				for(const q of shots)if(q.baseId===b.id)q.life=0
+				sharedNotify(game.available()?b.name+' liberated':'Island secured  ·  All bases destroyed')
+			}else if(o.type==='pillar'){
+				const n=b.pillars.filter(x=>!x.dead).length
+				sharedNotify(n?n+' shield pillar'+(n>1?'s':'')+' left':'Shield down  ·  Destroy the core')
+			}else sharedNotify(o.type==='turret'?'Turret disabled':'Hatchery destroyed')
+			save()
+		}else{
+			p.kills++
+			if(o.eid){
+				recentDeadEids.push(o.eid)
+				if(recentDeadEids.length>48)recentDeadEids.splice(0,recentDeadEids.length-48)
+			}
+			emit('sfx',{kind:'kill',arg:o.k,source:o})
+			hit(o,[0xff4929,0xb8ed31,0xfd5423,0xe49945][o.k],13)
+			// ONLY higher-level aliens (Crushers & Tier 2+ Elite Wardens) drop a crystal, and strictly 1!
+			if(o.elite||o.k===2||o.tier>=2){
+				dropItem(o,'crystal',1,.25)
+			}
+		}
+	}
+
+	// Total resources invested in the mech's build: base frame + every weapon copy, assembled module and
+	// alternate leg/chassis frame. Used to scatter a partial refund at the wreck when the mech is destroyed.
+	function investedCost(){
+		const cost={}
+		const add=(c,mul=1)=>{for(const [k,v] of Object.entries(c||{}))cost[k]=(cost[k]||0)+v*mul}
+		add(mechBuildCost)
+		for(let i=0;i<guns.length;i++){const n=p.gunCounts?.[i]||0;if(n>0)add(guns[i].cost,n)}
+		for(const key of p.assembled?.modules||[]){const m=modules.find(x=>x.key===key);if(m)add(m.cost)}
+		for(const id of p.assembled?.legs||[])if(id>0&&parts.legs[id])add(parts.legs[id].cost)
+		for(const id of p.assembled?.chassis||[])if(id>0&&parts.chassis[id])add(parts.chassis[id].cost)
+		return cost
+	}
+	// The wreck spills the cargo hold, about half of the resources spent on the base mech and its upgrades,
+	// and half of the crystals spent on its infusions — all as recoverable loot scattered around the wreck site.
+	function spawnWreckDrops(){
+		const origin={x:p.x,z:p.z}
+		for(const k of materialKeys){
+			const n=p.cargo?.[k]||0
+			for(let i=0;i<n;i++)dropItem(origin,k,1,3.4)
+		}
+		for(const [k,total] of Object.entries(investedCost())){
+			const refund=Math.ceil(total/2)
+			for(let i=0;i<refund;i++)dropItem(origin,k,1,4.2)
+		}
+		let crystalSpent=0
+		for(const inf of infusions)if(p.infusions?.[inf.key])crystalSpent+=inf.cost
+		for(const key of p.assembled?.modules||[]){const m=modules.find(x=>x.key===key);if(m?.crystals)crystalSpent+=m.crystals}
+		if(crystalSpent>0)dropItem(origin,'crystal',Math.ceil(crystalSpent/2),3.0)
+	}
+
+	function hurt(d){
+		if(p.cheats?.invincible||p.iframes>0||p.dash>0||p.dead||distance(home,p)<2.96)return
+		const cageMod=p.equippedMods.includes('cage')?.88:1
+		const taken=Math.max(1,Math.round(d*parts.legs[p.legs].damage*parts.chassis[p.chassis].damage*cageMod))
+		const absorbed=Math.min(taken,p.shield)
+		p.shield-=absorbed
+		p.shieldDelay=SHIELD_REGEN_DELAY
+		if(absorbed)hit(p,0xcd6bff,10)
+		// Shield HP ran out: the emitter collapses and needs a cooldown before it restarts at full HP.
+		if(absorbed>0&&p.shield<=0&&maxShield()>0&&!(p.shieldBreak>0)){
+			p.shieldBreak=SHIELD_RESTART
+			emit('sfx',{kind:'shieldBreak'})
+			sharedNotify('Shield collapsed · restarting in '+SHIELD_RESTART+'s')
+		}
+		p.hp=Math.max(0,p.hp-taken+absorbed)
+		p.iframes=.72
+		p.scavengeTarget=null;p.scavengeProgress=0;p.scavengeHold=false
+		emit('hurt');hit(p,0xff5b3d,8)
+		emit('sfx',{kind:'hurt',extra:taken===absorbed})
+		if(!p.hp){
+			p.dead=true
+			// The mech is lost: its cargo and a partial refund of its build/upgrade resources spill at the wreck site.
+			spawnWreckDrops()
+			emit('sfx',{kind:'wrecked'})
+			save()
+			emit('wrecked')
+		}
+	}
+
+	function respawn(){
+		// The destroyed mech is gone for good: the player rebuilds a fresh base frame at the Junkyard with NO upgrades,
+		// no weapons, no modules, no infusions and an empty cargo hold. Anything dropped at the wreck stays on the
+		// ground as loot so the player can drive back and recover it. Junkyard storage (stash) and crystals are safe.
+		p.cargo=emptyBag()
+		p.arms=[-1,-1]
+		p.gunCounts=guns.map(()=>0)
+		p.assembled={legs:[0],chassis:[0],modules:[]}
+		p.equippedMods=[]
+		p.legs=0;p.chassis=0
+		p.infusions={weapon:0,drive:0,shield:0,hover:0}
+		p.energy=false
+		p.shield=0;p.shieldMax=0;p.shieldDelay=0;p.shieldBreak=0
+		const spawnOff=coopRole==='guest'?2.15:0
+		const spawnX=home.x+spawnOff,spawnZ=home.z+(coopRole==='guest'?1.4:0)
+		Object.assign(p,{
+			x:spawnX,z:spawnZ,heading:yaw+.41,yaw:yaw+.41,
+			hp:50,max:50,maxFuel:100,fuel:100,
+			hasMech:true,onFoot:false,mechX:spawnX,mechZ:spawnZ,mechHeading:yaw+.41,mechYaw:yaw+.41,mechWalk:0,mechGait:0,
+			playerHp:PLAYER_MAX,playerMax:PLAYER_MAX,playerIframes:0,pistolCool:0,
+			recallCool:0,turretCool:0,turretAim:0,mechDefendCool:0,
+			dead:false,iframes:3,dash:0,cool:0,carryX:0,carryZ:0,
+			armTimers:[0,0],punchAnim:[0,0],kickAnim:[0,0],nextPunchSide:0,
+			walk:0,gait:0,walking:0,moving:0,
+			scavengeTarget:null,scavengeProgress:0,scavengeHold:false
+		})
+		cancelRepair()
+		p.r=.743
+		syncStats()
+		p.hp=p.max;p.fuel=p.maxFuel;p.shield=maxShield()
+		if(coopRole==='none')shots.length=0
+		updateNear();save()
+	}
+
+	// ---------- On-foot survivor, mech parking, repair, recall, follow & sentry ----------
+	function freeFootSpot(mx,mz,heading){
+		const dirs=[Math.PI/2,-Math.PI/2,Math.PI,Math.PI*.25,-Math.PI*.25,Math.PI*.75,-Math.PI*.75,0]
+		for(const a of dirs){
+			const tx=mx+Math.cos(heading+a)*1.35,tz=mz-Math.sin(heading+a)*1.35
+			if(inland(tx,tz)<.5)continue
+			if(map.bases.some(b=>b.shield&&Math.hypot(tx-b.x,tz-b.z)<fieldRadius+.45))continue
+			if(map.blocks.some(o=>!o.dead&&Math.abs(o.x-tx)<10&&Math.abs(o.z-tz)<10&&overlap(o,{x:tx,z:tz},.36)))continue
+			return {x:tx,z:tz}
+		}
+		return {x:mx,z:mz}
+	}
+	function exitMech(){
+		if(p.dead||p.onFoot||!p.hasMech)return false
+		p.mechX=p.x;p.mechZ=p.z;p.mechHeading=p.heading;p.mechYaw=p.yaw
+		p.mechWalk=0;p.mechGait=0
+		const spot=freeFootSpot(p.mechX,p.mechZ,p.mechHeading)
+		p.onFoot=true;p.r=.34
+		p.x=spot.x;p.z=spot.z;p.heading=p.mechHeading;p.yaw=p.mechHeading
+		p.dash=0;p.cool=0;p.carryX=0;p.carryZ=0;p.gait=0;p.walking=0;p.moving=0
+		p.scavengeTarget=null;p.scavengeProgress=0;p.scavengeHold=false
+		p.playerIframes=1.5;p.iframes=Math.max(p.iframes,.8)
+		cancelRepair()
+		updateNear();emit('sfx',{kind:'hatch'});save()
+		return true
+	}
+	function enterMech(){
+		if(p.dead||!p.onFoot||!p.hasMech)return false
+		if(Math.hypot(p.x-p.mechX,p.z-p.mechZ)>3.8){notify('Move closer to your mech to board it');return false}
+		p.x=p.mechX;p.z=p.mechZ;p.heading=p.mechHeading;p.yaw=p.mechYaw
+		p.onFoot=false;p.r=.743
+		p.dash=0;p.cool=0;p.carryX=0;p.carryZ=0;p.gait=0;p.walking=0;p.moving=0
+		p.scavengeTarget=null;p.scavengeProgress=0;p.scavengeHold=false
+		p.iframes=Math.max(p.iframes,1.2)
+		cancelRepair()
+		updateNear();emit('sfx',{kind:'hatch'});save()
+		return true
+	}
+	function recall(){
+		if(p.dead)return false
+		if(!p.equippedMods.includes('recall')){
+			notify('Return beacon not installed · Assemble & equip the Return beacon module')
+			emit('sfx',{kind:'full'})
+			return false
+		}
+		if((p.recallCool||0)>0){
+			const left=Math.ceil(p.recallCool),m=Math.floor(left/60),s=left%60
+			notify('Return beacon recharging · '+m+':'+String(s).padStart(2,'0'))
+			emit('sfx',{kind:'full'})
+			return false
+		}
+		const wasFoot=!!p.onFoot
+		if(wasFoot&&p.hasMech){
+			p.mechX=home.x;p.mechZ=home.z;p.mechHeading=yaw+.41;p.mechYaw=yaw+.41
+			const spot=freeFootSpot(home.x,home.z,yaw+.41)
+			p.x=spot.x;p.z=spot.z
+		}else{
+			p.x=home.x;p.z=home.z
+			if(p.hasMech){p.mechX=home.x;p.mechZ=home.z;p.mechHeading=yaw+.41;p.mechYaw=yaw+.41}
+		}
+		p.heading=yaw+.41;p.yaw=yaw+.41;p.dash=0;p.cool=0;p.carryX=0;p.carryZ=0
+		p.scavengeTarget=null;p.scavengeProgress=0;p.scavengeHold=false
+		cancelRepair()
+		p.recallCool=RECALL_COOLDOWN
+		p.iframes=Math.max(p.iframes,2)
+		hit(p,0x9fe8ff,18)
+		emit('sfx',{kind:'teleport'})
+		notify('Returned to the Junkyard · Return beacon recharging (5:00)')
+		updateNear();save()
+		return true
+	}
+	function hurtPlayer(d){
+		if(p.cheats?.invincible||p.playerIframes>0||p.dead||!p.onFoot)return
+		const taken=Math.max(1,Math.round(d))
+		p.playerHp=Math.max(0,(p.playerHp??PLAYER_MAX)-taken)
+		p.playerIframes=.45
+		hit(p,0xff7a5a,7)
+		emit('sfx',{kind:'hurt',extra:false})
+		cancelRepair()
+		if(p.playerHp<=0){
+			// Overwhelmed on foot: recover at the Junkyard beside the mech.
+			p.playerHp=p.playerMax||PLAYER_MAX
+			if(p.hasMech){p.mechX=home.x;p.mechZ=home.z;p.mechHeading=yaw+.41;p.mechYaw=yaw+.41}
+			p.x=home.x+1.7;p.z=home.z+1.3;p.heading=yaw+.41;p.yaw=yaw+.41
+			p.playerIframes=2.5;p.scavengeTarget=null;p.scavengeProgress=0;p.scavengeHold=false
+			cancelRepair()
+			emit('sfx',{kind:'knock'})
+			sharedNotify('You were overwhelmed · recovered at the Junkyard')
+			save()
+		}
+	}
+	function firePistol(t){
+		const w=PLAYER_PISTOL
+		p.pistolCool=w.delay
+		const d=direction(t)
+		const ox=p.x+d.x*.55,oz=p.z+d.z*.55
+		const life=w.range/w.speed
+		const sh={x:ox,z:oz,angle:t,dx:d.x*w.speed,dz:d.z*w.speed,life,maxLife:life,color:w.color,damage:w.damage,friendly:true,footShot:true,age:0}
+		shots.push(sh)
+		if(coopRole!=='none')netSend('pShot',{shots:[{x:+ox.toFixed(2),z:+oz.toFixed(2),angle:+t.toFixed(3),dx:+(d.x*w.speed).toFixed(2),dz:+(d.z*w.speed).toFixed(2),life:+life.toFixed(3),maxLife:+life.toFixed(3),color:w.color,energy:false,gunId:0,footShot:true}]})
+		emit('sfx',{kind:'pistol'})
+	}
+	function tickRepair(dt,walking){
+		if(!(p.repairDur>0))return
+		const m=mechPoint()
+		if(p.dead||walking>.25||!p.onFoot||!p.hasMech||Math.hypot(p.x-m.x,p.z-m.z)>3.8||p.hp>=p.max){cancelRepair();return}
+		const prev=Math.floor(p.repairing*7)
+		p.repairing+=dt/p.repairDur
+		if(Math.floor(p.repairing*7)>prev){
+			emit('sfx',{kind:'wrench',arg:'mech'})
+			emit('burst',{x:m.x,z:m.z,color:0xffc64d,n:3})
+		}
+		if(p.repairing>=1){
+			const heal=Math.min(p.repairHeal,p.max-p.hp),cost=p.repairCost
+			if(heal>0&&spendParts(cost,true)){
+				p.hp=Math.min(p.max,p.hp+heal)
+				hit(p,0x63ffb2,14)
+				emit('sfx',{kind:'repair'})
+				notify('Repaired +'+heal+' hull'+(p.hp<p.max?' · still damaged':''))
+				save()
+			}
+			cancelRepair()
+		}
+	}
+	function tickPlayerFoot(dt,controls={}){
+		const {dx=0,dz=0,aim=null,fire=false,sprint=false}=controls
+		const walking=Math.min(1,Math.hypot(dx,dz))
+		const beforeX=p.x,beforeZ=p.z
+		if(walking>.05){
+			const d=Math.max(1,Math.hypot(dx,dz)),sp=sprint?5.6:3.7
+			move(p,(dx/d)*sp*dt,(dz/d)*sp*dt)
+			const xm=p.x-beforeX,zm=p.z-beforeZ
+			if(Math.hypot(xm,zm)>.0001){
+				const old=game.bootPhase||0
+				game.bootPhase=(old+Math.hypot(xm,zm)/bootStride)%2
+				if(Math.floor(old)!==Math.floor(game.bootPhase))emit('sfx',{kind:'step',arg:-1,left:game.bootPhase>=1})
+				if(!fire){
+					const target=angle(xm,zm),diff=shortAngle(p.heading,target)
+					p.heading+=clamp(diff*10,-7,7)*dt
+				}
+				p.moving=1
+			}else p.moving=0
+		}else p.moving=0
+		if(fire){
+			const aimDir=aim??p.heading
+			p.yaw=aimDir;p.heading=aimDir
+			if((p.pistolCool||0)<=0)firePistol(aimDir)
+		}else if(aim!=null)p.yaw=aim
+		else p.yaw=p.heading
+		updateNear()
+		progressScavengeHold(dt,fire)
+		tickRepair(dt,walking)
+		return walking
+	}
+	// Roof sentry turret: 360° auto-targeting, pistol-level damage, fires from the top of the mech (works driving or on foot).
+	function tickTurret(dt){
+		if(!p.equippedMods.includes('turret')||p.dead||!p.hasMech)return
+		const m=mechPoint()
+		let target=null,best=TURRET.range
+		for(const e of enemies){
+			if(e.dead)continue
+			const d=Math.hypot(e.x-m.x,e.z-m.z)
+			if(d<best){best=d;target=e}
+		}
+		if(!target)return
+		const want=Math.atan2(target.x-m.x,target.z-m.z)
+		const diff=shortAngle(p.turretAim||0,want)
+		p.turretAim=(p.turretAim||0)+clamp(diff*14,-10,10)*dt
+		if((p.turretCool||0)>0)return
+		if(Math.abs(shortAngle(p.turretAim,want))>.22)return
+		p.turretCool=TURRET.delay
+		const d=direction(want)
+		const sh={x:m.x+d.x*.7,z:m.z+d.z*.7,angle:want,dx:d.x*TURRET.speed,dz:d.z*TURRET.speed,life:TURRET.shotLife,maxLife:TURRET.shotLife,color:0xffd98a,damage:TURRET.damage,friendly:true,turretShot:true,age:0}
+		shots.push(sh)
+		if(coopRole!=='none')netSend('pShot',{shots:[{x:+sh.x.toFixed(2),z:+sh.z.toFixed(2),angle:+want.toFixed(3),dx:+(d.x*TURRET.speed).toFixed(2),dz:+(d.z*TURRET.speed).toFixed(2),life:+sh.life.toFixed(3),maxLife:+sh.maxLife.toFixed(3),color:sh.color,energy:false,gunId:0,turretShot:true}]})
+		emit('sfx',{kind:'turret'})
+	}
+	// Command uplink: while on foot, the mech walks after the player and auto-fires its weapons at nearby aliens.
+	function tickFootMech(dt){
+		if(!p.onFoot||!p.hasMech||p.dead)return
+		if(!p.equippedMods.includes('follow'))return
+		const dx=p.x-p.mechX,dz=p.z-p.mechZ,d=Math.hypot(dx,dz)
+		let moved=0
+		if(d>4.4){
+			const nx=dx/d,nz=dz/d,step=Math.min(d-4.2,5.4*dt)
+			const body={x:p.mechX,z:p.mechZ,r:.743}
+			move(body,nx*step,nz*step)
+			moved=Math.hypot(body.x-p.mechX,body.z-p.mechZ)
+			p.mechX=body.x;p.mechZ=body.z
+			const target=Math.atan2(nx,nz)
+			p.mechHeading+=clamp(shortAngle(p.mechHeading,target)*6.5,-3.4,3.4)*dt
+			p.mechYaw=p.mechHeading
+		}
+		p.mechWalk+=moved
+		p.mechGait+=((moved>dt*.05?1:0)-p.mechGait)*(1-Math.exp(-10*dt))
+		// Auto-defend: target the nearest alien within 18 m of the mech.
+		const m={x:p.mechX,z:p.mechZ}
+		let target=null,best=18
+		for(const e of enemies){
+			if(e.dead)continue
+			const ed=Math.hypot(e.x-m.x,e.z-m.z)
+			if(ed<best){best=ed;target=e}
+		}
+		if(!target)return
+		const want=Math.atan2(target.x-m.x,target.z-m.z)
+		if(d<=4.4){
+			p.mechYaw+=clamp(shortAngle(p.mechYaw,want)*9,-7,7)*dt
+			p.mechHeading=p.mechYaw
+		}
+		if((p.mechDefendCool||0)>0)return
+		const guns=[p.arms[0],p.arms[1]]
+		if(guns.some(g=>g>=0)){
+			const s=guns[0]>=0?0:1,wId=guns[s]
+			fireArmGun(s,wId,p.mechYaw,{x:p.mechX,z:p.mechZ})
+			const w=(p.energy?energyGuns:guns)[wId]
+			const feederRate=p.equippedMods.includes('feeder')?1.15:1
+			p.mechDefendCool=Math.max(.16,w.delay*.8/(parts.chassis[p.chassis].rate*feederRate))
+		}else if(best<3.2){
+			damage(target,14,{stun:.35})
+			target.stun=Math.max(target.stun||0,.35)
+			emit('sfx',{kind:'punch',extra:true})
+			emit('punch',{armSide:1,landed:true,x:target.x,z:target.z})
+			p.mechDefendCool=.65
+		}
+	}
+	function progressScavengeHold(dt,fire){
+		if(!p.scavengeTarget)return
+		const tObj=p.scavengeTarget
+		const maxDist=tObj.r+scavengeReach()+.45
+		if(tObj.dead||!p.scavengeHold||fire||distance(p,tObj)>maxDist){
+			p.scavengeTarget=null
+			p.scavengeProgress=0
+			p.scavengeHold=false
+			return
+		}
+		const duration=tObj.scavengeTime||1.4
+		const prevTick=Math.floor(p.scavengeProgress*5.5)
+		p.scavengeProgress+=dt/duration
+		if(Math.floor(p.scavengeProgress*5.5)>prevTick){
+			emit('sfx',{kind:'wrench',arg:tObj.propKind,extra:prevTick%2===1})
+			hit(tObj,0xffc64d,3)
+		}
+		if(p.scavengeProgress>=1)completeScavenge(tObj)
+	}
+
+	// Step 1 on the Junkyard workbench: Assemble guns (up to 2 copies of each!), legs, chassis, or modules!
+	function assemble(category,id){
+		if(game.near!==home||p.dead)return false
+		if(category==='guns'){
+			const item=guns[id]
+			if(!p.rescued.includes('weapons')||!item||(p.gunCounts[id]||0)>=2||!spendParts(item.cost,false))return false
+			p.gunCounts[id]=(p.gunCounts[id]||0)+1
+			emit('sfx',{kind:'assemble'})
+			save()
+			return true
+		}
+		let item,list
+		if(category==='legs'){item=parts.legs[id];list=p.assembled.legs}
+		else if(category==='chassis'){item=parts.chassis[id];list=p.assembled.chassis}
+		else if(category==='modules'){
+			item=modules[id]
+			if(!item)return false
+			// Crystal modules require the Scientist rescued; the flux shield emitter is unlocked by crystal infusion.
+			if(item.requires&&!p.rescued.includes(item.requires))return false
+			if(item.key==='shield'&&!p.infusions.shield)return false
+			if(item.crystals&&p.crystals<item.crystals)return false
+			list=p.assembled.modules
+			id=item.key
+		}else return false
+		if((category==='legs'||category==='chassis')&&id>0&&!p.rescued.includes('engineer'))return false
+		// Hover legs additionally need the Anti-grav core crystal infusion.
+		if(category==='legs'&&item.hover&&!p.infusions.hover)return false
+		if(!item||list.includes(id)||!spendParts(item.cost,false))return false
+		if(item.crystals)p.crystals-=item.crystals
+		list.push(id)
+		emit('sfx',{kind:'assemble'})
+		save()
+		return true
+	}
+
+	// Step 2: Install or remove a gun on Left Arm (0) or Right Arm (1) — ONLY at the Junkyard!
+	function equipArm(armSide,weaponId){
+		if(game.near!==home||p.dead||![0,1].includes(armSide))return false
+		if(weaponId!==-1&&!p.rescued.includes('weapons'))return false
+		if(weaponId===-1){
+			if(p.arms[armSide]===-1)return false
+			p.arms[armSide]=-1
+			emit('sfx',{kind:'fit'})
+			save()
+			return true
+		}
+		if(!guns[weaponId]||(p.gunCounts[weaponId]||0)<1||p.arms[armSide]===weaponId)return false
+		const other=1-armSide
+		// If the other arm has this same gun and you've only built 1 copy, move it across!
+		if(p.arms[other]===weaponId&&(p.gunCounts[weaponId]||0)<2){
+			p.arms[other]=-1
+		}
+		p.arms[armSide]=weaponId
+		p.armTimers[armSide]=0
+		emit('sfx',{kind:'fit'})
+		save()
+		return true
+	}
+
+	function fit(slot,id){
+		if(game.near!==home||p.dead||!['legs','chassis'].includes(slot)||!Number.isInteger(id))return false
+		if(id>0&&!p.rescued.includes('engineer'))return false
+		if(slot==='legs'&&parts.legs[id]?.hover&&!p.infusions.hover)return false
+		if(!parts[slot][id]||!p.assembled[slot].includes(id)||p[slot]===id)return false
+		p[slot]=id
+		emit('sfx',{kind:'fit'})
+		save()
+		return true
+	}
+
+	function toggleModule(index){
+		if(game.near!==home||p.dead)return false
+		const mod=modules[index]
+		if(!mod||!p.assembled.modules.includes(mod.key))return false
+		if(mod.key==='shield'&&!p.infusions.shield)return false
+		const pos=p.equippedMods.indexOf(mod.key)
+		if(pos>=0)p.equippedMods.splice(pos,1)
+		else p.equippedMods.push(mod.key)
+		syncStats()
+		if(mod.key==='shield'){
+			if(p.equippedMods.includes('shield')){p.shield=p.shieldMax;p.shieldBreak=0;p.shieldDelay=0}
+			else{p.shield=0;p.shieldBreak=0}
+		}
+		emit('sfx',{kind:'fit'})
+		save()
+		return true
+	}
+
+	function infuse(index){
+		const part=infusions[index]
+		if(game.near!==home||p.dead||!p.rescued.includes('scientist')||!Number.isInteger(index)||!part||p.infusions[part.key]||p.crystals<part.cost)return false
+		if(part.key==='hover'&&!p.rescued.includes('engineer')){
+			emit('sfx',{kind:'full'})
+			notify('Rescue the Engineer first to unlock Hover legs')
+			return false
+		}
+		p.crystals-=part.cost
+		p.infusions[part.key]=1
+		if(part.key==='weapon')p.energy=true
+		if(part.key==='shield')notify('Flux shield emitter unlocked in the Modules bench!')
+		else if(part.key==='hover')notify('Hover legs unlocked in the Legs bench!')
+		emit('sfx',{kind:'infuse'})
+		save()
+		return true
+	}
+
+	function toggleEnergy(){
+		if(!p.infusions.weapon||game.near!==home||p.dead)return false
+		p.energy=!p.energy
+		emit('sfx',{kind:'switch'})
+		save()
+		return true
+	}
+
+	// Exit the mech to repair it: stand beside the parked mech, then hold the repair through its timed progress bar.
+	// Cost & time scale with the damage actually repaired. No full-cost gate — it uses whatever Metal/Wires/Wood you have
+	// and repairs as many hull points as those resources cover (rounded up per resource).
+	function repair(){
+		if(p.dead)return false
+		if(p.hp>=p.max){notify('Hull intact');return false}
+		if(!p.onFoot||!p.hasMech){
+			notify('Exit the mech (X) to repair it')
+			emit('sfx',{kind:'full'})
+			return false
+		}
+		const m=mechPoint()
+		if(Math.hypot(p.x-m.x,p.z-m.z)>3.8){
+			notify('Stand next to your mech to repair it')
+			emit('sfx',{kind:'full'})
+			return false
+		}
+		if(p.repairDur>0)return true
+		const q=repairQuote()
+		if(!q.heal){
+			const pool=totalParts()
+			notify('Repair needs Metal, Wires & Wood · you have '+Math.floor(pool.metal||0)+' Metal, '+Math.floor(pool.wires||0)+' Wires, '+Math.floor(pool.wood||0)+' Wood')
+			emit('sfx',{kind:'full'})
+			return false
+		}
+		p.repairHeal=q.heal;p.repairCost=q.cost;p.repairDur=q.time;p.repairing=.0001
+		p.scavengeTarget=null;p.scavengeProgress=0;p.scavengeHold=false
+		emit('sfx',{kind:'wrench',arg:'mech'})
+		notify('Repairing '+q.heal+' hull · '+q.cost.metal+' Metal, '+q.cost.wires+' Wires, '+q.cost.wood+' Wood')
+		return true
+	}
+
+	function boost(dx,dz){
+		if(p.cool>0||p.dead)return
+		if(p.onFoot){notify('Board the mech to boost');return}
+		if(!p.equippedMods.includes('boost')){
+			emit('sfx',{kind:'sputter'})
+			notify('Boost thrusters not installed · Assemble & equip the Boost module')
+			return
+		}
+		const fuelMod=(p.equippedMods.includes('tank')?.78:1)*(p.equippedMods.includes('economizer')?.7:1)
+		const burn=fuelMod*(p.infusions.drive?.52:1)*1.05
+		if(p.fuel<1.5&&!refuel(true)){
+			emit('sfx',{kind:'sputter'})
+			notify('Out of gas · Scavenge a car')
+			return
+		}
+		p.fuel=Math.max(0,p.fuel-burn)
+		p.dir=Math.abs(dx)+Math.abs(dz)>.05?angle(dx,dz):p.yaw
+		const duration=.203*(p.equippedMods.includes('burner')?1.5:1)
+		p.dash=duration
+		p.carryX=Math.sin(p.dir)*10.5;p.carryZ=Math.cos(p.dir)*10.5
+		const servoFactor=p.equippedMods.includes('servos')?.78:1
+		p.cool=2.48*servoFactor*parts.legs[p.legs].cooldown*(p.infusions.drive?.65:1)
+		p.iframes=Math.max(.29,p.iframes)
+		p.scavengeTarget=null;p.scavengeProgress=0;p.scavengeHold=false
+		emit('sfx',{kind:'boost',extra:!!p.infusions.drive})
+		emit('shake',{strength:.062})
+	}
+
+	function fireArmGun(armSide,gunId,t,origin=null){
+		const w=(p.energy?energyGuns:guns)[gunId]
+		const feederRate=p.equippedMods.includes('feeder')?1.15:1
+		const sightRange=p.equippedMods.includes('sight')?1.12:1
+		const dmgMult=1+(p.equippedMods.includes('sight')?.35:0)+(p.equippedMods.includes('feeder')?.30:0)
+		p.armTimers[armSide]=w.delay/(parts.chassis[p.chassis].rate*feederRate)
+		p.kickAnim[armSide]=1
+		const d=direction(t)
+		const sideSign=armSide===0?-1:1
+		const lat=sideSign*.34
+		const baseX=origin?origin.x:p.x,baseZ=origin?origin.z:p.z
+		const ox=baseX+d.x*.82+Math.cos(t)*lat
+		const oz=baseZ+d.z*.82-Math.sin(t)*lat
+		const netShots=[]
+		const isFlame=!!w.flame
+		const spread=w.spread??.116
+		// Flamethrowers spray a fan of short-lived burning puffs that pierce everything in the cone — no fuel ammo needed!
+		for(let i=0;i<w.pellets;i++){
+			const a=t+(i-(w.pellets-1)*.5)*spread
+			const sd=direction(a)
+			const life=(w.range*sightRange)/w.speed
+			const sh={
+				x:ox,z:oz,angle:a,armSide,
+				dx:sd.x*w.speed,dz:sd.z*w.speed,
+				life,maxLife:life,color:w.color,
+				damage:w.damage*dmgMult,friendly:true,energy:p.energy,
+				pierce:(gunId===2||isFlame)?[]:null,propHits:isFlame?[]:null,
+				flame:isFlame,age:0
+			}
+			shots.push(sh)
+			if(coopRole!=='none')netShots.push({
+				x:+ox.toFixed(2),z:+oz.toFixed(2),angle:+a.toFixed(3),armSide,
+				dx:+(sd.x*w.speed).toFixed(2),dz:+(sd.z*w.speed).toFixed(2),
+				life:+sh.life.toFixed(3),maxLife:+life.toFixed(3),color:w.color,energy:!!p.energy,gunId,
+				pierce:(gunId===2||isFlame),flame:isFlame
+			})
+		}
+		if(netShots.length)netSend('pShot',{shots:netShots})
+		emit('sfx',{kind:'shoot',arg:gunId,extra:p.energy,armSide})
+		emit('fire',{strength:[.028,.085,.125,.035][gunId]??.04,armSide})
+	}
+
+	function throwPunch(armSide,t,localEnemies){
+		const feederRate=p.equippedMods.includes('feeder')?1.12:1
+		const rate=parts.chassis[p.chassis].rate*feederRate
+		p.armTimers[armSide]=.46/rate
+		p.punchAnim[armSide]=1
+		const sideSign=armSide===0?-1:1
+		const d=direction(t)
+		const strikeX=p.x+d.x*2.1+Math.cos(t)*sideSign*.38
+		const strikeZ=p.z+d.z*2.1-Math.sin(t)*sideSign*.38
+		const strike={x:strikeX,z:strikeZ}
+		const baseDmg=p.infusions.weapon?14:9.5
+		const dmgMult=1+(p.equippedMods.includes('sight')?.2:0)+(p.equippedMods.includes('feeder')?.25:0)+(p.equippedMods.includes('hammer')?.6:0)
+		const punchDmg=baseDmg*dmgMult
+		let landed=false
+
+		for(const e of localEnemies){
+			if(e.dead)continue
+			if(distance(e,strike)<e.r+1.25){
+				damage(e,punchDmg,{stun:.2,px:+(d.x*.55).toFixed(3),pz:+(d.z*.55).toFixed(3)})
+				e.stun=Math.max(e.stun,.2)
+				move(e,d.x*.55,d.z*.55)
+				landed=true
+			}
+		}
+		// Check shield pillars on the perimeter first
+		for(const b of map.bases)if(b.shield&&distance(strike,b)<fieldRadius+1.8){
+			for(const post of b.pillars){
+				if(!post.dead&&distance(post,strike)<post.r+1.25){
+					damage(post,punchDmg)
+					landed=true
+				}
+			}
+		}
+		// Smash destructible props, trees, cars & unshielded base structures in punch reach!
+		for(const o of nearby){
+			if(o.dead)continue
+			if((o.hp||o.base&&(!o.base.shield||o.type==='pillar'))&&overlap(o,strike,1.05)){
+				damage(o,punchDmg)
+				landed=true
+			}
+		}
+		emit('sfx',{kind:'punch',extra:landed,armSide})
+		emit('punch',{armSide,landed,x:strikeX,z:strikeZ})
+		emit('shake',{strength:landed?.085:.028})
+		if(landed)hit(strike,p.infusions.weapon?0xdf7eff:0xffc258,9)
+	}
+
+	function finishCinematic(){
+		p.cinematic=0;p.introGreeted=false
+		updateNear();save()
+		emit('briefing')
+	}
+	function tickCinematic(dt){
+		p.cinematic+=dt
+		p.elapsed+=dt
+		const t=p.cinematic
+		const homeSite=rescueSites[0]
+		for(const e of enemies){
+			if(e.dead)continue
+			if(homeSite&&e.site===homeSite.key){
+				if(e.cinePhase===undefined)e.cinePhase=e.phase||0
+				const ang=t*.33+e.cinePhase
+				e.x=homeSite.x+Math.sin(ang)*(homeSite.r+4.2)
+				e.z=homeSite.z+Math.cos(ang)*(homeSite.r+4.2)
+				e.yaw=ang+Math.PI*.5
+				e.t+=dt;e.gait=.62;e.flash=0
+				continue
+			}
+			if(!e.site&&!inYard(e.x,e.z)&&Math.hypot(e.x,e.z)<48){
+				if(!e.cineHome)e.cineHome={x:e.x,z:e.z,a:(e.x*1.3+e.z*2.1)%TAU,s:1.15+Math.abs(e.x*7+e.z*3)%1.5}
+				e.t+=dt;e.gait=.62;e.flash=0
+				const a=e.cineHome.a+Math.sin(t*.55+e.cineHome.s*2.1)*1.1
+				const nx=e.cineHome.x+Math.cos(a)*e.cineHome.s,nz=e.cineHome.z+Math.sin(a)*e.cineHome.s
+				e.yaw=Math.atan2(nx-e.x||1,nz-e.z||0)
+				e.x=nx;e.z=nz
+			}
+		}
+		if(t>=cinematicTime)finishCinematic()
+	}
+
+	function tick(dt,controls={}){
+		if(p.cinematic>0){tickCinematic(dt);return}
+		if(p.montage>0){tickMontage(dt);return}
+		// On foot before the first mech is built: the intro runs inside the sealed Junkyard with the world frozen.
+		if(p.onFoot&&!p.hasMech){tickOnFoot(dt,controls);return}
+		if(p.dead&&coopRole!=='host')return
+		const {dx=0,dz=0,aim=null,fire=false,sprint=false}=p.dead?{}:controls
+		p.elapsed+=dt
+		if(!p.dead){
+			if(p.cheats?.infiniteFuel)p.fuel=p.maxFuel
+			const sCap=maxShield()
+			if(p.shieldBreak>0){
+				// Shield HP hit zero: emitter is offline for its cooldown, then restarts at full HP.
+				p.shieldBreak-=dt
+				if(p.shieldBreak<=0){
+					p.shieldBreak=0
+					if(sCap>0){
+						p.shield=sCap;p.shieldDelay=0
+						hit(p,0xcd6bff,16)
+						emit('sfx',{kind:'shieldRestart'})
+						sharedNotify('Shield restarted')
+					}
+				}
+			}else if(sCap&&p.shield<sCap){
+				p.shieldDelay-=dt
+				if(p.shieldDelay<=0){
+					p.shield=Math.min(sCap,p.shield+1)
+					p.shieldDelay=.16
+				}
+			}
+			p.cool=Math.max(0,p.cool-dt);p.dash-=dt;p.iframes-=dt
+			p.playerIframes=Math.max(0,(p.playerIframes||0)-dt)
+			p.pistolCool=Math.max(0,(p.pistolCool||0)-dt)
+			p.turretCool=Math.max(0,(p.turretCool||0)-dt)
+			p.recallCool=Math.max(0,(p.recallCool||0)-dt)
+			p.mechDefendCool=Math.max(0,(p.mechDefendCool||0)-dt)
+			for(let s=0;s<2;s++){
+				p.armTimers[s]=Math.max(0,p.armTimers[s]-dt)
+				p.punchAnim[s]=Math.max(0,p.punchAnim[s]-dt*2.85)
+				p.kickAnim[s]=Math.max(0,p.kickAnim[s]-dt*6.2)
+			}
+		}
+		game.night=clamp((-.21-Math.cos((p.elapsed-26)*TAU/205))*1.83,0,1)
+
+		let walking=0
+		if(!p.dead&&p.onFoot){
+			// On foot in the open world (after exiting the mech): walk, scavenge, shoot the unlimited-ammo pistol, repair.
+			walking=tickPlayerFoot(dt,controls)
+		}else if(!p.dead){
+			walking=Math.min(1,Math.hypot(dx,dz))
+			// The tank automatically pulls a stored Gas can from inventory whenever it runs low (below 40 Fuel),
+			// so carried Gas keeps the mech running without needing F.
+			if(p.fuel<40&&p.fuel<p.maxFuel-.5)refuel(true)
+			if(walking>0&&p.fuel<=.05)refuel(true)
+			const outOfGas=p.fuel<=.05
+			if(outOfGas&&walking>.2&&p.elapsed>gasWarnAt){
+				gasWarnAt=p.elapsed+3.4
+				emit('sfx',{kind:'sputter'})
+				notify('Out of gas · Scavenge a car!')
+			}
+			const beforeX=p.x,beforeZ=p.z
+			const servoSpeed=p.equippedMods.includes('servos')?1.2:1
+			const gasThrottle=outOfGas?.36:1
+			const sprinting=!!sprint&&walking>0
+			const sprintSpeed=sprinting?1.45:1
+			const speed=5.39*servoSpeed*sprintSpeed*gasThrottle*parts.legs[p.legs].speed*parts.chassis[p.chassis].speed*dt
+			const boosting=p.dash>0
+			if(boosting){
+				// Direct boost thrust (flames in view.js) — no blue particle bursts!
+				const d=direction(p.dir)
+				move(p,d.x*dt*22,d.z*dt*22)
+			}else{
+				if(walking>0)move(p,speed*dx,speed*dz)
+				// Thrust momentum bleeds off smoothly into normal walking speed after the boost ends.
+				const carry=Math.hypot(p.carryX,p.carryZ)
+				if(carry>.05){
+					const ox=p.x,oz=p.z
+					move(p,p.carryX*dt,p.carryZ*dt)
+					const carried=Math.hypot(p.x-ox,p.z-oz)
+					const decay=Math.exp(-6.5*dt)
+					if(carried<carry*dt*.3){p.carryX=0;p.carryZ=0}
+					else{p.carryX*=decay;p.carryZ*=decay}
+				}else{p.carryX=0;p.carryZ=0}
+			}
+
+			const xMove=p.x-beforeX,zMove=p.z-beforeZ
+			const travelled=Math.hypot(xMove,zMove)
+			// Gas drain (0.145/m base — halved; sprinting drains 1.25x faster) reduced by fuel modules and tracks.
+			if(travelled>0&&p.dash<=0&&p.fuel>0&&!p.cheats?.infiniteFuel){
+				const burnRate=.145*(sprinting?1.25:1)*(p.equippedMods.includes('tank')?.78:1)*(p.equippedMods.includes('economizer')?.7:1)*(p.legs===2?1.12:1)
+				p.fuel=Math.max(0,p.fuel-travelled*burnRate)
+				if(p.fuel<=0)refuel(true)
+			}
+			const gliding=p.dash<=0&&Math.hypot(p.carryX,p.carryZ)>1.4
+			const sliding=(boosting||gliding)&&p.legs!==2
+			if(!sliding){
+				// Foot-plant cadence matched to the rendered leg gait: view scale .78 x the leg's half cycle (2*reach).
+				const stride=[.78*2*1.06,.78*2*.58,.78*4*(4*.98+TAU*.44)/30,.78*2*.52,.78*2*.62][p.legs]
+				const before=p.walk
+				p.walk+=travelled
+				// Hover legs glide silently instead of stomping footsteps.
+				if(p.legs!==4&&Math.floor(p.walk/stride)>Math.floor(before/stride))emit('sfx',{kind:'step',arg:p.legs,left:Math.floor(p.walk/stride)%2})
+			}
+			p.walking=walking
+			const stride=sliding?.43:travelled>.00001?1:0
+			p.gait+=(stride-p.gait)*(1-Math.exp(-16*dt))
+
+			// Slow, heavy mechanical leg-turn lerp instead of instant angle snapping!
+			if(travelled>.00001){
+				const targetHeading=angle(xMove,zMove)
+				const diff=shortAngle(p.heading,targetHeading)
+				const maxTurnRate=[3.9,5.7,3.5,5.1,6.4][p.legs]||4.4
+				p.heading+=clamp(diff*6.4,-maxTurnRate,maxTurnRate)*dt
+			}
+			updateNear()
+
+			if(game.near===home&&(cargoUsed()>0||p.fuel<35)){
+				unloadCargo()
+			}
+
+			if(p.scavengeTarget){
+				const tObj=p.scavengeTarget
+				const maxDist=tObj.r+scavengeReach()+.45
+				if(tObj.dead||!p.scavengeHold||fire||distance(p,tObj)>maxDist){
+					p.scavengeTarget=null
+					p.scavengeProgress=0
+					p.scavengeHold=false
+				}else{
+					const duration=tObj.scavengeTime||2.4
+					const prevTick=Math.floor(p.scavengeProgress*5.5)
+					p.scavengeProgress+=dt/duration
+					if(Math.floor(p.scavengeProgress*5.5)>prevTick){
+						emit('sfx',{kind:'wrench',arg:tObj.propKind,extra:prevTick%2===1})
+						hit(tObj,0xffc64d,3)
+					}
+					if(p.scavengeProgress>=1){
+						completeScavenge(tObj)
+					}
+				}
+			}
+		}
+
+		// Periodically respawn scavenged cars and scrap piles at random sites far away from all players!
+		if(coopRole!=='guest'&&(respawnClock-=dt)<=0){
+			respawnClock=5.5
+			const squad=activeMechs()
+			for(let r=0;r<2;r++){
+				const re=map.respawnScrap?.(squad,rng)
+				if(re&&coopRole==='host'&&re.dIdx!=null){
+					netSend('prop',{idx:re.dIdx,dead:false,hp:re.hp,x:+re.x.toFixed(2),z:+re.z.toFixed(2),angle:+re.angle.toFixed(3)})
+				}
+			}
+		}
+
+		map.stepFlashes?.(dt)
+
+		const squad=activeMechs()
+		if(coopRole==='guest'){
+			// Smoothly interpolate Host-authoritative enemies & NPCs between 18 Hz network ticks!
+			const blend=1-Math.exp(-15*dt)
+			for(const b of map.bases)if(b.active)b.flash=Math.max(0,(b.flash||0)-dt)
+			for(const e of enemies){
+				if(e.dead)continue
+				e.t+=dt;e.flash-=dt;e.burn=Math.max(0,(e.burn||0)-dt)
+				if(e.tx!=null){
+					e.x+=(e.tx-e.x)*blend
+					e.z+=(e.tz-e.z)*blend
+					e.yaw+=shortAngle(e.yaw,e.tYaw??e.yaw)*blend
+				}
+				if(!p.dead&&e.gait>.45&&distance(e,p)<10)callOut(e)
+				// Boost-ramming an alien on Guest sends authoritative ram hit to Host!
+				if(!p.dead&&p.dash>0&&e.stun<=0&&distance(e,p)<p.r+e.r+.14){
+					e.stun=.37
+					damage(e,parts.legs[p.legs].ram,{stun:.37})
+				}else e.stun=Math.max(0,(e.stun||0)-dt)
+			}
+			for(const n of npcs){
+				if(n.state==='saved')continue
+				if(n.state==='down')n.downTimer=Math.max(0,n.downTimer-dt)
+				if(n.tx!=null){
+					n.x+=(n.tx-n.x)*blend
+					n.z+=(n.tz-n.z)*blend
+				}
+			}
+		}else{
+			for(const b of map.bases){
+				if(!b.active)continue
+				b.flash=Math.max(0,(b.flash||0)-dt)
+				b.clock-=dt
+				if(b.clock<=0){
+					const foundries=b.parts.filter(o=>o.type==='hatchery'&&!o.dead).length
+					const garrison=enemies.filter(o=>o.baseId===b.id&&!o.dead&&distance(o,b)<34).length
+					if(garrison<9+b.tier*2&&enemies.filter(o=>o.baseId===b.id).length<22)reinforce(b,rng(0,TAU))
+					b.clock=(9.7-1.53*foundries-b.tier*.74)/(1+game.night*.61)
+				}
+				if(b.shield)continue
+				const anyInZone=squad.some(m=>distance(m,b)<34)
+				if(!anyInZone)continue
+				for(const gun of b.guns){
+					if(gun.dead)continue
+					gun.reload-=dt
+					if(gun.reload>0)continue
+					let gunTarget=null,gunBest=16.5
+					for(const m of squad){
+						const dm=distance(m,gun)
+						if(dm<gunBest){gunBest=dm;gunTarget=m}
+					}
+					if(!gunTarget)continue
+					gun.reload=2.56-b.tier*.211
+					const a=angle(gunTarget.x-gun.x,gunTarget.z-gun.z),d=direction(a)
+					emit('sfx',{kind:'alienShot',source:gun})
+					// Alien turret laser blasts fly 2x faster (17.46 m/s)!
+					const es={
+						x:gun.x+d.x*1.88,z:gun.z+d.z*1.88,dx:d.x*17.46,dz:d.z*17.46,
+						angle:a,age:0,life:.97,damage:11+2*b.tier,color:0xff3949,baseId:b.id
+					}
+					shots.push(es)
+					if(coopRole==='host')netSend('eShot',{shot:es})
+				}
+			}
+		}
+
+		const local=coopRole==='guest'
+			?enemies.filter(e=>!e.dead&&Math.abs(e.x-p.x)<26&&Math.abs(e.z-p.z)<26)
+			:enemies.filter(e=>!e.dead&&squad.some(m=>Math.abs(e.x-m.x)<26&&Math.abs(e.z-m.z)<26))
+		if(coopRole!=='guest'){
+			const followersNow=npcs.filter(n=>n.state==='follow')
+			for(const e of local){
+				if(e.dead)continue
+				e.t+=dt;e.reload-=dt;e.flash-=dt;e.stun-=dt;e.burn=Math.max(0,(e.burn||0)-dt)
+				const site=e.site?siteByKey(e.site):null
+				const siteNpc=site?npcs.find(n=>n.key===site.key):null
+				if(siteNpc&&siteNpc.state==='stranded'&&squad.every(m=>Math.hypot(m.x-site.x,m.z-site.z)>13.5)){
+					// Rooftop guards circle the building, keeping the survivor trapped, until any mech arrives!
+					const ang=e.t*.33+(e.phase||0)
+					const tx=site.x+Math.sin(ang)*(site.r+4.2),tz=site.z+Math.cos(ang)*(site.r+4.2)
+					const dxo=tx-e.x,dzo=tz-e.z,disto=Math.hypot(dxo,dzo)||1
+					e.yaw=Math.atan2(dxo,dzo)
+					e.gait=Math.min(1,disto/2)
+					move(e,(dxo/disto)*2.05*dt,(dzo/disto)*2.05*dt)
+					continue
+				}
+				// Pick the nearest target among ALL active player mechs and conscious followers!
+				let tp=squad[0],tx=tp.x,tz=tp.z,tr=tp.r||.743,td=Math.hypot(tx-e.x,tz-e.z)
+				for(let mi=1;mi<squad.length;mi++){
+					const m=squad[mi],md=Math.hypot(m.x-e.x,m.z-e.z)
+					if(md<td){tp=m;tx=m.x;tz=m.z;tr=m.r||.743;td=md}
+				}
+				for(const n of followersNow){
+					const nd=Math.hypot(n.x-e.x,n.z-e.z)
+					if(nd<td&&nd<12.5){tp=n;tx=n.x;tz=n.z;tr=n.r;td=nd}
+				}
+				const d=td
+				if(d>25)continue
+				const post=map.bases[e.baseId]
+				const targetAtHome=(tp===p||tp?.isPeer)&&distance(home,tp)<=2.96
+				const chase=d<(11.63+game.night*3.75+(post?2:0))&&!targetAtHome&&(!post||distance(post,e)<33)
+				if(chase&&tp===p)callOut(e)
+				const offset=chase?0:Math.sin(e.t*.81)*.018
+				e.yaw=chase?angle(tx-e.x,tz-e.z):e.yaw+offset*dt*60
+				const ranged=e.k===0||e.k===1
+				let eSpeed=chase?(ranged&&d<6.12?(d<3?-1.26:.05):e.speed):.52
+				if(e.stun>0)eSpeed=0
+				if(post&&distance(post,e)>25&&!chase){e.yaw=angle(post.x-e.x,post.z-e.z);eSpeed=2.87}
+				if(!chase&&(tp===p||tp?.isPeer)&&distance(home,e)<5.5)e.yaw=angle(e.x-home.x,e.z-home.z)
+				const edx=Math.sin(e.yaw),edz=Math.cos(e.yaw)
+				let X=edx*eSpeed,Z=edz*eSpeed
+				if(chase&&ranged&&d<8){X+=edz*Math.sin(e.t)*1.386;Z-=edx*Math.sin(e.t)*1.386}
+				for(const other of local){
+					if(other===e||other.dead||Math.abs(other.x-e.x)>2.2||Math.abs(other.z-e.z)>2.2)continue
+					const s=distance(e,other)||.01
+					const push=Math.max(0,e.r+other.r+.257-s)*4/s
+					X+=(e.x-other.x)*push;Z+=(e.z-other.z)*push
+				}
+				e.gait=Math.min(1,Math.hypot(X,Z)/e.speed)
+				move(e,X*dt*(1+.22*game.night),Z*dt*(1+.22*game.night))
+				if(distance(e,tp)<tr+e.r+.14){
+					if(tp===p){
+						if(!p.onFoot&&p.dash>0&&e.stun<=0){e.stun=.37;damage(e,parts.legs[p.legs].ram)}
+						else if(p.onFoot){if(e.stun<=0){hurtPlayer(e.damage);e.stun=Math.max(e.stun,.55)}}
+						else if(e.stun<=0)hurt(e.damage)
+					}else if(tp?.isPeer){
+						if((tp.dash||0)<=0&&e.stun<=0){
+							e.stun=.35
+							if(coopRole==='host')netSend('meleeHurt',{peerId:tp.id,dmg:e.damage})
+						}
+					}else if(e.stun<=0){
+						damageNPC(tp,e.damage)
+						e.stun=Math.max(e.stun,.35)
+					}
+					move(e,-edx*dt*3,-edz*dt*3)
+				}
+				if(chase&&ranged&&d<10.5&&e.reload<=0&&!e.dead){
+					e.reload=rng(1.76,2.83)-game.night*.48
+					emit('sfx',{kind:'alienShot',arg:e.k,source:e})
+					// Alien ranged laser blasts fly 2x faster (13.08 m/s)!
+					const es={x:e.x,z:e.z,angle:e.yaw,baseId:e.baseId,dx:edx*13.08,dz:edz*13.08,color:e.k?0xb7ff32:0xff4217,life:1.31,age:0,damage:e.damage}
+					shots.push(es)
+					if(coopRole==='host')netSend('eShot',{shot:es})
+				}
+			}
+		}
+
+		tickNPCs(dt)
+		if(!p.dead){
+			tickFootMech(dt)
+			tickTurret(dt)
+		}
+
+		if(!p.dead&&!p.onFoot){
+			// Smooth upper-torso aim slew; snaps promptly enough for crisp shooting while looking weighty
+			const targetYaw=(fire&&aim!=null)?aim:(walking>.12?angle(dx,dz):null)
+			if(targetYaw!=null){
+				const yawDiff=shortAngle(p.yaw,targetYaw)
+				const maxTorsoRate=fire?11.5:5.2
+				p.yaw+=clamp(yawDiff*12,-maxTorsoRate,maxTorsoRate)*dt
+			}
+
+			if(fire&&p.dash<=0){
+				const aimDir=aim??p.yaw
+				const bothGuns=p.arms[0]>=0&&p.arms[1]>=0
+				const bothFists=p.arms[0]===-1&&p.arms[1]===-1
+				if(bothFists){
+					// Alternate Left and Right lumbering hydraulic haymaker punches!
+					const s=p.nextPunchSide
+					if(p.armTimers[0]<=.22&&p.armTimers[1]<=.22&&p.armTimers[s]<=0){
+						throwPunch(s,aimDir,local)
+						p.nextPunchSide=1-s
+					}
+				}else{
+					for(let s=0;s<2;s++){
+						const wId=p.arms[s]
+						if(wId>=0){
+							if(p.armTimers[s]<=0){
+								fireArmGun(s,wId,aimDir)
+								if(bothGuns&&p.armTimers[1-s]<=0){
+									const feederRate=p.equippedMods.includes('feeder')?1.15:1
+									const otherDelay=(p.energy?energyGuns:guns)[p.arms[1-s]].delay*.5
+									p.armTimers[1-s]=otherDelay/(parts.chassis[p.chassis].rate*feederRate)
+								}
+							}
+						}else if(p.armTimers[s]<=0){
+							// One gun + one free fist: throw close-quarters punches when targets are nearby!
+							const closeTarget=local.some(e=>!e.dead&&distance(p,e)<3.1)||nearby.some(o=>!o.dead&&o.hp&&distance(p,o)<o.r+2.4)
+							if(closeTarget)throwPunch(s,aimDir,local)
+						}
+					}
+				}
+			}
+		}
+
+		for(let i=shots.length-1;i>=0;i--){
+			const s=shots[i]
+			s.life-=dt;s.age+=dt
+			s.x+=s.dx*dt;s.z+=s.dz*dt
+			if(s.life<=0){shots.splice(i,1);continue}
+			const shield=map.bases.find(b=>b.shield&&distance(s,b)<fieldRadius+.035)
+			if(shield){
+				const post=shield.pillars.find(o=>!o.dead&&overlap(o,s,.14))
+				if(post&&s.friendly){
+					if(s.visual)hit(post,0xef71ff,3)
+					else damage(post,s.damage)
+				}else{shield.flash=.149;hit(s,0xdc6cff,3);if(s.friendly&&!s.visual)emit('sfx',{kind:'shieldDeflect'})}
+				shots.splice(i,1);continue
+			}
+			if(s.friendly){
+				// Flame puffs bathe a wider patch and pass through targets, scorching each one only once.
+				const fRange=s.flame?1.9:1.4,fRad=s.flame?.36:.221
+				for(const e of local){
+					if(e.dead||s.pierce?.includes(e)||Math.abs(s.x-e.x)>fRange||!overlap(e,s,fRad))continue
+					if(s.visual)hit(e,s.color,3)
+					else{
+						damage(e,s.damage)
+						if(s.flame)e.burn=Math.max(e.burn||0,.4)
+					}
+					if(s.pierce)s.pierce.push(e)
+					else{s.life=0;break}
+				}
+			}else if(!p.dead&&distance(s,p)<p.r+.153){
+				if(p.onFoot)hurtPlayer(s.damage);else hurt(s.damage)
+				s.life=0
+			}
+			else if(!s.friendly&&coopRole!=='guest')for(const n of npcs){
+				if(n.state==='follow'&&distance(s,n)<n.r+.22){damageNPC(n,s.damage);s.life=0;break}
+			}
+			if(s.life>0)for(const o of nearby){
+				if(o.dead||!overlap(o,s,s.flame?.2:.09))continue
+				if(s.friendly&&(o.hp||o.base&&(!o.base.shield||o.type==='pillar'))){
+					if(s.flame){
+						if(!s.propHits)s.propHits=[]
+						if(s.propHits.includes(o))continue
+						s.propHits.push(o)
+						if(s.visual)hit(o,s.color,3)
+						else damage(o,s.damage)
+						continue
+					}
+					if(s.visual)hit(o,s.color,3)
+					else damage(o,s.damage)
+				}else hit(s,s.color,2)
+				s.life=0;break
+			}
+			if(s.life<=0)shots.splice(i,1)
+		}
+
+		for(let i=enemies.length-1;i>=0;i--)if(enemies[i].dead)enemies.splice(i,1)
+
+		if(!p.dead){
+			const magnetBonus=p.equippedMods.includes('rig')?3.2:0
+			let roomLeft=cargoMax()-cargoUsed()
+			for(let i=loot.length-1;i>=0;i--){
+				const l=loot[i],d=distance(l,p)
+				const isCrystal=l.type==='crystal',isGas=l.type==='gas'
+				const pullRange=4.25+magnetBonus+(isCrystal?0:parts.chassis[p.chassis].reach)
+				if(d<pullRange){
+					const atYard=distance(home,p)<4
+					if(isGas){
+						// Tank first, overflow into inventory — only skip the pickup if neither has room.
+						const cans=l.value||1
+						const overflow=cans-(p.fuel<p.maxFuel-.5?1:0)
+						if(overflow>0&&!atYard&&roomLeft<overflow){
+							if(d<1.35&&p.elapsed>fullWarnAt){
+								fullWarnAt=p.elapsed+3.2
+								emit('sfx',{kind:'full'})
+								notify('Cargo full · Return to Junkyard to unload')
+							}
+							continue
+						}
+					}else if(!isCrystal&&roomLeft<=0&&!atYard){
+						if(d<1.35&&p.elapsed>fullWarnAt){
+							fullWarnAt=p.elapsed+3.2
+							emit('sfx',{kind:'full'})
+							notify('Cargo full · Return to Junkyard to unload')
+						}
+						continue
+					}
+					if(d<1.06){
+						if(isCrystal){
+							p.crystals+=l.value
+							hit(p,0xdf78ff,7)
+						}else if(isGas){
+							l.added=0;l.stored=0
+							for(let c=0;c<(l.value||1);c++){
+								if(p.fuel<p.maxFuel-.5){
+									const before=p.fuel
+									p.fuel=Math.min(p.maxFuel,p.fuel+40)
+									l.added+=Math.round(p.fuel-before)
+									emit('sfx',{kind:'refuel'})
+								}else if(atYard){
+									p.stash.gas=(p.stash.gas||0)+1
+									l.stored++
+								}else{
+									p.cargo.gas=(p.cargo.gas||0)+1
+									l.stored++;roomLeft--
+								}
+							}
+							hit(p,0xff8a3d,6)
+						}else if(atYard){
+							p.stash[l.type]=(p.stash[l.type]||0)+l.value
+						}else{
+							p.cargo[l.type]=(p.cargo[l.type]||0)+l.value
+							roomLeft-=l.value
+						}
+						if(coopRole==='host'&&l.lid!=null)netSend('lootRem',{lid:l.lid})
+						else if(coopRole==='guest'&&l.lid!=null)netSend('lootTake',{lid:l.lid})
+						emit('picked',l)
+						loot.splice(i,1)
+					}else{
+						l.x+=(p.x-l.x)*dt*6.5;l.z+=(p.z-l.z)*dt*6.5
+					}
+				}
+			}
+		}
+		if((nextSave-=dt)<0){nextSave=4;save()}
+	}
+
+	// Testing cheats & role toggles used by the Debug menu.
+	function debugSetRole(key,on){
+		if(!survivorRoles[key])return
+		const n=npcs.find(q=>q.key===key),site=siteByKey(key)
+		if(on){
+			if(!p.rescued.includes(key))p.rescued.push(key)
+			if(n){n.state='saved';n.hp=n.maxHp;n.downTimer=0;n.moving=0;placeSavedNPC(n)}
+		}else{
+			p.rescued=p.rescued.filter(k=>k!==key)
+			if(n&&site){
+				n.state='stranded';n.x=site.roofX??site.x;n.z=site.roofZ??site.z;n.roofY=site.roofY??0
+				n.heading=site.facing??0;n.hp=n.maxHp;n.downTimer=0;n.moving=0;n.met=false;n.clearedNotice=false;n.alerted=false
+			}
+			if(site)ensureGuards(site)
+		}
+		updateNear();save()
+	}
+	game.debug={
+		setRole:debugSetRole,
+		unlockAll(){
+			for(const key of Object.keys(survivorRoles)){
+				if(!p.rescued.includes(key))p.rescued.push(key)
+				const n=npcs.find(q=>q.key===key)
+				if(n){n.state='saved';n.hp=n.maxHp;n.downTimer=0;n.moving=0;placeSavedNPC(n)}
+			}
+			updateNear();save()
+		},
+		lockAll(){
+			p.rescued=[]
+			for(const key of Object.keys(survivorRoles)){
+				const n=npcs.find(q=>q.key===key),site=siteByKey(key)
+				if(!n||!site)continue
+				n.state='stranded';n.x=site.roofX??site.x;n.z=site.roofZ??site.z;n.roofY=site.roofY??0
+				n.heading=site.facing??0;n.hp=n.maxHp;n.downTimer=0;n.moving=0;n.met=false;n.clearedNotice=false;n.alerted=false
+				for(const e of enemies)if(e.site===key)e.dead=true
+				ensureGuards(site)
+			}
+			for(const e of enemies)if(e.site)e.dead=true
+			for(const key of Object.keys(survivorRoles))ensureGuards(siteByKey(key)??{key})
+			updateNear();save()
+		},
+		addSupplies(){
+			for(const k of materialKeys)p.stash[k]=(p.stash[k]||0)+50
+			notify('Debug: +50 of each material');save()
+		},
+		addCrystals(){
+			p.crystals+=30;notify('Debug: +30 crystals');save()
+		},
+		refill(){
+			p.hp=p.max;p.fuel=p.maxFuel;p.shield=maxShield();p.shieldBreak=0;p.cool=0;p.dash=0;p.carryX=0;p.carryZ=0
+			p.playerHp=p.playerMax;p.recallCool=0;p.turretCool=0;p.mechDefendCool=0;cancelRepair()
+			notify('Debug: hull, fuel, survivor & cooldowns refilled');save()
+		},
+		unlockAllModules(){
+			for(const m of modules)if(!p.assembled.modules.includes(m.key))p.assembled.modules.push(m.key)
+			p.equippedMods=modules.map(m=>m.key)
+			syncStats();p.shield=maxShield();p.shieldBreak=0
+			notify('Debug: all modules assembled & equipped');save()
+		},
+		killGuards(){
+			for(const e of enemies)if(e.site)e.dead=true
+			notify('Debug: rooftop guards cleared');save()
+		},
+		toggleInvincible(){
+			p.cheats.invincible=!p.cheats.invincible
+			notify('Debug: invincible '+(p.cheats.invincible?'ON':'OFF'));save()
+		},
+		toggleInfiniteFuel(){
+			p.cheats.infiniteFuel=!p.cheats.infiniteFuel
+			if(p.cheats.infiniteFuel)p.fuel=p.maxFuel
+			notify('Debug: infinite fuel '+(p.cheats.infiniteFuel?'ON':'OFF'));save()
+		},
+		completeIntro(){
+			for(const o of map.introPiles||[]){o.dead=true;o.hp=0;o.m.visible=false}
+			p.stash=emptyBag();p.cargo=emptyBag();p.montage=0;p.montageTick=0;p.cinematic=0;p.onFoot=false;p.hasMech=true;p.r=.743
+			p.x=home.x;p.z=home.z;p.heading=yaw+.41;p.yaw=yaw+.41;p.moving=0
+			p.mechX=home.x;p.mechZ=home.z;p.mechHeading=yaw+.41;p.mechYaw=yaw+.41
+			p.playerHp=p.playerMax;p.playerIframes=0;pistolCool=0;p.recallCool=0;p.turretCool=0;p.mechDefendCool=0;cancelRepair()
+			updateNear();save()
+		}
+	}
+	// Co-op PeerJS Synchronization Helpers: independent mechs/inventories/upgrades + shared world & NPC unlocks!
+	const packEnemy=e=>[e.eid,+e.x.toFixed(2),+e.z.toFixed(2),e.k,e.tier||0,e.elite?1:0,e.baseId??-1,Math.ceil(e.hp),e.max,+(e.yaw||0).toFixed(2),+(e.gait||0).toFixed(2),e.site||'']
+	function unpackEnemy(arr){
+		const [eid,x,z,k,tier,elite,baseId,hp,max,eYaw,gait,site]=arr
+		const [,speed,r,dmg]=stats[k]||stats[0]
+		return {eid,x,z,tx:x,tz:z,tYaw:eYaw,k,tier,elite:!!elite,baseId,site:site||undefined,hp,max,speed,r,damage:dmg,t:rng(0,TAU),yaw:eYaw,gait,reload:2,flash:0,stun:0}
+	}
+
+	game.prepareHostSession=()=>{
+		if(!hasStarted)start(saved()||null)
+		if((p.onFoot&&!p.hasMech)||p.cinematic>0||p.montage>0){
+			for(const o of map.introPiles||[]){o.dead=true;o.hp=0;o.m.visible=false}
+			p.stash=emptyBag();p.cargo=emptyBag()
+			p.montage=0;p.montageTick=0;p.cinematic=0;p.onFoot=false;p.hasMech=true;p.r=.743
+			p.x=home.x;p.z=home.z;p.heading=yaw+.41;p.yaw=yaw+.41;p.moving=0
+			p.mechX=home.x;p.mechZ=home.z;p.mechHeading=yaw+.41;p.mechYaw=yaw+.41
+			p.fuel=Math.max(p.fuel,100)
+			syncStats();updateNear();save()
+		}
+	}
+
+	game.exportLocalMech=(callsign='PARTNER',color=0x63fff0,id=myPeerId)=>{
+		// Peers always see the MECH (its parked/following position while the owner is on foot).
+		const mp=mechPoint()
+		const onFootIntro=!!(p.onFoot&&!p.hasMech)
+		return {
+		id:id||myPeerId||'host',
+		callsign,color,isPeer:true,r:.743,
+		x:+mp.x.toFixed(3),z:+mp.z.toFixed(3),
+		heading:+mechHeadingNow().toFixed(3),yaw:+mechYawNow().toFixed(3),
+		walk:+(p.onFoot&&p.hasMech?p.mechWalk:p.walk).toFixed(3),gait:+(p.onFoot&&p.hasMech?p.mechGait:p.gait).toFixed(3),
+		arms:[p.arms[0],p.arms[1]],
+		legs:p.legs,chassis:p.chassis,
+		levels:{...p.levels},
+		equippedMods:[...p.equippedMods],
+		infusions:{...p.infusions},
+		energy:!!p.energy,
+		punchL:+p.punchAnim[0].toFixed(3),punchR:+p.punchAnim[1].toFixed(3),
+		kickL:+p.kickAnim[0].toFixed(3),kickR:+p.kickAnim[1].toFixed(3),
+		dash:+(p.dash>0?p.dash:0).toFixed(3),
+		carry:+Math.hypot(p.carryX,p.carryZ).toFixed(2),
+		shield:p.shield,shieldMax:p.shieldMax||0,shieldBreak:+(p.shieldBreak||0).toFixed(1),hp:p.hp,max:p.max,fuel:Math.round(p.fuel),
+		turretAim:+(p.turretAim||0).toFixed(2),
+		dead:!!p.dead,onFoot:onFootIntro,hasMech:!!p.hasMech
+		}
+	}
+
+	game.upsertRemotePeer=(peerId,data)=>{
+		if(!peerId||!data)return
+		const cur=peers.get(peerId)
+		if(!cur){
+			peers.set(peerId,{
+				...data,id:peerId,isPeer:true,r:.743,
+				rx:data.x,rz:data.z,rHeading:data.heading??0,rYaw:data.yaw??0,rWalk:data.walk??0
+			})
+		}else{
+			const snap=Math.hypot((data.x||0)-(cur.rx??data.x),(data.z||0)-(cur.rz??data.z))>18
+			Object.assign(cur,data,{id:peerId,isPeer:true,r:.743})
+			if(snap){cur.rx=data.x;cur.rz=data.z;cur.rHeading=data.heading??0;cur.rYaw=data.yaw??0;cur.rWalk=data.walk??0}
+		}
+	}
+
+	game.exportSharedSnapshot=()=>({
+		elapsed:+p.elapsed.toFixed(2),
+		rescued:[...p.rescued],
+		structures:(map.structures||[]).map(o=>o.dead?0:Math.ceil(o.hp)),
+		worldState:(map.destructibles||[]).map(o=>o.dead?[0,o.x,o.z]:[Math.ceil(o.hp),+o.x.toFixed(2),+o.z.toFixed(2)]),
+		npcs:npcs.map(n=>({
+			key:n.key,x:+n.x.toFixed(2),z:+n.z.toFixed(2),roofY:n.roofY,
+			state:n.state,heading:+(n.heading||0).toFixed(2),
+			hp:n.hp,downTimer:+(n.downTimer||0).toFixed(2),moving:n.moving||0,
+			met:!!n.met,alerted:!!n.alerted,clearedNotice:!!n.clearedNotice
+		})),
+		loot:loot.map(l=>({lid:l.lid,x:+l.x.toFixed(2),z:+l.z.toFixed(2),value:l.value,type:l.type})),
+		enemies:enemies.filter(e=>!e.dead).map(packEnemy)
+	})
+
+	// Joining peers ALWAYS connect already with the base mech assembled, their own inventory/upgrades, and shared progression & NPC unlocks!
+	game.startGuestSession=(sessionId,snap)=>{
+		hasStarted=true
+		guestSessionId=sessionId||'guest'
+		enemies.length=0;shots.length=0;loot.length=0;npcs.length=0;peers.clear()
+		let prevGuest=null
+		try{prevGuest=JSON.parse(localStorage.getItem('junkmech.coop.guest.'+guestSessionId)||'null')}catch{}
+		const cleanBag=src=>{const b=emptyBag();for(const k of materialKeys)b[k]=src?.[k]||0;return b}
+		Object.assign(p,{
+			x:home.x+2.35,z:home.z+1.65,r:.743,yaw:yaw+.41,heading:yaw+.41,
+			arms:Array.isArray(prevGuest?.arms)&&prevGuest.arms.length===2?[...prevGuest.arms]:[-1,-1],
+			gunCounts:guns.map((_,i)=>prevGuest?.gunCounts?.[i]||0),
+			assembled:{
+				legs:[...(prevGuest?.assembled?.legs||[0])],
+				chassis:[...(prevGuest?.assembled?.chassis||[0])],
+				modules:[...(prevGuest?.assembled?.modules||[])]
+			},
+			equippedMods:[...(prevGuest?.equippedMods||[])],
+			legs:prevGuest?.legs??0,chassis:prevGuest?.chassis??0,
+			cargo:cleanBag(prevGuest?.cargo),stash:cleanBag(prevGuest?.stash),
+			crystals:prevGuest?.crystals||0,
+			fuel:prevGuest?.fuel??100,maxFuel:prevGuest?.maxFuel??100,
+			infusions:{weapon:0,drive:0,shield:0,hover:0,...(prevGuest?.infusions||{})},
+			energy:!!prevGuest?.energy,
+			shield:prevGuest?.shield||0,shieldMax:0,shieldDelay:0,shieldBreak:prevGuest?.shieldBreak||0,
+			hp:prevGuest?.hp??50,max:prevGuest?.max??50,
+			hasMech:true,mechX:home.x+2.35,mechZ:home.z+1.65,mechHeading:yaw+.41,mechYaw:yaw+.41,mechWalk:0,mechGait:0,
+			playerHp:prevGuest?.playerHp??PLAYER_MAX,playerMax:prevGuest?.playerMax??PLAYER_MAX,playerIframes:0,pistolCool:0,
+			recallCool:prevGuest?.recallCool||0,turretCool:0,turretAim:0,mechDefendCool:0,
+			repairing:0,repairDur:0,repairHeal:0,repairCost:null,
+			onFoot:false,montage:0,montageTick:0,cinematic:0,introGreeted:true,
+			rescued:[...(snap?.rescued||[])],
+			radioSeen:false,cheats:{invincible:false,infiniteFuel:false},
+			walking:0,gait:0,cool:0,dash:0,carryX:0,carryZ:0,iframes:2.5,walk:0,
+			armTimers:[0,0],punchAnim:[0,0],kickAnim:[0,0],nextPunchSide:0,
+			scavengeTarget:null,scavengeProgress:0,scavengeHold:false,
+			elapsed:snap?.elapsed||0,kills:0,salvaged:0,dead:false
+		})
+		syncStats()
+		if(p.shieldMax>0){
+			const guestHadShield=!!prevGuest&&Array.isArray(prevGuest.equippedMods)&&prevGuest.equippedMods.includes('shield')&&typeof prevGuest.shield==='number'
+			p.shield=guestHadShield?Math.max(0,Math.min(p.shieldMax,prevGuest.shield)):p.shieldMax
+			if(p.shieldBreak>0&&p.shield>0)p.shieldBreak=0
+		}
+		if(!prevGuest)p.hp=p.max
+		for(const o of map.introPiles||[]){o.dead=true;o.hp=0;o.m.visible=false}
+		;(map.destructibles||[]).forEach((o,i)=>{
+			const st=snap?.worldState?.[i]
+			if(st){
+				const [hp,ox,oz]=st
+				if(Number.isFinite(ox)&&Number.isFinite(oz)&&(ox!==o.x||oz!==o.z)){
+					o.x=ox;o.z=oz;o.m.position.set(ox,0,oz)
+				}
+				o.hp=hp;o.dead=hp<=0
+				if(o.dead)map.destroyProp?.(o)
+				else o.m.visible=true
+			}
+		})
+		;(map.structures||[]).forEach((o,i)=>{
+			if(snap?.structures?.[i]!=null){o.hp=snap.structures[i];o.dead=o.hp<=0}
+		})
+		for(const b of map.bases)syncBase(b)
+		for(const s of snap?.npcs||[]){
+			if(s&&survivorRoles[s.key]&&siteByKey(s.key)){
+				const n=makeNpc(s.key,s)
+				n.tx=n.x;n.tz=n.z
+				npcs.push(n)
+			}
+		}
+		for(const l of snap?.loot||[]){
+			loot.push({...l})
+			if(l.lid>=nextLid)nextLid=l.lid+1
+		}
+		for(const arr of snap?.enemies||[]){
+			const e=unpackEnemy(arr)
+			enemies.push(e)
+			if(e.eid>=nextEid)nextEid=e.eid+1
+		}
+		updateNear();save()
+	}
+
+	game.buildWorldPacket=()=>{
+		const squad=activeMechs()
+		const nearEnemies=[]
+		for(const e of enemies){
+			if(e.dead)continue
+			if(e.site||squad.some(m=>Math.abs(e.x-m.x)<56&&Math.abs(e.z-m.z)<56)){
+				nearEnemies.push(packEnemy(e))
+			}
+		}
+		const deadIds=recentDeadEids.splice(0,recentDeadEids.length)
+		return {
+			t:'world',
+			elapsed:+p.elapsed.toFixed(2),
+			hostMech:game.exportLocalMech('HOST',0xffcc48,'host'),
+			rescued:[...p.rescued],
+			structures:(map.structures||[]).map(o=>o.dead?0:Math.ceil(o.hp)),
+			npcs:npcs.map(n=>[n.key,+n.x.toFixed(2),+n.z.toFixed(2),n.state,+(n.heading||0).toFixed(2),n.hp,+(n.downTimer||0).toFixed(2),n.moving||0]),
+			enemies:nearEnemies,
+			deadIds
+		}
+	}
+
+	game.applyWorldPacket=(pkt,myId)=>{
+		if(!pkt)return
+		if(Number.isFinite(pkt.elapsed))p.elapsed=pkt.elapsed
+		if(pkt.hostMech&&myId!=='host')game.upsertRemotePeer('host',pkt.hostMech)
+		if(Array.isArray(pkt.rescued)){
+			for(const rKey of pkt.rescued){
+				if(!p.rescued.includes(rKey)){
+					p.rescued.push(rKey)
+					emit('sfx',{kind:'rescue'})
+				}
+			}
+			// Keep synced if debug-locked on host
+			if(pkt.rescued.length<p.rescued.length)p.rescued=[...pkt.rescued]
+		}
+		if(Array.isArray(pkt.structures)){
+			let changed=false
+			;(map.structures||[]).forEach((o,i)=>{
+				const nhp=pkt.structures[i]
+				if(nhp!=null&&nhp!==o.hp){
+					const wasDead=o.dead
+					o.hp=nhp;o.dead=nhp<=0
+					if(!wasDead&&o.dead){
+						hit(o,0xf287ff,o.type==='core'?34:14)
+						emit('sfx',{kind:o.type==='core'?'core':'pillar'})
+					}
+					changed=true
+				}
+			})
+			if(changed)for(const b of map.bases)syncBase(b)
+		}
+		if(Array.isArray(pkt.npcs)){
+			for(const row of pkt.npcs){
+				const [key,nx,nz,st,hdg,hp,dtmr,mov]=row
+				let n=npcs.find(q=>q.key===key)
+				if(!n&&siteByKey(key)){n=makeNpc(key);npcs.push(n);n.x=nx;n.z=nz}
+				if(!n)continue
+				const jump=Math.hypot(nx-n.x,nz-n.z)>12||n.state!==st
+				n.tx=nx;n.tz=nz
+				if(jump){n.x=nx;n.z=nz}
+				n.state=st;n.heading=hdg;n.hp=hp;n.downTimer=dtmr;n.moving=mov
+			}
+		}
+		if(Array.isArray(pkt.deadIds)&&pkt.deadIds.length){
+			const deadSet=new Set(pkt.deadIds)
+			for(let i=enemies.length-1;i>=0;i--){
+				const e=enemies[i]
+				if(deadSet.has(e.eid)){
+					hit(e,[0xff4929,0xb8ed31,0xfd5423,0xe49945][e.k]||0xff4929,11)
+					emit('sfx',{kind:'kill',arg:e.k,source:e})
+					enemies.splice(i,1)
+				}
+			}
+		}
+		if(Array.isArray(pkt.enemies)){
+			const byId=new Map()
+			for(const e of enemies)byId.set(e.eid,e)
+			for(const arr of pkt.enemies){
+				const eid=arr[0],existing=byId.get(eid)
+				if(existing){
+					const [,nx,nz,,,,,nhp,nmax,nyaw,ngait,nsite]=arr
+					if(Math.hypot(nx-existing.x,nz-existing.z)>14){existing.x=nx;existing.z=nz}
+					existing.tx=nx;existing.tz=nz;existing.tYaw=nyaw
+					existing.hp=nhp;existing.max=nmax;existing.gait=ngait
+					if(nsite)existing.site=nsite
+				}else{
+					enemies.push(unpackEnemy(arr))
+				}
+			}
+		}
+	}
+
+	game.applyPropPacket=msg=>{
+		const o=map.destructibles?.[msg?.idx]
+		if(!o)return
+		if(msg.dead){
+			if(!o.dead){
+				o.dead=true;o.hp=0
+				if(p.scavengeTarget===o){p.scavengeTarget=null;p.scavengeProgress=0;p.scavengeHold=false}
+				map.destroyProp?.(o,false)
+				if(msg.shatter){
+					hit(o,0xd99b52,12)
+					emit('sfx',{kind:'collapse',arg:o.propKind,source:o,extra:['tank','container'].includes(o.propKind)})
+				}
+			}
+		}else{
+			if(Number.isFinite(msg.x)&&Number.isFinite(msg.z)){
+				o.x=msg.x;o.z=msg.z
+				if(Number.isFinite(msg.angle))o.angle=msg.angle
+				o.m.position.set(o.x,0,o.z)
+				o.m.rotation.set(0,o.angle||0,0)
+			}
+			o.hp=msg.hp??o.max
+			o.dead=false
+		}
+	}
+
+	game.spawnVisualShots=list=>{
+		for(const s of list){
+			shots.push({
+				x:s.x,z:s.z,angle:s.angle,armSide:s.armSide??1,
+				dx:s.dx,dz:s.dz,life:s.life,maxLife:s.maxLife??s.life,color:s.color,
+				damage:0,friendly:true,visual:true,energy:!!s.energy,
+				pierce:s.pierce?[]:null,propHits:s.flame?[]:null,flame:!!s.flame,age:0
+			})
+		}
+		if(list[0]&&Math.hypot(list[0].x-p.x,list[0].z-p.z)<26){
+			emit('sfx',{kind:'shoot',arg:list[0].gunId??0,extra:!!list[0].energy,source:list[0]})
+		}
+	}
+
+	game.spawnEnemyShotFromHost=s=>{
+		shots.push({...s,age:0})
+		if(Math.hypot(s.x-p.x,s.z-p.z)<24)emit('sfx',{kind:'alienShot',source:s})
+	}
+
+	game.applyHostMeleeHurt=dmg=>{if(p.onFoot)hurtPlayer(dmg);else hurt(dmg)}
+
+	game.applyRemoteHit=msg=>{
+		if(coopRole!=='host'||!msg)return
+		if(msg.kind==='prop'){
+			const o=map.destructibles?.[msg.id]
+			if(o&&!o.dead)damage(o,msg.dmg)
+		}else if(msg.kind==='struct'){
+			const o=map.structures?.[msg.id]
+			if(o&&!o.dead)damage(o,msg.dmg)
+		}else if(msg.kind==='enemy'){
+			const e=enemies.find(q=>q.eid===msg.id&&!q.dead)
+			if(e){
+				if(msg.stun)e.stun=Math.max(e.stun,msg.stun)
+				if(msg.px||msg.pz)move(e,msg.px||0,msg.pz||0)
+				damage(e,msg.dmg)
+			}
+		}
+	}
+
+	game.applyRemoteScavenge=idx=>{
+		const o=map.destructibles?.[idx]
+		if(!o||o.dead)return
+		o.dead=true;o.hp=0
+		if(p.scavengeTarget===o){p.scavengeTarget=null;p.scavengeProgress=0;p.scavengeHold=false}
+		map.destroyProp?.(o,false)
+		updateNear();save()
+	}
+
+	game.applyLootAdd=items=>{
+		for(const it of items){
+			if(it.lid!=null&&loot.some(q=>q.lid===it.lid))continue
+			loot.push({...it})
+			if((it.lid||0)>=nextLid)nextLid=it.lid+1
+		}
+	}
+
+	game.applyRemoteLootTake=lid=>{
+		const idx=loot.findIndex(q=>q.lid===lid)
+		if(idx>=0)loot.splice(idx,1)
+	}
+
+	game.coopTryRescue=(key,peerId)=>{
+		const site=siteByKey(key)
+		if(site)tryRescue(site,peerId)
+	}
+
+	game.emitSharedDialog=dlg=>emit('dialog',dlg)
+	game.emitSharedNotice=title=>notify(title)
+
+	game.skipCinematic=()=>{if(p.cinematic>0){p.cinematic=0;p.introGreeted=false;updateNear();save();emit('briefing')}}
+	game.refresh=()=>syncStats()
+	return game
+}

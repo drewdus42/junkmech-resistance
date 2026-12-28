@@ -1,0 +1,131 @@
+import {PI,TAU,group,box,bake,shadow,hoop,bright,label,rod,cyl,glow,clamp} from './model.js'
+import {garage,drum,tire} from './props.js'
+import {salvaged} from './salvage.js'
+
+export const home={x:-14,z:17.5}
+// Open-top salvage storage container right next to the yellow workshop pad where unloaded resources fly in!
+export const storageBin={x:-18.4,y:1.55,z:16.2}
+export const inYard=(x,z)=>x<-5&&x>-29&&z>5&&z<29
+
+export function createYard(scene,add,blocks,cars,debris){
+	const workshop=add(garage(scene),-14,10.45,3.89,0,true,5.08)
+	const yard=group(scene)
+	function fence(x,z,length,vertical=false){
+		const f=group(yard,x,0,z)
+		if(vertical)f.rotation.y=PI/2
+		for(let i=0;i<length*2;i++){
+			const j=i*.5-length*.5+.25
+			const h=1.64+.16*Math.sin(i*12.34)
+			box(f,i%7===3?0x9e5d3c:0x6d797b,j,h*.5,0,.49,h,.13)
+			box(f,0x899493,j,h*.5,.085,.085,h,.065)
+			if(i%5===0)box(f,0x6e442f,j,1,.11,.17,2.06,.22)
+		}
+		box(f,0x704630,0,.5,-.12,length,.14,.16)
+		blocks.push({x,z,r:vertical?.16:length*.5,rz:vertical?length*.5:.16,rect:true})
+	}
+	fence(-17,6.03,22)
+	fence(-28,17,22,true)
+	// Fully enclosed perimeter: the automatic double gate at x=-6, z=14..20 is the ONLY way in or out!
+	fence(-23,28,10);fence(-15,28,6);fence(-9,28,6)
+	fence(-6,10,8,true);fence(-6,24,8,true)
+
+	// Sliding gate with hazard chevrons and wide clearance for any mech frame.
+	for(const z of [14,20]){
+		box(yard,0x463d3c,-6,1.99,z,.36,4.17,.36)
+		for(let i=0;i<6;i++)box(yard,0xf5b52e,-6,1.38+i*.43,z,.37,.19,.37).rotation.x=-.22
+		cyl(yard,bright(0xffb434),-6,4.29,z,.15,.34)
+	}
+	const sign=group(yard,-6,3.72,17);sign.rotation.y=PI/2
+	box(sign,0x352e3b,0,0,0,6.85,.97,.28)
+	label(sign,'JUNKYARD',0,0,.17,6.57,.87,'#2c3338','#ffcc58')
+	label(sign,'EXIT',0,0,-.17,3.01,.87,'#2c3338','#ffcc58').rotation.y=PI
+
+	// Auto-sliding double gate leaves (closed they meet at z=17, open they slide onto the fence line).
+	const gateGroup=group(yard,-6,0,0)
+	const gateLeaves=[-1,1].map(side=>{
+		const leaf=group(gateGroup,0,0,17+side*1.5)
+		box(leaf,0x5e6a6c,0,2.56,0,.09,.12,3.0)
+		box(leaf,0x9e5d3c,0,.35,0,.09,.12,3.0)
+		for(let i=-2;i<=2;i++)box(leaf,i%2?0x7b878a:0x6a7678,0,1.46,i*.56,.07,2.3,.14)
+		for(const z of [-1.44,1.44])box(leaf,0x3b3538,0,1.46,z,.13,2.86,.16)
+		for(let i=-2;i<=2;i++)box(leaf,0xf5b52e,0,2.15,i*.56,.095,.16,.28).rotation.x=.55
+		bake(leaf)
+		return leaf
+	})
+	const gateBlock={x:-6,z:17,r:.26,rz:3.02,rect:true,gate:true,dead:false}
+	blocks.push(gateBlock)
+	const gate={open:0,leaves:gateLeaves,collider:gateBlock}
+	function updateGate(player,dt,npcs,peers){
+		// The gate opens for the mech, for a survivor who has stepped out of their mech, and for followers/partners.
+		// During the pre-mech Junkyard intro (on foot with no mech yet) it stays sealed.
+		const canOpen=o=>o&&(!o.onFoot||!!o.hasMech||!!o.hasBuiltMech)
+		const nearGate=o=>canOpen(o)&&Math.hypot(o.x+6,o.z-17)<4.9
+		const inDoor=o=>o&&Math.abs(o.x+6)<1.7&&Math.abs(o.z-17)<3.95
+		let want=nearGate(player)
+		if(!want&&peers)for(const r of peers.values())if(nearGate(r)||inDoor(r)){want=true;break}
+		const allowed=canOpen(player)||(peers&&peers.size>0)
+		if(!want&&allowed&&npcs)for(const n of npcs)if(n.state==='follow'&&Math.hypot(n.x+6,n.z-17)<5.3){want=true;break}
+		// Never close on anything standing in the gateway.
+		if(!want&&allowed){
+			if((canOpen(player)&&inDoor(player))||(npcs&&npcs.some(n=>n.state==='follow'&&inDoor(n))))want=true
+		}
+		const speed=want?5.5:3.2
+		gate.open+=clamp((want?1:0)-gate.open,-speed*dt,speed*dt)
+		const slide=gate.open*2.72
+		gateLeaves[0].position.z=15.5-slide
+		gateLeaves[1].position.z=18.5+slide
+		gateBlock.dead=gate.open>.42
+	}
+
+	// Salvage crane on the SW edge of the compound.
+	const crane=group(yard,-22,0,11.4)
+	cyl(crane,0x453e43,0,.41,0,1.06,.8,.92,10)
+	box(crane,0xeba32e,0,1.39,0,1.61,1.37,1.94,.16)
+	box(crane,0x2d4552,0,1.67,.05,1.64,.61,1.92,.14)
+	rod(crane,0xcf7824,[0,1.84,-.37],[2.76,6.19,1.27],.39,.23,5)
+	rod(crane,0x5d5351,[0,1.76,1.01],[2.69,6.19,1.26],.1)
+	rod(crane,0x312c31,[2.76,6.19,1.27],[2.76,3.74,1.27],.036)
+	cyl(crane,0x48434a,2.76,3.66,1.27,.79,.29,.44)
+	bake(yard)
+
+	// Dedicated open-top Storage Container right beside the yellow pad for unloaded resources!
+	salvaged(yard,'ShippingContainer2',storageBin.x,0,storageBin.z,.62,0)
+	label(yard,'STORAGE',storageBin.x+.86,1.1,storageBin.z,1.9,.42,'#2c353a','#ffd666').rotation.y=PI/2
+	salvaged(yard,'ShippingContainer1',-25.4,0,22.2,.82,PI/2)
+	salvaged(yard,'ImprovisedWindmill1',-25.6,0,26.2,.52,.4)
+	salvaged(yard,'pallet_cluster_1',-8.2,0,11.4,.95,.3)
+	salvaged(yard,'fridge_1',-8.1,0,8.2,1.05,-.4)
+	salvaged(yard,'oven_1',-8.2,0,9.5,.96,-.25)
+	salvaged(yard,'soda_vending_machine',-9.4,0,7.6,.95,.2)
+	salvaged(yard,'TV',-8.1,1.08,9.5,.95,-.5)
+	salvaged(yard,'burning_barrel',-9.6,0,13.1,1.0)
+	glow(yard,0xff8c32,-9.6,1.35,13.1,2.2,.62)
+
+	for(let i=0;i<4;i++){
+		const x=-18.4-i*.95
+		for(let j=0;j<4-i%2;j++)tire(yard,x,.14+j*.26,12.2)
+		drum(yard,-7.6,22.2+i*1.05,i%2===1)
+	}
+	for(let i=0;i<2;i++){
+		const x=-25.1,z=9.8+i*5.8
+		add(cars[i].clone(),x,z,1.56,.08+i*.12)
+		add(cars[3-i].clone(),x,z,0,.04-i*.08).m.position.y=1.42
+	}
+
+	add(yard,0,0).yard=true
+	for(const [x,z,r] of [[-22,11.4,1.15],[storageBin.x,storageBin.z,1.45],[-8.3,9.6,1.25],[-25.4,22.2,2.1]])blocks.push({x,z,r})
+	for(const [x,z] of [[-19.3,19.2],[-9.5,22.8],[-22.6,25.2]])debris(x,z,false,.37)
+	debris(-15,24.4,true,1.41)
+
+	const pad=group(scene,home.x,.138,home.z)
+	cyl(pad,0x564b46,0,-.068,0,2.74,.125,2.74,24)
+	cyl(pad,0x7d7061,0,-.02,0,2.48,.1,2.48,24)
+	hoop(pad,bright(0xffc93d),0,.062,0,2.31,.063,true,48)
+	for(let i=0;i<20;i++){
+		const a=i*TAU/20
+		box(pad,bright(0xffdd5c),Math.sin(a)*2.55,.043,Math.cos(a)*2.55,.39,.052,.22).rotation.y=a
+	}
+	shadow(pad,0,0,5.0,4.95,.36,.044,0xffa000)
+	bake(pad)
+	return {workshop,pad,gate,updateGate}
+}

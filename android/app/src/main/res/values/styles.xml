@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/junkmech_bg</item>
+        <item name="android:colorBackground">@color/junkmech_bg</item>
+        <item name="android:statusBarColor">@color/junkmech_bg</item>
+        <item name="android:navigationBarColor">@color/junkmech_bg</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:windowFullscreen">true</item>
+    </style>
+</resources>

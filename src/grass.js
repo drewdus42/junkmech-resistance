@@ -1,0 +1,87 @@
+import * as T from 'three'
+import {random,TAU} from './model.js'
+import {inland,inRoad} from './ground.js'
+import {inYard} from './yard.js'
+import {sites,radius} from './strongholds.js'
+
+function buildPatch(rng){
+	const pos=[],color=[],uv=[]
+	for(let i=0;i<140;i++){
+		const a=rng(0,TAU),d=Math.sqrt(rng()),x=Math.sin(a)*d,z=Math.cos(a)*d*.765
+		const dir=rng(0,TAU),w=rng(.018,.057)
+		const h=rng(.184,.761)*(1.21-d*d*.67)
+		const dx=Math.cos(dir)*w,dz=Math.sin(dir)*w
+		const bend=rng(-.106,.178)*h
+		const shade=rng(.68,1.08)
+		const vein=rng()>.68?[.72,.61,.31]:[.47,.53,.26]
+		pos.push(x-dx,0,z-dz,x+dx,0,z+dz,x+bend,h,z+.042)
+		color.push(.26,.30,.15,.28,.33,.16,...vein.map(c=>c*shade))
+		uv.push(0,0,1,0,.5,1)
+		if(i%11===0){
+			const t=h+.096
+			pos.push(x+bend-.028,h-.09,z+.049,x+bend+.026,h-.09,z+.049,x+bend+.02,t,z+.046)
+			color.push(.58,.47,.22,.68,.56,.26,.86,.72,.38)
+			uv.push(0,0,1,0,.5,1)
+		}
+	}
+	const g=new T.BufferGeometry()
+	g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+	g.setAttribute('color',new T.Float32BufferAttribute(color,3))
+	g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+	g.computeVertexNormals()
+	return g
+}
+
+export function makeGrass(scene){
+	const rng=random(964),blade=buildPatch(rng)
+	const mat=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true})
+	const transform=new T.Object3D(),patches=[],spots=[]
+	const tint=new T.Color()
+	const tileSize=48
+	for(let i=-16;i<=16;i++)for(let j=-16;j<=16;j++){
+		const cx=i*tileSize,cz=j*tileSize
+		if(inland(cx,cz)<-40)continue
+		const field=[]
+		function patch(x,z,size,y=0){
+			const edge=inland(x,z)
+			if(edge<8||sites.some(([,u,v])=>(x-u)**2+(z-v)**2<(radius+2)**2))return
+			if(inYard(x,z)&&Math.min(x+28,-6-x,z-6,28-z)>.67)return
+			const record={x,z,size,y,rotation:rng(0,TAU),height:rng(.59,1.22),hue:rng()}
+			field.push(record);spots.push(record)
+		}
+		for(let k=0;k<36;k++){
+			const x=cx+rng(-24,24),z=cz+rng(-24,24)
+			if(inRoad(x,z,-.55))continue
+			const edge=inRoad(x,z,1.2)
+			const density=edge?3:Math.floor(rng(1,4))
+			for(let u=0;u<density;u++)patch(x+rng(-1.1,1.1),z+rng(-1.1,1.1),rng(.68,1.65))
+		}
+		if(!i&&!j){
+			for(const s of [-1,1])for(const t of [-1,1])for(let u=0;u<13;u++){
+				const x=4.45+rng(-.24,.28),z=rng(4.45,13.79)
+				patch(s*x,t*z,rng(.34,1.11),.091)
+				patch(s*z,t*x,rng(.39,1.1),.091)
+			}
+		}
+		if(!field.length)continue
+		const m=new T.InstancedMesh(blade,mat,field.length)
+		field.forEach((o,k)=>{
+			transform.position.set(o.x-cx,o.y,o.z-cz)
+			transform.rotation.y=o.rotation
+			transform.scale.set(o.size,o.size*o.height,o.size)
+			transform.updateMatrix()
+			m.setMatrixAt(k,transform.matrix)
+			if(o.hue<.35)tint.setRGB(.78,.86,.72)
+			else if(o.hue>.8)tint.setRGB(1.12,.92,.74)
+			else tint.setRGB(.94,.92,.82)
+			m.setColorAt(k,tint)
+		})
+		m.position.set(cx,0,cz)
+		m.receiveShadow=true
+		scene.add(m);patches.push(m)
+	}
+	return {spots,update(at,max){
+		const reach=max+tileSize*.6
+		for(const m of patches)m.visible=Math.abs(m.position.x-at.x)<reach&&Math.abs(m.position.z-at.z)<reach
+	}}
+}

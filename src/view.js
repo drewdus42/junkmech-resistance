@@ -1,10 +1,10 @@
 import * as T from 'three'
 import {island,world,yaw,cos,sin,home,storageBin,distance} from './island.js'
-import {group,PI,ball,cyl,disc,glow,bright,bake,box,hoop,TAU,clamp} from './model.js'
+import {pipe,group,PI,ball,cyl,disc,glow,bright,bake,box,hoop,TAU,clamp} from './model.js'
 import {shard} from './props.js'
 import {mech,alien,poseAlien} from './actors.js'
 import {crystalDrop} from './power.js'
-import {infusions,modules,materials,survivorRoles,mechBuildTime,cinematicTime,guns} from './survival.js'
+import {dropsCrystal,infusions,modules,moduleLevels,compatibleModules,materials,survivorRoles,mechBuildTime,cinematicTime,guns} from './survival.js'
 import {survivor,poseSurvivor} from './npc.js'
 import {salvaged} from './salvage.js'
 
@@ -257,8 +257,8 @@ function updateRemotePeers(game,t,dt,show,radius){
 		const rMods={
 			core:r.infusions?.weapon?1:0,
 			weapon:(r.infusions?.weapon&&r.energy)?1:0,
-			drive:r.infusions?.drive?1:0,
-			shield:r.infusions?.shield?1:0,
+			drive:r.infusions?.drive&&r.equippedMods?.includes('boost')?1:0,
+			shield:r.equippedMods?.includes('shield')?1:0,
 			modules:r.equippedMods||[],
 			// Each co-op player's mech gets its own chassis colour, matching their HUD ring/marker.
 			tint:peerColor,
@@ -334,7 +334,7 @@ const headlightBeams=[-1,1].map(()=>{
 
 const enemies=[[],[],[],[]],infusedEnemies=[[],[],[],[]],bullets=[],crystals=[],particles=[]
 // Crystal-dropping aliens (Crushers + Tier 2+ elites) render the purple-infused variant with crystals & halos.
-const dropsCrystal=e=>e.k===2||!!e.elite||(e.tier||0)>=2
+
 const lootPools={metal:[],wood:[],wires:[],glass:[],battery:[],gas:[]}
 const flyingFlows=[]
 const heroCache=new Map([['intro',hero]])
@@ -756,6 +756,10 @@ function updateObjects(game,show,t,dt,radius){
 		m.root.visible=true
 		m.root.position.set(e.x,.02,e.z)
 		m.root.rotation.y=e.yaw
+		if(m.warning){
+			m.warning.visible=e.charge>0
+			m.chargeLight.scale.setScalar(1.4+3*(1-(e.charge||0)/.76))
+		}
 		poseAlien(m,e.t,e.gait??.25,e.flash>0||(e.burn||0)>0)
 	}
 	for(let k=0;k<4;k++){
@@ -797,6 +801,13 @@ function updateObjects(game,show,t,dt,radius){
 			g.position.set(o.x+Math.cos(o.angle)*side,.91+(o.friendly?a*((hero.body.position.y+.57)*hero.root.scale.y-.91):0),o.z-Math.sin(o.angle)*side)
 			g.scale.set(o.friendly?(o.energy?.96:.78):1.32,o.friendly?.88:1.32,o.friendly?(o.energy?1.18:1.05):1.32)
 		}
+		if(o.arc&&!g.arc){
+			g.arc=group(g)
+			for(const s of [-1,1])pipe(g.arc,bright(s===1?0xfdeaff:0xb044ff),[
+				[0,0,0],[s*.21,.07,-.48],[-s*.16,-.08,-.74],[s*.18,0,-1.17],[0,0,-1.74]
+			],.044)
+		}
+		if(g.arc){g.arc.visible=!!o.arc;g.arc.rotation.z=o.age*34}
 		g.children[0].material=bright(o.color)
 		g.children[1].material=bright(o.energy?0xfbe5ff:0xfffbe1)
 		g.children[2].material.color.set(o.color)
@@ -959,17 +970,11 @@ export function render(game,mode,t,dt,preview=0){
 	}
 
 	let levels=p.levels,shownMods=p.equippedMods
-	if(mode==='garage'&&modules[preview]){
-		const previewMods=new Set(p.equippedMods)
-		previewMods.add(modules[preview].key)
-		shownMods=[...previewMods]
-		const has=k=>previewMods.has(k)
-		levels={
-			gun:(has('sight')?1:0)+(has('feeder')?2:0),
-			armor:(has('plating')?1:0)+(has('cage')?2:0),
-			drive:has('servos')?2:0,
-			magnet:(has('rig')?2:0)+(has('tank')&&!has('rig')?1:0),
-		}
+	if(shop){
+		const equippedMods=[...p.equippedMods]
+		if(mode==='garage'&&modules[preview])equippedMods.push(modules[preview].key)
+		shownMods=compatibleModules({...p,arms,legs,chassis,equippedMods})
+		levels=moduleLevels(shownMods)
 	}
 
 	const previewKey=mode==='infuse'?infusions[preview]?.key:null
@@ -977,7 +982,7 @@ export function render(game,mode,t,dt,preview=0){
 	const mods={
 		core:hasCore?1:0,
 		weapon:(previewKey==='weapon'||(p.infusions.weapon&&p.energy))?1:0,
-		drive:(p.infusions.drive||previewKey==='drive')?1:0,
+		drive:shownMods.includes('boost')&&(p.infusions.drive||previewKey==='drive')?1:0,
 		// Shield reactor visuals now come from the equipped Flux shield emitter module (or its preview/infusion unlock preview).
 		shield:(shownMods.includes('shield')||previewKey==='shield')?1:0,
 		modules:shownMods,
@@ -998,7 +1003,7 @@ export function render(game,mode,t,dt,preview=0){
 	const scale=menu?1.06:shop?1.05:.78
 	hero.root.scale.setScalar(scale)
 	const cine=run&&p.cinematic>0?cineSample(p.cinematic,p):null
-	const at=cine?{x:cine.target.x,z:cine.target.z}:(shop?home:run?p:origin),night=run?game.night:0
+	const at=cine?{x:cine.target.x,z:cine.target.z}:(shop?home:run?p:origin),night=menu?0:game.night
 	// On-foot in the open world: the camera follows the survivor (at = p) while the mech stands/follows at its own spot.
 	const outerFoot=run&&p.onFoot&&!!p.hasMech
 	const heroAt=outerFoot?{x:p.mechX,z:p.mechZ}:at

@@ -1,5 +1,5 @@
 import {logo} from './logo.js'
-import {guns,energyGuns,infusions,modules,materials,materialKeys,saved,parts,survivorRoles,mechBuildCost,mechBuildTime,cinematicTime} from './survival.js'
+import {guns,moduleLock,energyGuns,infusions,modules,materials,materialKeys,saved,parts,survivorRoles,mechBuildCost,mechBuildTime,cinematicTime} from './survival.js'
 import {home,yaw,distance} from './island.js'
 import {outline,roads,extent} from './ground.js'
 import {project,projectDir} from './view.js'
@@ -70,7 +70,7 @@ const help=`<div class="guide">
 	<b>${kp('keyboard-tab','analog-l-click')}</b><span>Open parts inventory &amp; cargo</span>
 	<b>${kp('keyboard-m','xbox-view')}${kp('keyboard-escape','xbox-menu')}</b><span>Island map / pause</span>
 </div><p class="credit">Gamepad (standard mapping): left stick move · right stick aim · RT fire · LT sprint · A use · B boost · X exit/enter mech · Y repair · LB pour Gas · RB recall · L3 inventory · R3 missile salvo · View map · Menu pause. Menus: D-pad/stick jumps to the nearest button, LB/RB switch workshop tabs, left stick rotates the workshop preview.<br>PromptFont by Yukari "Shinmera" Hafner · shinmera.com/promptfont · SIL OFL</p>`
-const notes=`<p>You start with twin hydraulic <b>Wrecking Fists</b> and no guns. Scavenge cars, fuel tankers and town gas stations for <b>Gas</b>—it fills your mech's fuel tank first, and any overflow is stored as a <b>Gas</b> resource you can pour back with ${keyPrompt('keyboard-f','xbox-left-shoulder')} or use in recipes. Haul salvaged <b>Metal, Wood, Wires, Glass, Batteries &amp; Gas</b> back to the Junkyard pad. Build a <b>Salvage radio</b> module to track rooftop survivors in danger—escort them home to unlock <b>weapons</b>, <b>legs &amp; chassis</b>, and <b>crystal infusing</b> at the workshop. Rescued survivors stay and hang around your Junkyard.</p><p><b>On foot:</b> press <b>Exit Mech</b> (${keyPrompt('keyboard-x','xbox-x')}) anywhere to step out with your unlimited-ammo <b>pistol</b>. Your inventory is shared with the mech, and you can scavenge wrecks on foot. Stand beside a damaged mech and press <b>Repair</b> (${keyPrompt('keyboard-r','xbox-y')}) to patch it over time using Metal, Wires &amp; Wood—the worse the damage, the more it costs and the longer it takes. Without a <b>Command uplink</b> module the mech stays parked where you left it. Crystal modules (Xeno scanner, Command uplink, Return beacon, Roof sentry turret) require the Scientist rescued.</p>`
+const notes=`<p>You start with twin hydraulic <b>Wrecking Fists</b> and no guns. Scavenge cars, fuel tankers and town gas stations for <b>Gas</b>—it fills your mech's fuel tank first, and any overflow is stored as a <b>Gas</b> resource you can pour back with ${keyPrompt('keyboard-f','xbox-left-shoulder')} or use in recipes. Haul salvaged <b>Metal, Wood, Wires, Glass, Batteries &amp; Gas</b> back to the Junkyard pad. Build a <b>Salvage radio</b> module to track rooftop survivors in danger—escort them home to unlock <b>weapons</b>, <b>legs &amp; chassis</b>, and <b>crystal infusing</b> at the workshop. Look for violet outcrops around strongholds. Each yields 1–2 crystals, even with a full hold. Sidestep the purple line before a Crusher fires.</p><p><b>On foot:</b> press <b>Exit Mech</b> (${keyPrompt('keyboard-x','xbox-x')}) anywhere to step out with your unlimited-ammo <b>pistol</b>. Your inventory is shared with the mech, and you can scavenge wrecks on foot. Stand beside a damaged mech and press <b>Repair</b> (${keyPrompt('keyboard-r','xbox-y')}) to patch it over time using Metal, Wires &amp; Wood—the worse the damage, the more it costs and the longer it takes. Without a <b>Command uplink</b> module the mech stays parked where you left it. Crystal modules (Xeno scanner, Command uplink, Return beacon, Roof sentry turret) require the Scientist rescued.</p>`
 
 function armName(p,wId){
 	if(wId<0)return 'Wrecking fist'
@@ -133,12 +133,14 @@ function modulesBay(game,preview){
 	const rows=visible.map(({m,i})=>{
 		const built=p.assembled.modules.includes(m.key)
 		const eq=p.equippedMods.includes(m.key)
-		const state=eq?'<span class="tag eq">Equipped</span>':built?'<span class="tag built">Assembled</span>':recipeBadges(m.cost,pool,m.crystals||0,p.crystals||0)
+		const lock=moduleLock(m,p)
+		const state=lock?'<span class="tag">Locked</span>':eq?'<span class="tag eq">Equipped</span>':built?'<span class="tag built">Assembled</span>':recipeBadges(m.cost,pool,m.crystals||0,p.crystals||0)
 		return `<button class="row ${i===idx?'chosen':''}" data-go="select${i}" aria-pressed="${i===idx}">
 			<span>${m.name}<em>${m.desc}</em></span><strong>${state}</strong></button>`
 	}).join('')
 
-	const mainAction=isEquipped
+	const lock=moduleLock(mod,p)
+	const mainAction=lock?`<button class="big" disabled>${lock}</button>`:isEquipped
 		?btn('mod-toggle','Unequip module','tool')
 		:isBuilt
 		?btn('mod-toggle','Equip module','tool')
@@ -148,7 +150,7 @@ function modulesBay(game,preview){
 
 	return `<small>JUNKYARD WORKBENCH</small><h2>Modules</h2>${stashStrip(game)}${tabs('garage',p)}
 		<div class="rows moduleGrid">${rows}</div>
-		<div class="benchFoot"><p class="fitHint">Assemble from parts${cry?' + crystals':''} — new modules equip onto your mech automatically.</p>${mainAction}</div>`
+		<div class="benchFoot"><p class="fitHint">New modules equip automatically. Incompatible modules stay in storage.</p>${mainAction}</div>`
 }
 
 function outfitter(game,slot,preview){
@@ -295,12 +297,13 @@ function infusionBay(game,preview){
 	}).join('')
 	const action=locked?`<button class="big" disabled>Rescue the Scientist to unlock</button>`
 		:p.infusions[selected.key]?btn('back','Back outside')
+		:selected.key==='drive'&&!p.equippedMods.includes('boost')?'<button class="big" disabled>Equip Boost thrusters</button>'
 		:cost>0?`<button class="big" disabled>Need ${cost} more ${cost===1?'crystal':'crystals'}</button>`
 		:btn('fuse','Infuse · '+selected.cost,'crystal')
 	const hint=locked?'<p class="lockNote">Rescue the Scientist from a rooftop to unlock crystal infusing.</p>'
 		:selected.key==='shield'?'<p class="fitHint">Unlocks the Flux shield emitter in the Modules bench: 40 shield HP, then a 10 s restart cooldown if it breaks.</p>'
 		:selected.key==='hover'?'<p class="fitHint">Unlocks Hover legs at the Legs bench.</p>'
-		:'<p class="fitHint">Only higher-level elite aliens drop purple energy crystals (1 each).</p>'
+		:'<p class="fitHint">Harvest violet outcrops near strongholds for 1–2 crystals or hunt infused aliens for 1.</p>'
 	return `<small>JUNKYARD WORKBENCH</small><h2>Infuse <span class="money charge">${icon('crystal')} ${p.crystals}</span></h2>${tabs('infuse',p)}
 		<div class="rows">${rows}</div>
 		<div class="benchFoot">${hint}${action}</div>`
@@ -373,7 +376,7 @@ function debugPanel(game){
 				<button class="miniAct" data-go="debug-crystals">+30 crystals</button>
 				<button class="miniAct" data-go="debug-refill">Refill hull / fuel / boost</button>
 				<button class="miniAct" data-go="debug-kill-guards">Clear rooftop guards</button>
-				<button class="miniAct" data-go="debug-all-mods">Equip all modules (${modCount}/${modules.length})</button>
+				<button class="miniAct" data-go="debug-all-mods">Fit compatible modules (${modCount}/${modules.length})</button>
 				<button class="miniAct ${p.cheats?.invincible?'on':''}" data-go="debug-invincible">Invincible: ${p.cheats?.invincible?'ON':'OFF'}</button>
 				<button class="miniAct ${p.cheats?.infiniteFuel?'on':''}" data-go="debug-infinite-fuel">Infinite fuel: ${p.cheats?.infiniteFuel?'ON':'OFF'}</button>
 			</div>
@@ -466,9 +469,9 @@ function coopPanel(game,coop){
 	const readyJoin=st.joinInput.length===4
 	// Host picker: choose which save slot's world to host (only slots with a built base mech are hostable).
 	const hostSlot=Number(game.hostSlot)||getActiveSlot()
-	const hostable=slotSummaries().filter(s=>s&&s.hasMech)
+	const hostable=game.hostCurrent?[]:slotSummaries().filter(s=>s&&s.hasMech)
 	const hostInfo=hostable.find(s=>s.slot===hostSlot)||hostable[0]
-	const hostPick=hostable.length
+	const hostPick=game.hostCurrent?'':hostable.length
 		?`<div class="hostSlots">
 			<small>HOST FROM SAVE SLOT</small>
 			<div class="hostSlotBtns">${hostable.map(s=>`<button class="slotChip ${s.slot===(hostInfo?.slot??hostSlot)?'on':''}" data-go="coop-slot-${s.slot}" title="Host Slot ${s.slot} — ${slotDetail(s)}"><b>Slot ${s.slot}</b><em>Day ${s.day} · ${s.rescued}/3 saved</em></button>`).join('')}</div>
@@ -481,7 +484,7 @@ function coopPanel(game,coop){
 				<h3>${icon('coop')} Host Squad</h3>
 				<p>Generate a <b>4-digit PIN</b> code so a friend can drop into your island. Strongholds &amp; rescued survivors are shared; cargo &amp; mech upgrades stay personal.</p>
 				${hostPick}
-				${hostable.length?btn('coop-host',`Host 4-PIN Game · Slot ${hostInfo?.slot??hostSlot}`,'coop'):`<button class="big" disabled>${icon('coop')} Host 4-PIN Game</button>`}
+				${(game.hostCurrent?game.p.hasMech:hostable.length)?btn('coop-host',game.hostCurrent?'Host 4-PIN Game':`Host 4-PIN Game · Slot ${hostInfo?.slot??hostSlot}`,'coop'):`<button class="big" disabled>${icon('coop')} Host 4-PIN Game</button>`}
 			</section>
 			<section class="coopCard">
 				<h3>${icon('play')} Join with 4-PIN</h3>
@@ -634,7 +637,7 @@ export function screen(mode,game,preview,coop){
 	}else if(mode==='map'){
 		ui.innerHTML=`<div class="mapWrap"><div class="mapPanel">
 			<div class="mapHead"><h2>${icon('map')} Island Map</h2>
-				<div class="legend"><b style="color:#63fff0">▲ You</b><b style="color:#ffb02e">◆ Mech</b><b style="color:#ffd84a">● Scrap</b><b style="color:#ffd24a">? Survivors</b><b style="color:#ec85ff">✦ Bases · ${game.available()}</b>${p.equippedMods.includes('scanner')?'<b style="color:#b85cff">● Aliens</b>':''}<b style="color:#ffe08a">◎ Detect ${Math.round(game.detectionRadius?.()??100)} m</b></div>
+				<div class="legend"><b style="color:#63fff0">▲ You</b><b style="color:#ffb02e">◆ Mech</b><b style="color:#ffd84a">● Scrap</b><b style="color:#ee9aff">● Crystals</b><b style="color:#ffd24a">? Survivors</b><b style="color:#ec85ff">✦ Bases · ${game.available()}</b>${p.equippedMods.includes('scanner')?'<b style="color:#b85cff">● Aliens</b>':''}<b style="color:#ffe08a">◎ Detect ${Math.round(game.detectionRadius?.()??100)} m</b></div>
 				${close}
 			</div>
 			<div class="mapStage"><canvas id="atlas" width="1000" height="1000"></canvas></div>
@@ -724,7 +727,7 @@ export function drawMap(canvas,game,full){
 	}
 	// Scavengeable piles & cars: yellow dots within detection radius of the mech. (Full-map sizes: 1840 world units span the canvas.)
 	for(const o of game.map.scrap)if(!o.dead&&inDetect(o)){
-		dot(o,'#ffd84a',full?8.5:1.9)
+		dot(o,o.propKind==='vein'?'#ee9aff':'#ffd84a',full?8.5:1.9)
 	}
 	// Survivors to rescue: question-mark badges.
 	for(const n of game.npcs||[]){
@@ -994,7 +997,8 @@ export function hud(game,flash,coop){
 				:`${keyHint}Workshop`
 		}else actionLabel=scavenging
 			?(touchUI?`Scavenging… ${actionPct}%`:`Scavenging ${near.scavengeLabel||'wreck'}… ${actionPct}%`)
-			:full&&!(p.fuel<p.maxFuel-.5&&(near.propKind==='car'||near.propKind==='tank'))
+			:near.propKind==='vein'?keyHint+'Harvest crystals'
+			:full&&!(p.fuel<p.maxFuel-.5&&['car','tank','station'].includes(near.propKind))
 			?'Cargo Full · Return to Yard'
 			:touchUI?'Scavenge':`${keyHint}Scavenge ${near.scavengeLabel||'wreck'}`
 	}

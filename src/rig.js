@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {PI,TAU,group,box,cyl,disc,rod,hoop,pipe,mesh,bake,glow,bright} from './model.js'
 import {salvaged} from './salvage.js'
-import {crystal,plasma,plasmaHot} from './power.js'
+import {plasma,plasmaHot} from './power.js'
 
 export const iron=0x44474a,black=0x212428,steel=0x9a9991,silver=0xcfd3d4,rust=0x8d4628,ochre=0xd99b26,red=0xb63c22,ivory=0xe4d7b4
 export const paints=[0xc4712c,0x647753,0xa85232]
@@ -43,6 +43,14 @@ function align(node,a,b){
 
 // 03 - REVERSE-JOINT SCOUT: Digitigrade chicken-walker legs with mismatched green/red
 // car fender thigh armor, hydraulic pistons, and 3-toed mechanical claws.
+function legConduit(part,s,w,len){
+	pipe(part,plasma,[[s*w*.44,-.1,.1],[s*w*.48,-len*.34,.27],[0,-len*.63,.26],[0,-len*.8,.05]],.028)
+}
+function servo(part,s,w){
+	hub(part,ochre,s*w*.83,0,0,w*.38,.11,8)
+	hub(part,black,s*(w*.83+.067),0,0,w*.24,.04,8)
+	rod(part,0xd7a557,[s*w*.82,0,0],[s*w*.68,-.39,.05],.04)
+}
 function makeReverseBipedLeg(p,s,strength,drive,infused){
 	const donorColor=s>0?0x667f58:0xb94128
 	const width=.33+.02*strength+.045*drive
@@ -62,6 +70,7 @@ function makeReverseBipedLeg(p,s,strength,drive,infused){
 		pipe(upper,plasma,[[s*width*.72,-.06,-.04],[s*width*.82,-length*.45,.12],[s*width*.66,-length*.88,-.06]],.032)
 		box(upper,plasmaHot,0,-length*.46,.31,width*.52,.09,.06)
 	}
+	if(drive)servo(upper,s,width)
 	bake(upper)
 
 	const lower=group(p)
@@ -113,7 +122,7 @@ function makeReverseBipedLeg(p,s,strength,drive,infused){
 }
 
 // 01 - QUADRUPED: 4 wide spider-mech legs with coil-over springs and salvaged
-// car wheels/rims planted flat as circular footpads (+ purple crystals & gravity rings when infused!).
+// car wheels/rims planted flat as circular footpads, with gravity rings when infused.
 function makeQuadWheelLeg(p,s,row,paint,strength,drive,infused){
 	const width=.29+.018*strength+.04*drive
 	const length=1.06
@@ -123,10 +132,9 @@ function makeQuadWheelLeg(p,s,row,paint,strength,drive,infused){
 	cyl(upper,silver,0,-length*.52,-.13,.048,length*.78,.048,8)
 	hub(upper,black,0,0,0,width*.52,width*1.35)
 	hub(upper,steel,s*width*.72,0,0,width*.35,.07,8)
+	if(drive)servo(upper,s,width)
 	bake(upper)
-	if(infused){
-		crystal(upper,s*width*.36,-length*.42,.18,.52,-s*.35,0,.95)
-	}
+	if(infused)legConduit(upper,s,width,length)
 
 	const lower=group(p)
 	box(lower,iron,0,-length*.48,0,width*.66,length*.96,.22)
@@ -139,10 +147,7 @@ function makeQuadWheelLeg(p,s,row,paint,strength,drive,infused){
 	hub(lower,black,0,0,0,width*.48,width*1.3)
 	hub(lower,rust,s*width*.68,0,0,width*.31,.07,8)
 	bake(lower)
-	if(infused){
-		crystal(lower,0,-length*.32,.18,.56,0,0,.88)
-		crystal(lower,s*width*.28,-length*.6,.15,.42,-s*.38,0,.92)
-	}
+	if(infused)legConduit(lower,s,width,length)
 
 	const shoe=group(p)
 	// Actual salvaged low-poly car wheel/rim laid flat as the quadruped's footpad!
@@ -181,7 +186,7 @@ function makeQuadWheelLeg(p,s,row,paint,strength,drive,infused){
 }
 
 // 04 - MULTI-LEG CRAWLER: 6-legged hexapod spider-crawler with armored carapace struts
-// (+ erupting purple alien bio-mech crystal spikes along all 6 legs when infused!).
+// Phase wiring follows the animated struts.
 function makeHexapodLeg(p,s,row,paint,strength,drive,infused){
 	const width=.24+.014*strength+.03*drive
 	const length=.94
@@ -189,11 +194,9 @@ function makeHexapodLeg(p,s,row,paint,strength,drive,infused){
 	box(upper,iron,0,-length*.5,0,width*.76,length,.22)
 	plate(upper,row===0?rust:paint,0,-length*.48,.06,width*1.28,length*.68,.34,.06)
 	hub(upper,black,0,0,0,width*.52,width*1.32)
+	if(drive)servo(upper,s,width)
 	bake(upper)
-	if(infused){
-		crystal(upper,0,-length*.38,.15,.54,0,0,.95)
-		crystal(upper,s*width*.28,-length*.66,.12,.44,-s*.42,0,.92)
-	}
+	if(infused)legConduit(upper,s,width,length)
 
 	const lower=group(p)
 	rod(lower,iron,[0,0,0],[0,-length*.72,0],width*.44,width*.28,8)
@@ -201,10 +204,7 @@ function makeHexapodLeg(p,s,row,paint,strength,drive,infused){
 	rod(lower,infused?plasmaHot:steel,[0,-length*.68,.02],[0,-length*1.08,0],width*.28,.035,6)
 	hub(lower,black,0,0,0,width*.48,width*1.26)
 	bake(lower)
-	if(infused){
-		crystal(lower,0,-length*.28,.16,.58,0,0,.92)
-		crystal(lower,0,-length*.58,.14,.44,.14,0,.88)
-	}
+	if(infused)legConduit(lower,s,width,length)
 
 	const shoe=group(p)
 	const yawAngle=row*.52
@@ -424,7 +424,7 @@ export function tintedPaint(base,tint,amount=.74){
 
 export function undercarriage(p,kind,chassis,strength,drive,infused=0,paintOverride=null){
 	const paint=paintOverride??paints[chassis]
-	const m=kind===2?crawler(p,paint,strength,drive,infused):kind===4?hoverSkirt(p,paint,strength,drive,infused):walker(p,kind,paint,strength,drive,infused)
+	const m=kind===2?crawler(p,paint,strength,drive,infused):kind===4?hoverSkirt(p,paint,strength,drive,true):walker(p,kind,paint,strength,drive,infused)
 	m.pose(0,0,0)
 	return m
 }

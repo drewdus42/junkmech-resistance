@@ -1,7 +1,8 @@
+import {crystalCluster} from './power.js'
 import {makeGrass} from './grass.js'
 import {cloneFinish} from './patina.js'
 import * as T from 'three'
-import {PI,TAU,random,group,box,ball,cyl,bake,shadow} from './model.js'
+import {PI,TAU,random,group,box,ball,cyl,bake,shadow,glow} from './model.js'
 import {bush,shop,diner,motel,pharmacyLandmark,gasStationLandmark,car,junk,tree,sidewalk,barricade,utilityPole,lamp} from './props.js'
 import {salvaged} from './salvage.js'
 import {inRoad,inland,terrain} from './ground.js'
@@ -87,7 +88,7 @@ export function island(scene){
 		}
 		if(ruin){
 			o.ruin=ruin
-			objects.push({m:ruin,x:o.x,z:o.z,r:0,rect:false,height:0,angle:o.angle})
+			objects.push({source:o,m:ruin,x:o.x,z:o.z,r:0,rect:false,height:0,angle:o.angle})
 		}
 	}
 
@@ -248,7 +249,7 @@ export function island(scene){
 		blocks.every(o=>o.dead||Math.abs(o.x-x)>r+o.r*1.5||Math.hypot(x-o.x,z-o.z)>(o.rect?1.45:1.05)*o.r+r)
 
 	// ---- One gas station per town area: downtown + all outer highway hubs ----
-	// Every station is a scavengeable fuel reserve (LOTS of Gas cans + station parts) and stays standing once drained.
+	// Every station is a scavengeable fuel reserve (Gas cans only) and stays standing once drained.
 	const townCenters=[
 		{name:'Downtown',x:0,z:0,fixed:[13.8,14.2,0]},
 		{name:'East 185',x:205,z:20,fixed:[172,-16,PI]},
@@ -381,7 +382,7 @@ export function island(scene){
 		for(const o of objects){
 			const dx=o.x-player.x,dz=o.z-player.z
 			// Boolean cast matters: dead props without keepModel must evaluate to false (not undefined), or three.js keeps drawing them.
-			o.m.visible=!!(!o.dead||o.keepModel)&&(o.yard?!menu&&distance(home,player)<radius+14:dx*dx+dz*dz<rSq)
+			o.m.visible=!!(!o.source||o.source.dead)&&!!(!o.dead||o.keepModel)&&(o.yard?!menu&&distance(home,player)<radius+14:dx*dx+dz*dz<rSq)
 			if(!o.m.visible)continue
 			if(o.propKind==='lamp')applyLampFlicker(o,t)
 			if(menu){
@@ -440,7 +441,7 @@ export function island(scene){
 	const gasStations=stationSpecs.map(spec=>{
 		const st=add(gasStationLandmark(scene),spec.x,spec.z,4.4,spec.ang,true,6.8)
 		makeDestructible(st,'station',600,{top:6.6,scavenge:true,label:'Gas station',time:5.2})
-		st.fuelCans=18 // 18 Gas cans = up to 720 Fuel!
+		st.fuelCans=12 // A full station supplies 480 fuel or half a starter cargo load.
 		st.keepModel=true
 		st.town=spec.town
 		return st
@@ -455,8 +456,33 @@ export function island(scene){
 	}
 	worldSig=worldSig.toString(36)
 
+	// Append only, after the legacy signature. Old saves retain every wreck and
+	// station index and start with unmined seams. Separate seed keeps co-op deterministic.
+	const veins=[],oreRng=random(3179)
+	for(const base of bases.all){
+		const count=base.tier===3?3:2
+		for(let i=0,tries=0;i<count&&tries<180;tries++){
+			const a=oreRng(0,TAU),r=oreRng(20,32)
+			const x=base.x+Math.cos(a)*r,z=base.z+Math.sin(a)*r
+			if(!valid(x,z,2.3)||inRoad(x,z,1)||veins.some(v=>Math.hypot(x-v.x,z-v.z)<12))continue
+			const g=group(scene)
+			for(let j=0;j<7;j++){
+				const u=j*TAU/7
+				ball(g,j%2?0x473858:0x62506a,.61*Math.cos(u),.08,.52*Math.sin(u),.39,.18+.04*(j%3),.38,5)
+			}
+			bake(g)
+			const amount=oreRng()<.4?2:1
+			crystalCluster(g,0,.02,0,amount===2?1.65:1.2)
+			glow(g,0xb442ff,0,.48,0,2.4,.65)
+			const vein=makeDestructible(add(g,x,z,.87,a),'vein',1,{scavenge:true,label:'Crystal outcrop',time:2.8,top:1.5})
+			vein.crystalYield=amount
+			veins.push(vein)
+			i++
+		}
+	}
+
 	return {
-		objects,blocks,scrap,destructibles,rescueSites,gate,introPiles,gasStations,towns:townCenters,worldSig,
+		objects,blocks,scrap,destructibles,rescueSites,gate,introPiles,gasStations,veins,towns:townCenters,worldSig,
 		bases:bases.all,structures:bases.structures,
 		update,pad,destroyProp,flashProp,stepFlashes
 	}

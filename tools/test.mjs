@@ -166,7 +166,7 @@ for(const [nm,ix] of [['follow',followModIdx],['recall',recallModIdx],['scanner'
 	assert(ix>=0,'crystal module exists: '+nm)
 	assert(modDefs[ix].crystals>0&&modDefs[ix].requires==='scientist','crystal module '+nm+' costs crystals and requires the Scientist')
 }
-assert(modDefs[recallModIdx].crystals>=15&&modDefs[turretModIdx].crystals>=14,'Return beacon and sentry turret are expensive crystal modules')
+assert(modDefs[recallModIdx].crystals===9&&modDefs[turretModIdx].crystals===10,'Return beacon and sentry turret are expensive crystal modules')
 assert(radarModIdx>=0&&!modDefs[radarModIdx].crystals,'Long-range radar is a detection-range upgrade module without a crystal cost')
 const hoverLegIdx=partDefs.legs.findIndex(l=>l.hover)
 assert(hoverLegIdx>=0&&hoverLegIdx===partDefs.legs.length-1,'Hover legs are the 5th leg frame')
@@ -219,6 +219,21 @@ globalThis.mapDebug.screen('title',game,0,undefined)
 assert(id('ui').innerHTML.includes('data-go="coop"'),'title Co-op button unlocks once the save has a built mech')
 globalThis.test.change('play');step();screen('play')
 const start={x:p.x,z:p.z}
+{
+	const previousTime=p.elapsed
+	p.elapsed=126;step(2)
+	const nightColor=globalThis.viewDebug.scene.background.getHex()
+	assert.equal(game.night,1)
+	globalThis.test.change('garage');step()
+	assert.equal(globalThis.viewDebug.scene.background.getHex(),nightColor,'night carries into workshop')
+	globalThis.test.change('pause')
+	game.hostSlot=4
+	click('coop')
+	assert(!id('ui').innerHTML.includes('coop-slot-')&&id('ui').innerHTML.includes('data-go="coop-host"'))
+	assert.equal(game.hostSlot,globalThis.savesDebug.getActiveSlot(),'loaded slot overrides old host picker choice')
+	click('back');screen('pause')
+	p.elapsed=previousTime;click('back');screen('play')
+}
 assert.match(id('ui').innerHTML,/data-layout="minimap"/)
 assert.match(id('ui').innerHTML,/class="minimap" data-go="map"/)
 click('map');screen('map');click('back');screen('play')
@@ -462,20 +477,26 @@ key('KeyE');step();screen('garage')
 }
 // Assemble modules: each new module auto-equips (Timber & door armor +25 HP -> max 75)
 click('select7');click('assemble-modules');assert.equal(p.max,75,'Timber & door armor auto-equips when assembled (+25 HP)')
-for(const idx of [0,1,2,3,4,5,6,9,10]){click('select'+idx);click('assemble-modules')}
-for(const idx of [0,1,2,3,5,6,7,9,10]){assert(p.equippedMods.includes(modDefs[idx].key),'assembled module auto-equips: '+modDefs[idx].name)}
+for(const idx of [0,1,2,3,4,9,10]){click('select'+idx);click('assemble-modules')}
+for(const idx of [0,1,2,3,4,7,9,10]){assert(p.equippedMods.includes(modDefs[idx].key),'assembled module auto-equips: '+modDefs[idx].name)}
 assert.equal(p.max,75,'Timber & door armor module raises max hull to 75')
 
+click('select5')
+assert(!id('ui').innerHTML.includes('data-go="assemble-modules"'),'cannot assemble optics without a gun')
+assert(!game.assemble('modules',5))
 // Dual-Arm Weapons Bay: mount Rivet gun (0) on Right Arm, then assemble & mount a 2nd Rivet gun (0) on Left Arm!
 click('weapons')
 click('arm1');click('select0');click('assemble-guns');click('equip-arm')
 assert.deepEqual(p.arms,[-1,0],'Right Arm should mount Rivet gun while Left Arm stays Wrecking Fist')
 assert.equal(p.gunCounts[0],1)
+assert(game.assemble('modules',5)&&game.assemble('modules',6))
+assert(p.equippedMods.includes('hammer'),'mixed gun and fist keeps hammer')
 // Assemble 2nd identical Rivet gun and mount it onto Left Arm directly via equip-other-arm!
 click('assemble-guns')
 assert.equal(p.gunCounts[0],2,'should be able to assemble 2 copies of the exact same weapon')
 assert(!game.assemble('guns',0),'must cap identical weapon copies at 2 (one per arm)')
 click('equip-other-arm')
+assert(!p.equippedMods.includes('hammer')&&p.assembled.modules.includes('hammer'))
 assert.deepEqual(p.arms,[0,0],'Both arms must be able to install the exact same weapon ([0, 0])')
 step()
 assert(globalThis.activeRig().leftArm.isGun&&globalThis.activeRig().rightArm.isGun,'both Left and Right arms must render identical mounted guns')
@@ -719,20 +740,18 @@ assert(Math.abs((sprintFuel/sprintDist)/(walkFuel/walkDist)-1.25)<.03,'sprinting
 	assert.equal(dp.dead,true,'mech HP reaching 0 destroys the mech')
 	assert.equal(dp.hp,0)
 	// Calculate the expected haul: cargo (metal 9, wood 3, gas 2) + ceil(half) of invested costs:
-	// base mech {10,4,5,3,2} + rivet gun {8,3,5,0,1} + boost {5,0,3,0,2} + plating {5,5,0,2,0}
-	// + quadruped legs {7,3,3,0,2} + Breaker chassis {9,4,0,3,0}
-	// = metal 44→22, wood 19→10, wires 16→8, glass 8→4, battery 7→4 (all ceil half)
+	// Combined recipe totals are 42 metal, 16 wood, 14 wires, 8 glass and 7 batteries.
 	const nearWreck=l=>Math.hypot(l.x-wreckX,l.z-wreckZ)<9
 	const dropSum=type=>deathSim.loot.filter(l=>l.type===type&&nearWreck(l)).reduce((n,l)=>n+l.value,0)
-	assert.equal(dropSum('metal'),9+22,'cargo + half base/upgrade Metal drops at the wreck')
-	assert.equal(dropSum('wood'),3+10,'cargo + half base/upgrade Wood drops at the wreck')
-	assert.equal(dropSum('wires'),8,'half of invested Wires drops at the wreck')
+	assert.equal(dropSum('metal'),9+21,'cargo + half base/upgrade Metal drops at the wreck')
+	assert.equal(dropSum('wood'),3+8,'cargo + half base/upgrade Wood drops at the wreck')
+	assert.equal(dropSum('wires'),7,'half of invested Wires drops at the wreck')
 	assert.equal(dropSum('glass'),4,'half of invested Glass drops at the wreck')
 	assert.equal(dropSum('battery'),4,'half of invested Battery drops at the wreck')
 	assert.equal(dropSum('gas'),2,'carried Gas cans spill as recoverable loot')
 	assert.equal(dropSum('crystal'),3,'half the crystals spent on infusions (6→3) drop as crystal loot')
 	assert(deathSim.loot.every(nearWreck),'all wreck drops scatter around the wreck site, not at the Junkyard')
-	assert.equal(deathSim.loot.length,31+13+8+4+4+2+1,'only cargo + about half the build/upgrade investment drops, never a full refund')
+	assert.equal(deathSim.loot.length,30+11+7+4+4+2+1,'only cargo + about half the build/upgrade investment drops, never a full refund')
 	const lootAfterDeath=deathSim.loot.length
 	// Rebuild: fresh base mech at the Junkyard, no upgrades, no weapons, no infusions, empty cargo
 	deathSim.respawn()
@@ -808,7 +827,7 @@ for(const site of sites){
 	assert.equal(npc.state,'follow','knocked-out follower gets back up and keeps going')
 	assert.equal(npc.hp,npc.maxHp)
 	// KO again indefinitely: still no death
-	const foe2={...foe,x:npc.x+.1,z:npc.z,stun:0}
+	const foe2={...foe,x:npc.x+.1,z:npc.z,stun:0,bite:0}
 	resSim.enemies.push(foe2)
 	for(let i=0;i<120&&npc.state==='follow';i++)resSim.tick(.03,{})
 	assert.equal(npc.state,'down','followers can be knocked out repeatedly')
@@ -863,7 +882,11 @@ resSim.debug.lockAll();assert.equal(rp.rescued.length,0,'debug lockAll locks rol
 resSim.debug.toggleInvincible();assert.equal(rp.cheats.invincible,true)
 resSim.debug.toggleInfiniteFuel();rp.fuel=10;resSim.enemies.length=0;resSim.tick(.03,{});assert.equal(rp.fuel,rp.maxFuel,'infinite fuel cheat refills fuel')
 const stashBefore=rp.stash.metal;resSim.debug.addSupplies();assert.equal(rp.stash.metal,stashBefore+50,'debug supply cheat adds materials')
-resSim.debug.unlockAllModules();assert.equal(rp.equippedMods.length,modDefs.length,'debug all-modules cheat equips every module')
+resSim.debug.unlockAllModules()
+assert.equal(rp.assembled.modules.length,modDefs.length)
+assert(!rp.equippedMods.includes('shield')&&!rp.equippedMods.includes('sight'))
+rp.rescued.push('scientist');rp.infusions.shield=1
+resSim.debug.unlockAllModules()
 assert.equal(rp.shieldMax,40,'all-modules cheat equips the Flux shield emitter (40 shield HP)')
 rp.cheats={invincible:false,infiniteFuel:false}
 
@@ -1051,23 +1074,23 @@ console.log('PASS  Crystal-dropping aliens (Tier 2+ elites & Crushers) render pu
 	// --- Repair: on foot beside the mech, damage-scaled Metal+Wires+Wood cost & time, partial repair without full resources ---
 	fp.hp=30;fp.max=50
 	fp.cargo={metal:0,wood:0,wires:0,glass:0,battery:0,gas:0}
-	fp.stash={metal:3,wood:2,wires:2,glass:0,battery:0,gas:0}
+	fp.stash={metal:2,wood:1,wires:1,glass:0,battery:0,gas:0}
 	fsim.refresh();fp.hp=30
 	assert(!fsim.repair(),'cannot repair while sitting in the mech')
 	const qPartial=fsim.repairQuote()
-	assert.equal(qPartial.heal,16,'with only 3 Metal / 2 Wires / 2 Wood the repair covers 16 of the 20 missing HP')
-	assert.deepEqual(qPartial.cost,{metal:3,wires:2,wood:2},'repair cost combines Metal, Wires and Wood')
-	assert(Math.abs(qPartial.time-(1.2+16*.11))<.001,'repair time = base + per-HP scaling')
+	assert.equal(qPartial.heal,13,'with only 2 Metal / 1 Wire / 1 Wood the repair covers 13 of the 20 missing HP')
+	assert.deepEqual(qPartial.cost,{metal:2,wires:1,wood:1},'repair cost combines Metal, Wires and Wood')
+	assert(Math.abs(qPartial.time-(1.2+13*.095))<.001,'repair time = base + per-HP scaling')
 	assert(fsim.exitMech(),'exit to repair')
 	Object.assign(fp,{x:fp.mechX+1,z:fp.mechZ})
 	assert(fsim.repair(),'start repair on foot beside the damaged mech')
 	assert(fp.repairDur>0&&fp.repairing>0)
 	fsim.tick(.1,{dx:1,dz:0})
-	assert.equal(fp.repairDur,0,'moving cancels the repair job');assert.equal(fp.hp,30,'cancelled repair heals nothing');assert.equal(fsim.totalParts().metal,3,'cancelled repair spends nothing')
+	assert.equal(fp.repairDur,0,'moving cancels the repair job');assert.equal(fp.hp,30,'cancelled repair heals nothing');assert.equal(fsim.totalParts().metal,2,'cancelled repair spends nothing')
 	Object.assign(fp,{x:fp.mechX+1,z:fp.mechZ})
 	assert(fsim.repair(),'restart repair standing still')
 	for(let i=0;i<115;i++)fsim.tick(.03,{})
-	assert.equal(fp.hp,46,'partial-resource repair heals only as far as resources allow (16 HP), not a full repair')
+	assert.equal(fp.hp,43,'partial-resource repair heals only as far as resources allow (13 HP), not a full repair')
 	assert.equal(fp.repairDur,0)
 	assert.equal(fsim.totalParts().metal,0);assert.equal(fsim.totalParts().wires,0);assert.equal(fsim.totalParts().wood,0,'repair consumes Metal, Wires and Wood')
 	// Cost & time rise with more damage (using plentiful supplies).
@@ -1106,6 +1129,8 @@ console.log('PASS  Crystal-dropping aliens (Tier 2+ elites & Crushers) render pu
 	assert(msim.toggleModule(radarModIdx),'radar can still be unequipped manually')
 	assert.equal(msim.detectionRadius(),100,'base map detection radius around the mech is 100 m')
 	mp.rescued.push('scientist');msim.tick(.02,{})
+	assert(!msim.assemble('modules',followModIdx))
+	assert(msim.assemble('modules',modIdx('radio')))
 	const cryBefore=mp.crystals
 	assert(msim.assemble('modules',followModIdx),'Command uplink assembles once the Scientist is rescued')
 	assert.equal(mp.crystals,cryBefore-modDefs[followModIdx].crystals,'assembling a crystal module spends Alien Crystals')
@@ -1164,14 +1189,16 @@ console.log('PASS  Crystal-dropping aliens (Tier 2+ elites & Crushers) render pu
 	mp.crystals=200;for(const k of matKeys)mp.stash[k]=500
 	Object.assign(mp,{x:homePos.x,z:homePos.z,onFoot:false,dead:false});mp.mechX=homePos.x;mp.mechZ=homePos.z
 	msim.tick(.02,{})
+	assert(!msim.assemble('modules',scannerModIdx),'scanner needs radar')
+	assert(msim.toggleModule(radarModIdx))
 	assert(msim.assemble('modules',scannerModIdx),'Xeno scanner assembles')
 	assert(mp.equippedMods.includes('scanner'),'Xeno scanner auto-equips when assembled')
 	msim.npcs.length=0
 	msim.npcs.push({key:'engineer',x:10,z:20,state:'stranded',heading:0})
 	msim.map.bases.push({name:'Test Base',x:20,z:-15,active:true,shield:true,pillars:[],guns:[]})
-	msim.map.scrap.push({x:5,z:5,dead:false},{x:6,z:6,dead:false},{x:7,z:7,dead:true},{x:187,z:7,dead:false})
+	msim.map.scrap.push({x:5,z:5,dead:false},{x:6,z:6,dead:false},{x:7,z:7,dead:true},{x:307,z:7,dead:false})
 	msim.enemies.push({eid:9999,dead:false,x:30,z:30,k:0,tier:0,elite:false,speed:0,r:.6,damage:8,hp:100,max:100,yaw:0,t:0,reload:9,flash:0,stun:99})
-	msim.enemies.push({eid:9998,dead:false,x:187,z:-20,k:0,tier:0,elite:false,speed:0,r:.6,damage:8,hp:100,max:100,yaw:0,t:0,reload:9,flash:0,stun:99})
+	msim.enemies.push({eid:9998,dead:false,x:307,z:-20,k:0,tier:0,elite:false,speed:0,r:.6,damage:8,hp:100,max:100,yaw:0,t:0,reload:9,flash:0,stun:99})
 	Object.assign(mp,{onFoot:true,hasMech:true,mechX:7,mechZ:7,heading:0,yaw:0})
 	const drawMapFn=globalThis.mapDebug.drawMap
 	const renderMap=(full=true,size=1000)=>{
@@ -1189,33 +1216,35 @@ console.log('PASS  Crystal-dropping aliens (Tier 2+ elites & Crushers) render pu
 	}
 	const yellowFills=r=>r.ops.filter(o=>o.op==='fill'&&o.color==='#ffd84a').length
 	const purpleFills=r=>r.ops.filter(o=>o.op==='fill'&&o.color==='#b85cff').length
-	assert.equal(msim.detectionRadius(),150,'Xeno scanner extends the mech detection radius to 150 m (100 + 50)')
+	assert.equal(msim.detectionRadius(),270,'scanner upgrades fitted radar')
 	let m=renderMap()
 	assert(m.ops.some(o=>o.op==='text'&&o.txt==='?'),'survivors to rescue appear as ? on the map (not limited by the detection radius)')
-	assert.equal(yellowFills(m),2,'only alive scavengeables within the detection radius around the mech show as yellow dots (far scrap at 180 m is hidden at 150 m range)')
+	assert.equal(yellowFills(m),2,'only alive scavengeables within the detection radius around the mech show as yellow dots (far scrap stays outside 270 m)')
 	assert(m.hasColor('#ffb02e'),'parked mech marker is shown on the map')
 	assert(m.hasColor('#63fff0'),'player marker is shown on the map')
-	assert.equal(purpleFills(m),1,'Xeno scanner reveals aliens as purple dots only within detection radius (near alien visible, far alien at ~182 m hidden)')
+	assert.equal(purpleFills(m),1,'Xeno scanner reveals aliens as purple dots only within detection radius (near alien visible, far alien at ~300 m hidden)')
 	assert.equal(m.ops.filter(o=>o.op==='fill'&&o.color==='#7b1fa2').length,1,'active large alien bases are always shown on the full map')
 	assert(m.ops.some(o=>o.op==='text'&&o.txt==='Test Base'),'large alien bases are labelled on the full map')
 	for(const bad of ['#ef42f7','#52135d','#ff7657','#ffdd6c','#e47aff','#f9675d','#e68bff']){
 		assert(!m.hasColor(bad),'map must not show removed/extra markers: '+bad)
 	}
 	assert(!m.ops.some(o=>o.op==='text'&&o.txt==='Junkyard'),'old Junkyard map label is removed')
-	// Equip the Long-range radar: detection radius grows by +120 m, so the far scrap/alien come into range.
+	// Move distant objects into the upgraded detection bubble.
 	Object.assign(mp,{x:homePos.x,z:homePos.z,onFoot:false});mp.mechX=homePos.x;mp.mechZ=homePos.z
 	msim.tick(.02,{})
-	assert(msim.toggleModule(radarModIdx),'Long-range radar equips (assembled earlier)')
+	msim.map.scrap.at(-1).x=187;msim.enemies.at(-1).x=187
 	assert.equal(msim.detectionRadius(),270,'Xeno scanner + Long-range radar extend detection to 270 m (100 + 50 + 120)')
 	Object.assign(mp,{onFoot:true,hasMech:true,mechX:7,mechZ:7,heading:0,yaw:0})
 	m=renderMap()
 	assert.equal(yellowFills(m),3,'with Long-range radar the far scrap at 180 m now appears as a yellow dot')
-	assert.equal(purpleFills(m),2,'with Long-range radar the far alien at ~182 m now appears as a purple dot')
+	assert.equal(purpleFills(m),2,'with Long-range radar the far alien at ~300 m now appears as a purple dot')
 	// Minimap uses the same detection bubble around the mech (within its local view window); bases stay off the minimap.
 	m=renderMap(false,280)
 	assert.equal(purpleFills(m),1,'minimap shows the nearby alien as purple, not the far one')
 	assert(!m.ops.some(o=>o.op==='fill'&&o.color==='#7b1fa2')&&!m.ops.some(o=>o.op==='text'&&o.txt==='Test Base'),'large alien bases are only drawn on the full map, not the minimap')
-	mp.equippedMods=mp.equippedMods.filter(k=>k!=='scanner')
+	assert(msim.toggleModule(radarModIdx))
+	assert(!mp.equippedMods.includes('scanner')&&mp.assembled.modules.includes('scanner'))
+	assert(msim.toggleModule(radarModIdx))
 	assert.equal(msim.detectionRadius(),220,'Long-range radar alone extends detection to 220 m (100 + 120)')
 	m=renderMap()
 	assert(!m.hasColor('#b85cff'),'aliens are hidden on the map without the Xeno scanner')
@@ -1239,7 +1268,7 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 	}
 	for(const s of stations){
 		assert(s.scavenge&&s.propKind==='station'&&s.scavengeLabel==='Gas station','gas stations are scavengeable station props')
-		assert(s.fuelCans>=16,'gas stations hold lots of fuel cans: '+s.fuelCans)
+		assert(s.fuelCans===12,'gas stations hold lots of fuel cans: '+s.fuelCans)
 		assert(s.keepModel===true,'drained gas stations stay standing')
 	}
 	{
@@ -1259,7 +1288,7 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 		assert.equal(sp.fuel,100,'gas station fuel fills the mech tank first')
 		const storedGas=(sp.cargo.gas||0)+(sp.stash.gas||0)
 		assert(storedGas>=14,'a gas station yields a LOT of stored Gas cans: '+storedGas)
-		assert(sp.cargo.metal>=2&&sp.cargo.wires>=1,'a gas station also yields station parts')
+		assert.equal(stSim.cargoUsed(),sp.cargo.gas,'stations only yield gas')
 	}
 	// --- Overflow drops stay put (no magnet jump toward the mech while walking away); jettisoned cargo too ---
 	{
@@ -1545,7 +1574,7 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 	Object.assign(sp,{x:homePos.x+90,z:homePos.z+70,yaw:0,heading:0,fuel:100,equippedMods:[],arms:[-1,-1],iframes:1e9,dead:false})
 	sp.cheats.invincible=true;sp.hp=sp.max
 	assert(!sim.missileSalvo(),'missile salvo needs the Missile salvo module equipped')
-	sp.equippedMods=['missiles'];sim.refresh()
+	sp.assembled.modules=['missiles'];sp.equippedMods=['missiles'];sim.refresh()
 	const ax=sp.x,az=sp.z+16
 	const mkFoe=(eid,dx,dz)=>({eid,x:ax+dx,z:az+dz,k:3,tier:0,elite:false,baseId:-1,hp:200,max:200,speed:0,r:.52,damage:8,t:0,yaw:0,reload:99,flash:0,stun:99})
 	const nearFoe=mkFoe(9501,0,0),sideFoe=mkFoe(9502,3,0),farFoe=mkFoe(9503,14,0)
@@ -1591,6 +1620,23 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 	assert(rigD&&typeof rigD.tintedPaint==='function','co-op tint helper exists')
 	for(const t of [0x63fff0,0x7aff7a,0xff9b54,0xff82e6])assert.notEqual(rigD.tintedPaint(rigD.paints[0],t),rigD.paints[0],'peer colour '+t.toString(16)+' changes the chassis paint')
 	const SceneCtor=globalThis.viewDebug.scene.constructor
+	for(let chassis=0;chassis<3;chassis++)for(let legs=0;legs<5;legs++){
+		const drive=[2,4].includes(legs)?0:2
+		const modules=modDefs.map(m=>m.key).filter(k=>k!=='servos'||drive)
+		const rig=globalThis.mechDebug.mech(new SceneCtor(),[-1,2],{gun:3,armor:3,drive,magnet:2},legs,chassis,
+			{core:1,drive:1,weapon:1,shield:1,modules})
+		assert(rig.turret&&rig.leftArm.ram&&rig.rightArm.isGun)
+		const locker=rig.body.getObjectByName('fridge_1')
+		assert(locker)
+		locker.geometry.computeBoundingBox()
+		const centre=locker.geometry.boundingBox.getCenter(locker.position.clone())
+		locker.localToWorld(centre);rig.body.worldToLocal(centre)
+		assert(Math.abs(centre.x)<.04&&centre.z<-.9,'cargo locker stays centred on the rear rack')
+		rig.root.traverse(o=>{
+			if(o.isMesh)assert(!o.material?.isMeshBasicMaterial||!o.material.vertexColors,'no crystal meshes on infused mechs')
+		})
+	}
+	console.log('PASS  Fully equipped rigs on 15 chassis/leg combinations')
 	const bodyColors=tint=>{
 		const sc=new SceneCtor()
 		const rig=globalThis.mechDebug.mech(sc,[-1,-1],{gun:0,drive:0,armor:0,magnet:0},0,0,{modules:[],tint})
@@ -1607,13 +1653,93 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 	console.log('PASS  Missile salvo module (arc launch → aim point → AOE blast, cooldown), footstep/wheel/tread dust events and co-op chassis colours')
 }
 
+// Combat and economy regressions use actual ticks, including arm staggering,
+// projectile travel, accuracy at range and the Crusher's charge.
+{
+	const fixture=()=>({worldSig:'test',structures:[],destructibles:[],scrap:[],blocks:[],bases:[],rescueSites:[],introPiles:[],stepFlashes(){},destroyProp(){}})
+	const arena=fixture()
+	const sim=globalThis.test.simulation(arena,noop)
+	const q=sim.p
+	const startAt=(x=60,z=60)=>{
+		sim.start({p:{x,z,hasMech:true,onFoot:false,rescued:['weapons','engineer','scientist']}})
+		q.iframes=0
+	}
+	const foe=(k,hp,range,speed=0)=>{
+		const e={eid:55,k,x:q.x,z:q.z+range,baseId:-1,hp,max:hp,r:k===2?.86:.52,speed,damage:k===2?16:7,stun:0,flash:0,reload:0,yaw:0,t:0}
+		sim.enemies.push(e)
+		return e
+	}
+	startAt()
+	const brute=foe(2,310,3,2.55)
+	sim.tick(.02,{aim:0,fire:true})
+	assert(brute.charge>0&&brute.stun<=0&&brute.hp<310,'fist hits cannot cancel a Crusher charge')
+	for(let i=0;i<65;i++)sim.tick(.02,{aim:0,fire:true})
+	assert(q.hp<50&&brute.hp>0,'Crusher punishes stationary fist spam')
+	startAt()
+	foe(2,310,6)
+	for(let i=0;i<65;i++)sim.tick(.02,{dx:1})
+	assert.equal(q.hp,50,'moving across the locked arc dodges the discharge')
+	startAt()
+	const hound=foe(3,50,2)
+	for(let i=0;i<65;i++)sim.tick(.02,{aim:0,fire:true})
+	assert(hound.dead,'first patrol is manageable with bare fists')
+	const times=[]
+	for(const energy of [false,true])for(let id=0;id<4;id++){
+		startAt()
+		q.arms=[id,id];q.gunCounts[id]=2;q.energy=energy;q.infusions.weapon=+energy
+		const target=foe(2,310,5)
+		target.reload=99;q.cheats.invincible=true
+		let frames=0
+		while(!target.dead&&frames<900){sim.tick(1/60,{aim:0,fire:true});frames++}
+		times.push(frames)
+		assert(target.dead&&frames>=60,'weapon time to kill at 5 m out of range '+id+' / '+frames)
+		if(energy)assert(frames<times[id],'energy upgrade must reduce kill time for gun '+id)
+	}
+	console.log('PASS  Crusher lightning, evasion and fist resistance. Dual guns vs 310 HP at 5m, ballistic then energy (s)',times.map(f=>(f/60).toFixed(2)).join(' '))
+	startAt(homePos.x,homePos.z)
+	for(const k of matKeys)q.stash[k]=200
+	q.crystals=50
+	assert(!sim.assemble('modules',modIdx('burner'))&&!sim.infuse(1))
+	assert(sim.assemble('modules',modIdx('boost'))&&sim.assemble('modules',modIdx('burner')))
+	assert(sim.toggleModule(modIdx('boost'))&&!q.equippedMods.includes('burner'))
+	assert(q.assembled.modules.includes('burner')&&!sim.toggleModule(modIdx('burner')))
+	assert(sim.assemble('modules',modIdx('servos'))&&sim.assemble('legs',2))
+	assert(!q.equippedMods.includes('servos')&&!sim.toggleModule(modIdx('servos')))
+	assert(sim.assemble('modules',modIdx('plating'))&&sim.assemble('modules',modIdx('cage')))
+	assert(sim.toggleModule(modIdx('plating'))&&!q.equippedMods.includes('cage')&&q.max===50)
+	sim.start({p:{hasMech:true,arms:[0,0],gunCounts:[1,0,0,0],legs:4,chassis:2,rescued:['weapons','engineer'],
+		assembled:{legs:[0,4],chassis:[0],modules:['shield','burner','sight']},equippedMods:['shield','burner','sight','tank']}})
+	assert.deepEqual(q.arms,[0,-1])
+	assert.deepEqual([q.legs,q.chassis,q.equippedMods],[0,0,['sight']],'stale saved gear falls back to owned compatible parts')
+	assert(sim.equipArm(0,-1)&&!q.equippedMods.includes('sight'))
+	const veins=game.map.veins
+	for(const b of game.map.bases){
+		const near=veins.filter(v=>Math.hypot(v.x-b.x,v.z-b.z)<=32)
+		assert(near.length>=2&&near.length<=3)
+		assert(near.every(v=>Math.hypot(v.x-b.x,v.z-b.z)>=20&&[1,2].includes(v.crystalYield)))
+	}
+	assert.deepEqual([...new Set(veins.map(v=>v.crystalYield))].sort(),[1,2])
+	for(const {crystalYield} of veins){
+		const vein={x:60,z:62,dIdx:0,r:.87,hp:1,max:1,scavenge:true,scavengeTime:2.8,propKind:'vein',crystalYield,m:{visible:true}}
+		arena.destructibles[0]=arena.blocks[0]=vein
+		startAt()
+		q.cargo.metal=sim.cargoMax()
+		sim.interact()
+		for(let i=0;i<150;i++)sim.tick(.02,{})
+		assert(vein.dead&&q.crystals===crystalYield&&sim.cargoUsed()===sim.cargoMax())
+		sim.start(saved())
+		assert(vein.dead&&q.crystals===crystalYield,'harvest persists on reload')
+	}
+	console.log('PASS  Gear dependencies, stale saves and '+veins.length+' finite crystal outcrops')
+}
+
 // 8. 5x Expanded Map Strongholds (6 bases, 3x pillar/core HP)
 assert.equal(game.available(),6,'5x expanded island should have 6 strongholds')
 const active=game.map.bases[0]
-assert.equal(active.pillars[0].max,261+63*active.tier,'shield pillar HP must be tripled')
-assert.equal(active.core.max,1260+330*active.tier,'power core HP must be tripled')
+assert.equal(active.pillars[0].max,155+65*active.tier,'shield pillar scaling')
+assert.equal(active.core.max,740+320*active.tier,'power core scaling')
 console.log('5x Island:',game.map.objects.length,'props,',game.map.destructibles.length,'destructibles,',game.enemies.length,'aliens')
-console.log('PASS  5x expanded map, 6 strongholds, tripled alien & pillar HP, and full simulation integrity')
+console.log('PASS  5x expanded map, 6 strongholds, tiered alien & pillar HP, and full simulation integrity')
 
 // 9. PeerJS 4-PIN Co-op: host/guest connect with base mechs, separate inventories/upgrades, shared NPC unlocks & shots.
 const mockRegistry=new Map()
@@ -1653,6 +1779,10 @@ const coopMap=()=>({structures:[],destructibles:[],bases:[],blocks:[],scrap:[],r
 const coopWait=ms=>new Promise(r=>setTimeout(r,ms))
 const hostGame=globalThis.test.simulation(coopMap(),()=>{})
 const guestGame=globalThis.test.simulation(coopMap(),()=>{})
+for(const sim of [hostGame,guestGame]){
+	const v={x:54,z:56,hp:1,max:1,dIdx:0,r:.87,propKind:'vein',scavenge:true,scavengeTime:.18,crystalYield:2,m:{visible:true}}
+	sim.map.blocks.push(v);sim.map.destructibles.push(v)
+}
 let guestJoined=0
 const hostCoop=globalThis.test.createCoop(hostGame,{})
 const guestCoop=globalThis.test.createCoop(guestGame,{onJoined:()=>guestJoined++})
@@ -1696,10 +1826,24 @@ assert(guestGame.p.equippedMods.includes('boost')&&!hostGame.p.equippedMods.incl
 guestGame.p.arms=[0,0];guestGame.p.armTimers=[0,0];guestGame.p.energy=false
 guestGame.tick(1/75,{fire:true,aim:0});await coopWait(50)
 assert(hostGame.shots.some(s=>s.visual),'host receives guest projectile visuals')
+// Harvesting is decided by the host, even if both peers finish simultaneously.
+const beforeOre=guestGame.p.crystals
+Object.assign(guestGame.p,{x:54,z:54})
+guestGame.tick(.02,{})
+guestGame.interact()
+for(let i=0;i<15;i++)guestGame.tick(.02,{})
+await coopWait(80)
+assert(hostGame.map.destructibles[0].dead&&guestGame.map.destructibles[0].dead)
+assert.equal(guestGame.p.crystals,beforeOre+2)
+assert(!hostGame.applyRemoteScavenge(0),'duplicate claim refused')
+assert.equal(hostGame.p.crystals,0)
 // Disconnect cleans up both sides
 guestCoop.disconnect();await coopWait(60)
 assert.equal(hostCoop.state.peerCount,0,'disconnect removes guest from host')
 assert.equal(hostGame.peers.size,0,'host clears partner mech')
+const localSlot=globalThis.savesDebug.slotKey(1),priorSave=localStorage.getItem(localSlot)
+guestGame.save()
+assert.equal(localStorage.getItem(localSlot),priorSave,'a disconnected guest cannot overwrite the local slot')
 assert.equal(guestGame.coopTint,null,'leaving co-op removes the guest mech tint')
 hostCoop.disconnect();await coopWait(30)
 assert.equal(hostGame.coopTint,null,'leaving co-op removes the host mech tint')
@@ -1757,6 +1901,7 @@ console.log('PASS  PeerJS 4-PIN host/join, assembled base mechs, independent inv
 	assert(html.includes('data-go="slot-load-2"')&&!html.includes('data-go="slot-host-2"'),'slot without a built mech has no Host Co-op button')
 	// Co-op host picker lists only hostable slots and shows which slot is being hosted.
 	S.setActiveSlot(1);game.hostSlot=1
+	globalThis.test.change('title');globalThis.test.change('coop')
 	uiScreen('coop',game,0,undefined)
 	html=id('ui').innerHTML
 	assert(html.includes('Host 4-PIN Game · Slot 1'),'host button names the slot being hosted: '+html.slice(html.indexOf('coop-host')-60,html.indexOf('coop-host')+120))

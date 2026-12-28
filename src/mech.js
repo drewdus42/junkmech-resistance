@@ -1,177 +1,131 @@
 import * as T from 'three'
 import {PI,TAU,group,box,cyl,disc,rod,hoop,pipe,ball,bake,bright,glow,shadow} from './model.js'
 import {undercarriage,black,iron,steel,silver,ochre,rust,ivory,red,paints,tintedPaint,sides,plate,chevrons,hub} from './rig.js'
-import {cab,cabDriver,fender,washer} from './cab.js'
-import {reactor,plasma,plasmaHot} from './power.js'
+import {cab,cabDriver,fender} from './cab.js'
+import {plasma,plasmaHot} from './power.js'
 import {salvaged} from './salvage.js'
 
 const olive=0x65704a,brass=0xd7a557
 
-// Every assembled & equipped module bolts visible hardware in its own dedicated spot on the chassis.
+// Cab roof is y=2.37. The centre is reserved for the rotating sentry.
+// Two short side rails carry the launchers, the rear crossbar carries comms.
+// The rear service frame has one row each for thrust, fuel and cargo.
 function moduleParts(body,chassis,mods){
-	const list=mods.modules||[],has=k=>list.includes(k)
-	// REAR CENTRE: engine block + twin thruster pods (boost flames spawn from these nozzles)
+	const has=k=>mods.modules?.includes(k)
+	const rack=has('boost')||has('tank')||has('rig')||has('recall')
+	const back=[-.94,-1.32,-1.48][chassis]
+	const z=back-.32
+	if(rack){
+		for(const s of sides){
+			box(body,iron,s*.56,1.41,back,.105,1.67,.17)
+			for(const h of [.74,1.97])rod(body,steel,[s*.56,h,-.62],[s*.56,h,back],.065)
+		}
+		for(const h of [1.02,1.64,2.11])box(body,rust,0,h,back,1.2,.12,.15)
+	}
 	if(has('boost')){
-		if(chassis===0)salvaged(body,'engine',0,1.12,-1.02,.88,PI)
-		else salvaged(body,'engine',0,1.35,-1.08,.78,PI)
+		const hot=has('burner'),len=hot?.84:.61,r=hot?.25:.193
 		for(const s of sides){
-			const x=s*.5,y=1.02
-			const noz=cyl(body,iron,x,y,-1.0,.15,.5,.17,10);noz.rotation.x=-PI/2
-			const flare=cyl(body,black,x,y,-1.27,.17,.22,.23,10);flare.rotation.x=-PI/2
-			disc(body,0xff8a2a,x,y,-1.385,.115,.025,10)
-			hoop(body,steel,x,y,-1.06,.185,.03,false,12)
+			const x=s*.47,y=1.02
+			disc(body,hot?rust:iron,x,y,back-len/2,r,len,10)
+			for(const t of hot?[.18,.46,.78]:[.28])hoop(body,mods.drive?plasma:brass,x,y,back-t*len,r+.005,.026,false,12)
+			disc(body,black,x,y,back-len,r+.01,.08,10)
+			disc(body,mods.drive?plasmaHot:bright(0xff8933),x,y,back-len-.05,r*.69,.034,10)
+			if(mods.drive){
+				pipe(body,plasma,[[s*.17,1.08,back],[s*.21,1.1,z],[x,1.23,z],[x,y+r,back-len*.8]],.034)
+				glow(body,0xd25aff,x,y,back-len,.96,.72)
+			}
 		}
 	}
-	// REAR CORNERS: afterburner reservoirs + enlarged ringed nozzles
-	if(has('burner')){
+	if(has('tank')){
+		const drum=group(body,0,1.61,z)
+		hub(drum,0xa14128,0,0,0,.265,1.2,12)
 		for(const s of sides){
-			const x=s*.5,y=1.02
-			const shell=cyl(body,steel,x,y,-1.22,.215,.54,.235,10);shell.rotation.x=-PI/2
-			for(const z of [-.98,-1.26,-1.46])hoop(body,brass,x,y,z,.235,.028,false,12)
-			cyl(body,0xb8642e,s*.84,1.72,-.62,.095,.4,.095,8)
-			cyl(body,brass,s*.84,1.93,-.62,.065,.08,.065,8)
-			pipe(body,black,[[s*.84,1.55,-.62],[s*.62,1.18,-.78],[s*.5,1.02,-.98]],.035)
+			hub(drum,black,s*.43,0,0,.28,.085,12)
+			hub(drum,steel,s*.61,0,0,.204,.075,12)
+			rod(drum,iron,[s*.43,-.08,.2],[s*.43,-.08,.33],.052)
+		}
+		// Replace the stock cap with a metering valve and return line.
+		hub(drum,has('economizer')?0x69ae65:brass,.69,0,0,has('economizer')?.155:.08,has('economizer')?.18:.08,8)
+		if(has('economizer'))pipe(drum,brass,[[.73,.09,0],[.74,.16,-.23],[.32,.16,-.25],[.21,.06,-.27]],.036)
+	}
+	if(has('rig')){
+		const cargo=group(body,0,2.23,z-.125)
+		// Salvaged fridge used as a strapped horizontal locker.
+		salvaged(cargo,'fridge_1',.55,0,0,.76,PI).rotation.z=-PI/2
+		for(const s of sides){
+			box(cargo,black,s*.43,0,0,.072,.57,.62)
+			rod(cargo,iron,[s*.43,0,.3],[s*.43,-.12,.46],.055)
+			box(cargo,ochre,s*.43,0,-.32,.13,.12,.05,.02)
 		}
 	}
-	// ROOF REAR-RIGHT: radio box + whip antenna + indicator light
-	if(has('radio')){
-		box(body,0x3a363c,.46,2.46,-.5,.25,.18,.2,.04)
-		box(body,bright(0x7dffd6),.565,2.47,-.395,.05,.05,.03)
-		rod(body,0x9a9991,[.55,2.5,-.58],[.68,3.28,-.7],.028)
-		ball(body,bright(0xff6a4a),.68,3.3,-.7,.06,.06,.06,6)
+	if(has('recall')){
+		const coil=group(body,0,1.02,back-.27)
+		disc(coil,black,0,0,0,.16,.55,10)
+		for(const d of [-.08,-.19,-.28])hoop(coil,plasma,0,0,d,.158,.024,false,12)
+		disc(coil,plasmaHot,0,0,-.3,.112,.05,10)
+		glow(coil,0xa95dff,0,0,-.34,.94,.64)
 	}
-	// ROOF FRONT-RIGHT: optic scope
-	if(has('sight')){
-		box(body,0x3b3d43,.38,2.44,.5,.22,.13,.32,.035)
-		const sc=cyl(body,steel,.38,2.53,.56,.06,.4,.075,10);sc.rotation.x=PI/2
-		disc(body,bright(0x8be6ff),.38,2.53,.77,.065,.022,10)
-	}
-	// ROOF FRONT-LEFT: autoloader coil drum
-	if(has('feeder')){
-		const drum=cyl(body,0x4c6d7f,-.4,2.55,.45,.16,.56,.16,12);drum.rotation.x=PI/2
-		for(const z of [.25,.45,.65])hoop(body,brass,-.4,2.55,z,.17,.024,false,12)
-		box(body,iron,-.4,2.37,.45,.36,.08,.6,.03)
-	}
-	// ROOF REAR-LEFT: green fuel economizer canister + hose
-	if(has('economizer')){
-		cyl(body,0x4f8f5a,-.42,2.5,-.5,.14,.32,.14,10)
-		cyl(body,0xd4c18a,-.42,2.7,-.5,.055,.08,.055,8)
-		hoop(body,black,-.42,2.5,-.5,.148,.024,true,10)
-		pipe(body,0x2e2a2a,[[-.42,2.34,-.5],[-.5,2.3,-.2],[-.38,2.02,.02]],.032)
-	}
-	// ROOF CENTRE: hydraulic hammer pressure tank across the roof
-	if(has('hammer')){
-		const tank=cyl(body,0x8f3a2c,0,2.5,-.14,.13,.76,.13,12);tank.rotation.z=PI/2
-		for(const x of [-.27,.27]){const ring=hoop(body,black,x,2.5,-.14,.14,.028,false,12);ring.rotation.y=PI/2}
-		pipe(body,black,[[0,2.4,-.14],[.12,2.32,-.36],[.3,2.2,-.3]],.045)
-	}
-	// OVERHEAD: raised roll-cage bars
 	if(has('cage')){
 		for(const s of sides){
-			rod(body,iron,[s*.62,2.3,.72],[s*.62,2.95,.45],.046)
-			rod(body,iron,[s*.62,2.3,-.62],[s*.62,2.95,-.36],.046)
-			rod(body,iron,[s*.62,2.95,.45],[s*.62,2.95,-.36],.046)
+			rod(body,iron,[s*.72,1.11,1.08],[s*.72,2.33,.47],.076)
+			rod(body,steel,[s*.72,2.33,.47],[s*.72,2.33,-.73],.064)
+			rod(body,iron,[s*.72,2.33,-.73],[s*.72,1.79,-.8],.066)
 		}
-		rod(body,iron,[-.62,2.95,.45],[.62,2.95,.45],.046)
-		rod(body,iron,[-.62,2.95,-.36],[.62,2.95,-.36],.046)
+		rod(body,iron,[-.72,2.33,.47],[.72,2.33,.47],.065)
 	}
-	// UPPER SIDE PODS: overdrive servo actuators
-	if(has('servos')){
-		for(const s of sides){
-			const x=s*.88,z=-.28
-			cyl(body,silver,x,1.84,z,.09,.46,.09,8)
-			cyl(body,brass,x,2.1,z,.11,.08,.11,8)
-			cyl(body,black,x,1.58,z,.105,.09,.105,8)
-			box(body,steel,x,1.36,z+.3,.14,.42,.1,.03)
-		}
+	if(has('headlights'))for(const s of sides){
+		box(body,iron,s*.47,2.42,.43,.3,.21,.28,.035)
+		disc(body,black,s*.47,2.42,.585,.108,.055,10)
+		disc(body,bright(0xfff0c0),s*.47,2.42,.62,.087,.025,10)
 	}
-	// RIGHT SIDE: strapped white fridge rack (cargo & magnet rig)
-	if(has('rig')){
-		salvaged(body,'fridge_1',.94,.49,.08,1.26,.24)
-		for(const h of [1.02,1.72]){
-			box(body,black,.96,h,-.04,.94,.065,.94)
-			box(body,ochre,1.44,h,.18,.05,.11,.12)
-		}
+	if(mods.shield)for(const s of sides){
+		// Follow the slope of the windscreen pillars without masking the pilot.
+		pipe(body,plasma,[[s*.65,1.09,1.14],[s*.65,1.27,1.09],[s*.65,2.19,.6]],.032)
+		const emitter=group(body,s*.67,1.22,1.08)
+		disc(emitter,iron,0,0,0,.133,.17,10)
+		hoop(emitter,plasma,0,0,.086,.103,.024,false,12)
+		disc(emitter,plasmaHot,0,0,.1,.054,.04,8)
+		glow(emitter,0xd35cff,0,0,.15,.67,.62)
 	}
-	// FRONT CENTRE: drying machine repurposed as the auxiliary fuel drum!
-	if(has('tank')){
-		washer(body,-.16,.76,1.08,.96)
-		cyl(body,brass,-.58,1.22,1.3,.07,.1,.07,8)
-		pipe(body,black,[[-.58,1.26,1.3],[-.7,1.18,1.02],[-.66,1.18,.78]],.03)
+	if(has('radio')||has('radar')){
+		box(body,iron,0,2.4,-.79,1.37,.085,.28)
 	}
-	// CAB ROOF FRONT: twin headlight housings + glowing lenses (lights up the trail at night)
-	if(has('headlights')){
-		for(const s of sides){
-			box(body,iron,s*.52,2.34,.5,.26,.2,.2,.04)
-			box(body,black,s*.52,2.34,.6,.2,.14,.06)
-			disc(body,bright(0xfff0c0),s*.52,2.34,.64,.085,.03,10)
-			box(body,steel,s*.52,2.45,.46,.3,.05,.24,.03)
-			rod(body,iron,[s*.52,2.44,.46],[s*.52,2.3,.2],.03,.03,6)
+	if(has('radio')){
+		const radio=group(body,.48,2.45,-.81),link=has('follow')
+		box(radio,0x3a363c,0,.105,0,.3,.21,.25,.035)
+		rod(radio,steel,[0,.2,0],[.12,.81,-.09],.027)
+		ball(radio,link?plasmaHot:bright(0xff6535),.12,.81,-.09,.052,.052,.052,6)
+		if(link){
+			for(const t of [.23,.31,.39])hoop(radio,plasma,.04,t,-.02,.09,.02,true,10)
+			pipe(radio,plasma,[[-.1,0,-.13],[-.1,.19,-.13],[.035,.23,0]],.022)
+			glow(radio,0xc75dff,.04,.32,0,.78,.64)
 		}
 	}
-	// ROOF SHOULDERS: Flux shield emitter pods (violet rings & cores)
-	if(has('shield')){
-		for(const s of sides){
-			const pod=group(body,s*.72,2.35,-.16)
-			cyl(pod,0x2f2a3a,0,.1,0,.17,.3,.15,10)
-			hoop(pod,bright(0xd98cff),0,.25,0,.18,.034,true,12)
-			disc(pod,bright(0xf0c0ff),0,.29,0,.1,.035,8)
-			glow(pod,0xd35cff,0,.29,0,1.1,.72)
-			pipe(body,black,[[s*.72,2.2,-.16],[s*.64,1.9,-.05],[s*.72,1.5,.16]],.035)
-		}
-	}
-	// LEFT FLANK: Xeno scanner dish mast (crystal module)
-	if(has('scanner')){
-		rod(body,iron,[-.62,1.95,-.62],[-.74,2.72,-.68],.032)
-		const dish=group(body,-.74,2.8,-.68);dish.rotation.x=-.5;dish.rotation.z=.28
-		disc(dish,0x8d98a6,0,0,0,.2,.06,10)
-		disc(dish,bright(0x7df1ff),0,.02,.075,.1,.04,8)
-		box(body,0x30333c,-.6,2.02,-.6,.2,.16,.2,.035)
-		glow(body,0x7df1ff,-.74,2.82,-.68,.8,.55)
-	}
-	// RIGHT FLANK: Command uplink twin antenna mast + transponder (follow module)
-	if(has('follow')){
-		box(body,0x33303c,.62,2.05,-.6,.24,.18,.24,.04)
-		rod(body,iron,[.64,2.14,-.62],[.74,3.12,-.68],.034)
-		rod(body,steel,[.6,2.14,-.56],[.5,2.84,-.48],.022)
-		disc(body,bright(0xffd76a),.74,3.18,-.68,.065,.05,8)
-		glow(body,0xffc44d,.74,3.18,-.68,.95,.62)
-	}
-	// LEFT REAR: Return beacon teleport coil rings (recall module)
-	if(has('recall')){
-		const pod=group(body,-.74,1.72,-.42)
-		cyl(pod,0x26313f,0,0,0,.16,.34,.13,10)
-		hoop(pod,bright(0x7fe6ff),0,.16,0,.17,.032,true,14)
-		hoop(pod,bright(0xb3f4ff),0,-.05,0,.19,.024,true,14)
-		disc(pod,bright(0xd6fbff),0,.19,0,.09,.035,8)
-		glow(pod,0x62d9ff,0,.2,0,1.15,.7)
-	}
-	// REAR ROOF: Long-range radar scanner dish (radar module)
 	if(has('radar')){
-		const base=group(body,0,2.36,-.74)
-		cyl(base,0x2c2a34,0,.1,0,.12,.2,.1,10)
-		const dish=group(base,0,.24,0);dish.rotation.x=-.62
-		disc(dish,0x9aa6b4,0,0,0,.29,.06,14)
-		disc(dish,bright(0x8fe8ff),0,.03,.08,.17,.04,10)
-		rod(base,iron,[0,.16,0],[0,.22,-.06],.028)
-		glow(base,0x7fe0ff,0,.26,-.04,.9,.55)
-	}
-	// ROOF SHOULDERS: Missile salvo launcher pods — twin 4-tube racks angled up (missiles module)
-	if(has('missiles')){
-		for(const s of sides){
-			const pod=group(body,s*.66,2.42,-.44)
-			pod.rotation.x=-.42
-			box(pod,0x3c4048,0,0,0,.36,.3,.64,.05)
-			box(pod,0xb5462e,0,.17,.02,.32,.06,.58,.03)
-			for(const tx of [-.09,.09])for(const tz of [-.16,.13]){
-				const tube=cyl(pod,0x1b1e24,tx,.12,tz,.062,.5,.062,8);tube.rotation.x=PI/2
-				disc(pod,bright(0xffb347),tx,.12,tz+.256,.045,.02,8)
-			}
-			box(pod,iron,0,-.13,.12,.22,.14,.38,.03)
-			rod(pod,black,[0,-.14,-.2],[0,-.42,-.34],.04)
-			glow(pod,0xffb347,0,.13,.34,1.0,.5)
+		const mast=group(body,-.47,2.44,-.87),scanner=has('scanner')
+		cyl(mast,black,0,.15,0,.071,.3,.096,10)
+		const dish=group(mast,0,.32,-.08)
+		dish.rotation.x=-.54
+		disc(dish,steel,0,0,0,.234,.083,12)
+		disc(dish,scanner?plasma:bright(0x80d7e8),0,0,.05,.14,.05,10)
+		if(scanner){
+			hoop(dish,plasmaHot,0,0,.06,.193,.019,false,12)
+			pipe(mast,plasma,[[-.07,.02,0],[-.11,.22,-.02],[0,.36,-.11]],.026)
+			glow(dish,0xc65eff,0,0,.07,.93,.66)
 		}
 	}
+	if(has('missiles'))for(const s of sides){
+		box(body,iron,s*.83,2.36,-.21,.43,.12,.44)
+		const pod=group(body,s*.94,2.6,-.21)
+		pod.rotation.x=-.3
+		box(pod,0x3c4048,0,0,0,.38,.26,.59,.04)
+		box(pod,red,0,.14,0,.34,.04,.48)
+		for(const x of [-.09,.09]){
+			disc(pod,black,x,0,.3,.086,.12,8)
+			disc(pod,bright(0xffad3e),x,0,.367,.052,.032,8)
+		}
+	}
+	return back-(has('burner')?.9:.67)
 }
 
 function muffler(g,x,y,z,s,length,thick){
@@ -189,7 +143,7 @@ function makeGun(p,id,level,paint,sideSign,yOff,zOff,energy){
 	const gun=group(p,0,yOff,zOff)
 	const color=energy?[0xd97eff,0xf48cff,0xb382ff,0xcf7dff][id]:[0xffd67a,0xffaf38,0xffc268,0xff8a35][id]
 	const light=energy?bright(color):black
-	const size=.88+.125*level
+	const size=.94+.035*level
 	gun.scale.set(size,size,.95+.07*level)
 	disc(gun,iron,0,0,.21,.36,.92,10)
 	disc(gun,energy?0x3a2f46:(id===2?0x4c6f7d:olive),0,0,.36,.37,.7,10)
@@ -252,12 +206,18 @@ function makeGun(p,id,level,paint,sideSign,yOff,zOff,energy){
 		for(const s of sides)box(gun,plasma,s*.29,.15,1.14,.078,.074,.96)
 		disc(gun,plasmaHot,0,0,.77,.285,.07,10)
 	}
-	if(level>0){
-		box(gun,paint,0,-.31,.46,.62,.21,.64)
-		chevrons(gun,0,-.33,.8,.49,.11)
+	// Scope on the receiver, feed drum on the outboard side. Both follow recoil.
+	if(level&1){
+		box(gun,black,0,.45,.72,.19,.1,.37)
+		disc(gun,iron,0,.53,.77,.09,.56,10)
+		disc(gun,energy?plasmaHot:bright(0x7dedff),0,.53,1.06,.068,.03,10)
 	}
-	if(level>=2)for(const s of sides)box(gun,iron,s*.34,.22,.93,.11,.22,.8)
-	if(level===3)for(let i=0;i<4;i++)box(gun,brass,sideSign*.37,.26,.05+i*.135,.13,.31,.09)
+	if(level&2){
+		hub(gun,iron,sideSign*.42,-.075,.29,.228,.29,12)
+		for(const x of [.38,.49,.57])hub(gun,energy?plasma:brass,sideSign*x,-.075,.29,.239,.035,12)
+		hub(gun,black,sideSign*.595,-.075,.29,.139,.057,8)
+	}
+	if(energy)pipe(gun,plasma,[[sideSign*.22,.29,.1],[sideSign*.32,.275,.35],[sideSign*.31,.24,.67]],.028)
 	bake(gun)
 	const tip=group(gun,0,0,length+.12)
 	if(energy)glow(tip,color,0,0,0,.95,.68)
@@ -266,7 +226,7 @@ function makeGun(p,id,level,paint,sideSign,yOff,zOff,energy){
 
 // Heavy junkyard hydraulic wrecking fist mounted when an arm has no gun (-1)!
 // Built in two telescoping assemblies: outer cylinder `sleeve` + inner chrome piston `ram` that shoots straight out on punch.
-function makeFist(p,sideSign,yOff,zOff,paint,chassis,energy){
+function makeFist(p,sideSign,yOff,zOff,paint,chassis,energy,hammer){
 	const fist=group(p,0,yOff,zOff)
 	const sleeve=group(fist)
 	disc(sleeve,iron,0,0,.23,.31,.94,10)
@@ -274,6 +234,15 @@ function makeFist(p,sideSign,yOff,zOff,paint,chassis,energy){
 	for(const z of [-.08,.58])disc(sleeve,black,0,0,z,.36,.08,10)
 	disc(sleeve,steel,0,0,.68,.25,.07,10)
 	for(const s of sides)rod(sleeve,iron,[s*.2,.14,-.22],[s*.2,.14,.68],.072)
+	if(hammer){
+		disc(sleeve,red,sideSign*.33,.09,.22,.119,.74,10)
+		for(const z of [-.06,.47])hoop(sleeve,brass,sideSign*.33,.09,z,.12,.024,false,10)
+		pipe(sleeve,energy?plasma:black,[[sideSign*.33,.09,.58],[sideSign*.32,.26,.58],[0,.34,.48]],.038)
+	}
+	if(energy){
+		for(const z of [0,.23,.47])hoop(sleeve,plasma,0,0,z,.343,.022,false,10)
+		glow(sleeve,0xc95bff,0,.28,.23,.81,.6)
+	}
 	bake(sleeve)
 
 	const ram=group(fist)
@@ -283,7 +252,7 @@ function makeFist(p,sideSign,yOff,zOff,paint,chassis,energy){
 	// Heavy armored knuckle block + hazard chevron bumper + 4 iron Wrecking Knuckles!
 	plate(ram,rust,0,0,.86,.66,.46,.46,.08)
 	chevrons(ram,0,.24,.88,.54,.1)
-	plate(ram,ochre,0,-.02,1.12,.72,.48,.28,.07)
+	plate(ram,hammer?red:ochre,0,-.02,1.12,hammer?.84:.72,hammer?.61:.48,.28,.07)
 	for(let k=-1.5;k<=1.5;k+=1){
 		box(ram,energy?plasmaHot:iron,k*.165,-.02,1.28,.13,.38,.18,.03)
 		disc(ram,energy?plasma:steel,k*.165,.06,1.37,.055,.06,6)
@@ -331,15 +300,15 @@ function buildArm(body,sideSign,x,Y,chassis,paint,armor,gunLevel,armWeaponId,mod
 	hub(strut,black,0,drop,.34,.22,.36,8)
 	rod(strut,silver,[sideSign*.16,-.02,.46],[sideSign*.16,drop+.07,.68],.058)
 	rod(strut,rust,[sideSign*.16,-.02,.46],[sideSign*.16,drop+.52,.6],.092)
-	pipe(strut,mods.weapon&&armWeaponId>=0?plasma:black,[
+	pipe(strut,(armWeaponId<0?mods.core:mods.weapon)?plasma:black,[
 		[0,.11,-.22],[sideSign*.34,-.02,-.44],[sideSign*.46,drop+.24,.05],[sideSign*.26,drop+.05,.65]
 	],.05)
 	bake(strut)
 
 	const elbow=group(pivot,0,drop,.34)
 	const mount=armWeaponId>=0
-		?{ram:null,...makeGun(elbow,armWeaponId,gunLevel,paint,sideSign,0,-.02,mods.weapon)}
-		:makeFist(elbow,sideSign,0,0,paint,chassis,mods.weapon||mods.core)
+		?{ram:null,...makeGun(elbow,armWeaponId,armWeaponId===3?0:gunLevel,paint,sideSign,0,-.02,mods.weapon)}
+		:makeFist(elbow,sideSign,0,0,paint,chassis,mods.weapon||mods.core,mods.modules?.includes('hammer'))
 
 	return {pivot,elbow,sideSign,baseZ:-.18,baseY:Y,...mount}
 }
@@ -351,7 +320,7 @@ export function mech(parent,arms=[-1,-1],levels={},legs=0,chassis=0,mods={}){
 	const root=group(parent),body=group(root)
 	// mods.tint = co-op player colour: tints the chassis paint so co-op partners drive distinct-coloured mechs.
 	const paint=mods.tint!=null?tintedPaint(paints[chassis],mods.tint):paints[chassis]
-	const x=[1.54,1.72,1.65][chassis]
+	const x=[1.58,1.86,1.91][chassis]
 	const base=undercarriage(root,legs,chassis,strength,drive,mods.drive,paint)
 	shadow(root,0,0,legs===3||legs===4?4.9:4.45,legs===3||legs===4?4.2:3.55,.76)
 	body.position.y=base.stance
@@ -359,20 +328,16 @@ export function mech(parent,arms=[-1,-1],levels={},legs=0,chassis=0,mods={}){
 	cyl(body,black,0,.13,0,.65,.31,.78,12)
 	cyl(body,steel,0,.28,0,.8,.09,.78,12)
 	cab(body,chassis,paint,mods)
-	moduleParts(body,chassis,mods)
-	const stacks=sides.map(s=>muffler(body,s*(chassis===1?.86:.66),1.48,-.96,s,s>0?1.26:1.08,.096))
-	reactor(body,x,chassis,mods)
-
+	const thrusterZ=moduleParts(body,chassis,mods)
+	const stacks=sides.map(s=>muffler(body,s*1.18,1.53,-.95,s,s>0?1.15:1.02,.086))
 	const Y=chassis===2?1.4:1.56
 	for(const s of sides){
 		const X=s*x
+		rod(body,iron,[s*.66,1.57,-.72],[s*1.18,1.57,-.95],.078)
 		if(magnet){
-			const zp=-.82
-			box(body,iron,X,.93,-.5,.18,.17,.58)
-			rod(body,black,[X,1.5,-.34],[X,1.06,zp],.075)
-			cyl(body,red,X,.84,zp,.16,.61,.16,9)
-			for(const h of [.63,1.05])cyl(body,black,X,h,zp,.18,.076,.18,9)
-			if(magnet>1)hoop(body,brass,X,.84,zp,.225,.05,true,12)
+			rod(body,iron,[X,1.48,-.39],[X,1.06,-.88],.085)
+			cyl(body,red,X,.89,-.88,.156,.47,.156,9)
+			hoop(body,brass,X,.79,-.88,.17,.038,true,12)
 		}
 	}
 	bake(body)
@@ -384,16 +349,18 @@ export function mech(parent,arms=[-1,-1],levels={},legs=0,chassis=0,mods={}){
 	// ROOF SENTRY TURRET: separate rotating pivot (kept out of the baked body so it can track aliens 360°).
 	let turret=null
 	if((mods.modules||[]).includes('turret')){
-		turret=group(body,0,2.44,-.44)
+		turret=group(body,0,2.43,-.06)
+		cyl(turret,iron,0,.18,0,.16,.36,.19,10)
+		pipe(turret,plasma,[[-.14,.035,.13],[-.17,.3,.06],[0,.4,.04]],.027)
 		cyl(turret,0x2c2a34,0,.02,0,.2,.16,.22,12)
 		hoop(turret,brass,0,.1,0,.21,.035,true,14)
-		const head=group(turret,0,.2,0)
+		const head=group(turret,0,.405,0)
 		box(head,0x3a3f4a,0,.08,0,.28,.2,.3,.05)
-		box(head,steel,0,.1,.34,.13,.13,.58,.035)
-		box(head,black,0,.1,.66,.09,.09,.22,.03)
-		box(head,bright(0xffd76a),0,.2,.05,.1,.05,.18,.02)
+		box(head,steel,0,.1,.315,.13,.13,.39,.035)
+		box(head,black,0,.1,.55,.1,.1,.15,.03)
+		box(head,plasmaHot,0,.2,.05,.1,.05,.18,.02)
 		cyl(head,black,.17,.08,0,.07,.08,.07,8)
-		glow(head,0xffd98a,0,.1,.82,.72,.55)
+		glow(head,0xcc63ff,0,.2,.1,.69,.55)
 	}
 
 	const leftArm=buildArm(body,-1,x,Y,chassis,paint,armor,gun,leftId,mods)
@@ -428,8 +395,7 @@ export function mech(parent,arms=[-1,-1],levels={},legs=0,chassis=0,mods={}){
 	}
 
 	const primary=rightArm.isGun?rightArm:leftArm
-	const thrusterZ=(mods.modules||[]).includes('burner')?-1.47:-1.37
-	const thrusters=[new T.Vector3(-.5,1.02,thrusterZ),new T.Vector3(.5,1.02,thrusterZ)]
+	const thrusters=[new T.Vector3(-.47,1.02,thrusterZ),new T.Vector3(.47,1.02,thrusterZ)]
 	return {
 		root,body,base,stacks,thrusters,turret,driver,
 		leftArm,rightArm,arms:armList,poseArms,

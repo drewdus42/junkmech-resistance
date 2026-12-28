@@ -126,13 +126,13 @@ export function makeBases(scene,add){
 			structures.push(o);base.parts.push(o)
 			return o
 		}
-		// Tripled base alien structure & shield pillar HP!
-		base.core=part('core',core,0,0,2.18,1260+330*tier,5.02)
+		// Shorter first siege, then scale toward the deep-island garrisons.
+		base.core=part('core',core,0,0,2.18,740+320*tier,5.02)
 		for(let i=0;i<4;i++){
 			const a=i*PI*.5+.21
-			base.pillars.push(part('pillar',pillar,a,radius,1.031,261+63*tier,4.21))
-			if(i%2===0||tier===3&&i===3)base.guns.push(part('turret',turret,a+.6,7.47,1.476,336+72*tier,3.53))
-			else part('hatchery',nursery,a+.642,7.25,1.906,477+51*tier,3.87)
+			base.pillars.push(part('pillar',pillar,a,radius,1.031,155+65*tier,4.21))
+			if(i%2===0||tier===3&&i===3)base.guns.push(part('turret',turret,a+.6,7.47,1.476,185+65*tier,3.53))
+			else part('hatchery',nursery,a+.642,7.25,1.906,245+75*tier,3.87)
 		}
 	}
 	function update(player,t,max){

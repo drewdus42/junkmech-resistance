@@ -19,16 +19,16 @@ export const bagCount=b=>materialKeys.reduce((n,k)=>n+(b?.[k]||0),0)
 
 // Base weapon damages halved; you can assemble up to 2 guns and mount one on each arm!
 export const guns=[
-	{name:'Rivet gun',desc:'Fast, accurate ballistic rivets',cost:{metal:8,wood:3,wires:5,battery:1},damage:6.5,delay:.164,pellets:1,color:0xffd475,speed:31,range:16},
-	{name:'Twin pipes',desc:'Five heavy buckshot pellets',cost:{metal:11,wood:6,wires:6,glass:2,battery:2},damage:7.5,delay:.6,pellets:5,color:0xffad31,speed:27,range:10},
-	{name:'Slug rifle',desc:'High-caliber armor-piercing cannon',cost:{metal:16,wires:9,glass:6,battery:4},damage:31.5,delay:.795,pellets:1,color:0xffbd63,speed:44,range:22},
-	{name:'Flamethrower',desc:'Close-range cone of burning gel · unlimited fuel, no ammo',cost:{metal:10,wires:4,glass:2,gas:4,battery:2},damage:1.7,delay:.075,pellets:5,color:0xff8a2b,speed:15.5,range:7.4,flame:true,spread:.15}
+	{name:'Rivet gun',desc:'Fast, accurate ballistic rivets',cost:{metal:5,wood:1,wires:3,battery:1},damage:6.5,delay:.164,pellets:1,color:0xffd475,speed:31,range:16},
+	{name:'Twin pipes',desc:'Five heavy buckshot pellets',cost:{metal:8,wood:3,wires:4,glass:2,battery:2},damage:7,delay:.62,pellets:5,color:0xffad31,speed:27,range:10},
+	{name:'Slug rifle',desc:'High-caliber armor-piercing cannon',cost:{metal:12,wires:7,glass:4,battery:3},damage:34,delay:.8,pellets:1,color:0xffbd63,speed:44,range:22},
+	{name:'Flamethrower',desc:'Close-range cone of burning gel · unlimited fuel, no ammo',cost:{metal:10,wires:4,glass:2,gas:4,battery:2},damage:1.2,delay:.08,pellets:5,color:0xff8a2b,speed:15.5,range:7.4,flame:true,spread:.15}
 ]
 export const energyGuns=[
-	{name:'Pulse repeater',desc:'Rapid violet plasma bolts',damage:9.5,delay:.135,pellets:1,color:0xd57aff,speed:38,range:19},
-	{name:'Plasma scatter',desc:'Seven superheated plasma bolts',damage:8.5,delay:.56,pellets:7,color:0xf288ff,speed:32,range:14},
-	{name:'Ion lance',desc:'Pierces the entire firing line',damage:49,delay:.734,pellets:1,color:0xad83ff,speed:57,range:26},
-	{name:'Plasma flamer',desc:'Violet ion flames that bathe everything in a wide cone',damage:2.1,delay:.07,pellets:5,color:0xd57aff,speed:16,range:8,flame:true,spread:.15}
+	{name:'Pulse repeater',desc:'Rapid violet plasma bolts',damage:8.5,delay:.145,pellets:1,color:0xd57aff,speed:38,range:19},
+	{name:'Plasma scatter',desc:'Seven superheated plasma bolts',damage:7,delay:.59,pellets:7,color:0xf288ff,speed:32,range:14},
+	{name:'Ion lance',desc:'Pierces the entire firing line',damage:48,delay:.75,pellets:1,color:0xad83ff,speed:57,range:26},
+	{name:'Plasma flamer',desc:'Violet ion flames that bathe everything in a wide cone',damage:1.55,delay:.075,pellets:5,color:0xd57aff,speed:16,range:8,flame:true,spread:.15}
 ]
 export const infusions=[
 	{key:'weapon',name:'Energy core',cost:6,desc:'Unlock the energy version of every gun & plasma fists'},
@@ -41,26 +41,58 @@ export const infusions=[
 export const modules=[
 	{key:'radio',name:'Salvage radio',desc:'Alerts you when survivors are in danger and points to them at screen edge',cost:{metal:3,wires:2,battery:1}},
 	{key:'boost',name:'Boost thrusters',desc:'Installs rear thrusters and unlocks Space / boost button to dash',cost:{metal:5,wires:3,battery:2}},
-	{key:'burner',name:'Afterburner chamber',desc:'+50% boost duration',cost:{metal:6,wires:3,battery:2}},
-	{key:'economizer',name:'Fuel economizer',desc:'-30% Gas burned driving, sprinting and boosting',cost:{metal:5,wood:2,wires:3,battery:2}},
-	{key:'hammer',name:'Hydraulic hammer',desc:'+60% Wrecking Fist punch damage',cost:{metal:6,wood:3,wires:2,battery:1}},
-	{key:'sight',name:'Optic barrel kit',desc:'+35% weapon damage and +12% range',cost:{metal:4,wires:2,glass:3}},
-	{key:'feeder',name:'Autoloader coil',desc:'+30% weapon damage and +15% fire rate',cost:{metal:5,wires:4,battery:3}},
-	{key:'plating',name:'Timber & door armor',desc:'+25 max hull armor',cost:{metal:5,wood:5,glass:2},hp:25},
-	{key:'cage',name:'Reinforced roll-cage',desc:'+30 max hull and 12% less damage taken',cost:{metal:8,wood:3,glass:3},hp:30},
+	{key:'burner',needs:'boost',name:'Afterburner chamber',desc:'+50% boost duration',cost:{metal:6,wires:3,battery:2}},
+	{key:'economizer',needs:'tank',name:'Fuel economizer',desc:'-30% Gas burned driving, sprinting and boosting',cost:{metal:5,wood:2,wires:3,battery:2}},
+	{key:'hammer',name:'Hydraulic hammer',desc:'+45% Wrecking Fist punch damage',cost:{metal:5,wood:2,wires:2,battery:1}},
+	{key:'sight',name:'Optic barrel kit',desc:'+15% damage and +12% range on non-flame guns',cost:{metal:4,wires:2,glass:3}},
+	{key:'feeder',name:'Autoloader coil',desc:'+15% rate on non-flame guns',cost:{metal:5,wires:4,battery:3}},
+	{key:'plating',name:'Timber & door armor',desc:'+25 max hull armor',cost:{metal:6,wood:4,glass:2},hp:25},
+	{key:'cage',needs:'plating',name:'Reinforced roll-cage',desc:'+30 max hull and 12% less damage taken',cost:{metal:11,wood:4,glass:3},hp:30},
 	{key:'servos',name:'Overdrive servos',desc:'+20% walk speed and faster boost recharge',cost:{metal:4,wires:4,battery:3}},
-	{key:'rig',name:'Cargo & magnet rig',desc:'+14 cargo room and +3 m pickup/scavenge reach',cost:{metal:4,wood:5,wires:3,battery:2},cap:14},
-	{key:'tank',name:'Aux fuel drum',desc:'+60 max fuel tank and 22% less gas burned',cost:{metal:5,wood:2},fuel:60},
+	{key:'rig',name:'Cargo & magnet rig',desc:'+14 cargo room and +3 m pickup and +1.5 m scavenge reach',cost:{metal:5,wood:3,wires:3,battery:1},cap:14},
+	{key:'tank',name:'Aux fuel drum',desc:'+60 max fuel tank and 22% less gas burned',cost:{metal:6,wood:2,wires:2},fuel:60},
 	{key:'headlights',name:'Twin headlights',desc:'Mounts twin lamps on the cab · lights up the trail at night',cost:{metal:4,wires:2,glass:3,battery:1}},
-	{key:'shield',name:'Flux shield emitter',desc:'40 HP energy shield · restarts 10 s after its HP runs out',cost:{metal:8,wires:6,glass:4,battery:5}},
+	{key:'shield',requires:'scientist',name:'Flux shield emitter',desc:'40 HP energy shield · restarts 10 s after its HP runs out',cost:{metal:8,wires:6,glass:4,battery:5}},
 	// Crystal-powered modules: built at the Modules bench once the Scientist is rescued; cost Alien Crystals + parts.
-	{key:'scanner',name:'Xeno scanner',desc:'Reveals aliens as purple dots on the island map and minimap · +50 m detection radius',cost:{metal:10,wires:8,glass:5,battery:4},crystals:6,requires:'scientist'},
-	{key:'follow',name:'Command uplink',desc:'When you exit, the mech follows you on foot and defends you automatically',cost:{metal:18,wires:12,glass:4,battery:6},crystals:10,requires:'scientist'},
-	{key:'recall',name:'Return beacon',desc:'Teleports you and the mech back to the Junkyard · 5 minute recharge',cost:{metal:16,wires:14,glass:6,battery:8},crystals:15,requires:'scientist'},
-	{key:'turret',name:'Roof sentry turret',desc:'Auto-aims and fires 360° around the mech at nearby aliens · pistol-level damage',cost:{metal:20,wires:10,glass:6,battery:8},crystals:14,requires:'scientist'},
-	{key:'radar',name:'Long-range radar',desc:'Extends map & minimap detection radius around the mech by +120 m',cost:{metal:10,wires:8,glass:4,battery:4}},
-	{key:'missiles',name:'Missile salvo',desc:'Fires a salvo of 4 missiles that launch upward, curve down onto your aim point and explode in an area · 12 s recharge',cost:{metal:18,wires:10,glass:5,battery:8,gas:4}}
+	{key:'scanner',needs:'radar',name:'Xeno scanner',desc:'Reveals aliens as purple dots on the island map and minimap · +50 m detection radius',cost:{metal:5,wires:4,glass:3,battery:2},crystals:4,requires:'scientist'},
+	{key:'follow',needs:'radio',name:'Command uplink',desc:'When you exit, the mech follows you on foot and defends you automatically',cost:{metal:10,wires:8,glass:4,battery:4},crystals:7,requires:'scientist'},
+	{key:'recall',name:'Return beacon',desc:'Teleports you and the mech back to the Junkyard · 5 minute recharge',cost:{metal:12,wires:9,glass:5,battery:5},crystals:9,requires:'scientist'},
+	{key:'turret',name:'Roof sentry turret',desc:'Auto-aims and fires 360° around the mech at nearby aliens · pistol-level damage',cost:{metal:16,wires:9,glass:5,battery:6},crystals:10,requires:'scientist'},
+	{key:'radar',name:'Long-range radar',desc:'Extends map & minimap detection radius around the mech by +120 m',cost:{metal:6,wires:5,glass:3,battery:2}},
+	{key:'missiles',name:'Missile salvo',desc:'Fires a salvo of 4 missiles that launch upward, curve down onto your aim point and explode in an area · 12 s recharge',cost:{metal:15,wires:9,glass:4,battery:5,gas:4}}
 ]
+
+// One compatibility rule for the workshop, preview, saved games and live swaps.
+export function moduleLock(m,p){
+	if(m.requires&&!p.rescued.includes(m.requires))return 'Rescue the Scientist'
+	if(m.key==='shield'&&!p.infusions.shield)return 'Infuse Flux shield'
+	if(m.needs&&!p.equippedMods.includes(m.needs))return 'Equip '+modules.find(x=>x.key===m.needs).name
+	if(m.key==='hammer'&&!p.arms.includes(-1))return 'Free one arm for a fist'
+	if(['sight','feeder'].includes(m.key)&&!p.arms.some(id=>guns[id]&&!guns[id].flame))return 'Equip a rivet gun, twin pipes or slug rifle'
+	if(m.key==='servos'&&[2,4].includes(p.legs))return 'Fit jointed legs'
+	return ''
+}
+export function compatibleModules(p){
+	let equippedMods=[...new Set(p.equippedMods)]
+	for(;;){
+		const state={...p,equippedMods}
+		const valid=equippedMods.filter(k=>{
+			const m=modules.find(x=>x.key===k)
+			return m&&!moduleLock(m,state)
+		})
+		if(valid.length===equippedMods.length)return valid
+		equippedMods=valid
+	}
+}
+export function moduleLevels(list){
+	const has=k=>list.includes(k)
+	return {
+		gun:(has('sight')?1:0)+(has('feeder')?2:0),
+		armor:(has('plating')?1:0)+(has('cage')?2:0),
+		drive:has('servos')?2:0,
+		magnet:has('rig')?2:0
+	}
+}
 
 // Survivors trapped on rooftops around the town. Each unlocks a workshop discipline at the Junkyard.
 // On-foot intro: exact parts needed to assemble the starter mech from the Junkyard piles.
@@ -102,24 +134,32 @@ export const parts={
 	legs:[
 		{name:'Reverse-joint',cost:{},desc:'Lumbering heavy stride · 20% shorter boost cooldown',speed:.74,cooldown:.8,damage:1,ram:18,cap:0},
 		{name:'Quadruped',cost:{metal:7,wood:3,wires:3,battery:2},desc:'Fast wheel-strut walker (+20% speed)',speed:1.2,cooldown:1,damage:1,ram:20,cap:2},
-		{name:'Tank tracks',cost:{metal:11,wires:3,battery:3},desc:'30% less damage, double ram power, +6 cargo',speed:.8,cooldown:1,damage:.7,ram:38,cap:6},
-		{name:'Multi-leg crawler',cost:{metal:8,wires:4,battery:3},desc:'+10% speed and 15% less damage taken',speed:1.1,cooldown:.92,damage:.85,ram:26,cap:4},
+		{name:'Tank tracks',cost:{metal:13,wires:4,battery:3},desc:'24% less damage, double ram power, +6 cargo',speed:.8,cooldown:1,damage:.76,ram:38,cap:6},
+		{name:'Multi-leg crawler',cost:{metal:10,wires:5,battery:3},desc:'+10% speed and 15% less damage taken',speed:1.1,cooldown:.92,damage:.85,ram:26,cap:4},
 		{name:'Hover legs',cost:{metal:12,wires:6,glass:4,battery:3},desc:'Anti-grav hover skirt · +25% speed, glides and +2 cargo',speed:1.25,cooldown:.9,damage:.9,ram:22,cap:2,hover:true}
 	],
 	chassis:[
 		{name:'Scavenger',cost:{},desc:'+8 cargo room and +2 m pickup reach',speed:1,damage:1,rate:1,reach:2,cap:8},
-		{name:'Breaker',cost:{metal:9,wood:4,glass:3},desc:'25% less damage taken, +4 cargo room',speed:.9,damage:.75,rate:1,reach:0,cap:4},
-		{name:'Dynamo',cost:{metal:7,wires:6,glass:2,battery:4},desc:'25% faster attack & fire rate',speed:1,damage:1,rate:1.25,reach:0,cap:0}
+		{name:'Breaker',cost:{metal:9,wood:4,glass:3},desc:'20% less damage taken, +4 cargo room',speed:.9,damage:.8,rate:1,reach:0,cap:4},
+		{name:'Dynamo',cost:{metal:10,wires:7,glass:3,battery:4},desc:'18% faster attack & fire rate',speed:1,damage:1,rate:1.18,reach:0,cap:0}
 	]
 }
 
 export const fieldRepairCost={metal:2,wood:1}
 export const yardRepairCost={metal:2}
 
-// Tripled base alien HP: Warden 129, Harrier 93, Crusher 321, Hound 66
-const stats=[ // hull, speed, radius, damage
-	[129,2.49,.63,10],[93,3.59,.54,9],[321,2.24,.838,17],[66,4.08,.52,8]
+// Hull, speed, collision radius and contact damage. A starter Hound takes
+// five punches. Base defenders scale separately from roaming patrols.
+const stats=[
+	[102,2.55,.63,9],[72,3.65,.54,7],[310,2.55,.86,16],[50,4.08,.52,7]
 ]
+export const dropsCrystal=e=>e.k===2||!!e.elite||e.tier>=2
+const armored=e=>e.k===2||e.k===0&&dropsCrystal(e)
+function enemyStats(k,tier,guard){
+	const [hp,speed,r,damage]=stats[k]
+	const rank=guard?tier:Math.min(2,tier)*.46
+	return {max:Math.ceil(hp*(1+.19*rank)),speed:speed+.12*rank,r,damage:damage+Math.floor(1.4*rank)}
+}
 // Saves live in slots (see saves.js); these helpers read/write the active slot unless another slot is passed.
 export function clearSave(slot=getActiveSlot()){try{localStorage.removeItem(slotKey(slot))}catch{}}
 
@@ -145,8 +185,8 @@ function rollYield(kind,careful,rng,fuelCans=4){
 	const out=[]
 	if(kind==='car'){
 		if(careful){
-			out.push('gas','metal','wires',rng()<.6?'glass':'metal',rng()<.72?'battery':'metal')
-			if(rng()<.55)out.push('gas')
+			out.push('gas','metal','metal','wires',rng()<.7?'glass':'metal',rng()<.62?'battery':'wires')
+			if(rng()<.2)out.push('gas')
 		}else{
 			out.push('metal')
 			if(rng()<.5)out.push(pick(['metal','wires','glass']))
@@ -154,13 +194,13 @@ function rollYield(kind,careful,rng,fuelCans=4){
 		}
 	}else if(kind==='appliance'){
 		if(careful){
-			out.push('metal','wires',pick(['battery','glass']),pick(['wires','battery','wood']))
+			out.push('metal','wires','wood',pick(['battery','glass']),pick(['wires','battery','glass']))
 		}else{
 			out.push(pick(['metal','wires']))
 		}
 	}else if(kind==='container'){
 		if(careful){
-			out.push('metal','metal','wood','wires','battery',pick(['gas','glass','battery']))
+			out.push('metal','metal','metal','wood','wood','wires','battery',pick(['gas','glass','battery']))
 		}else{
 			out.push('metal','wood',pick(['metal','wires']))
 		}
@@ -181,14 +221,7 @@ function rollYield(kind,careful,rng,fuelCans=4){
 			for(let i=0;i<Math.max(1,Math.ceil(fuelCans/4));i++)out.push('gas')
 		}
 	}else if(kind==='station'){
-		// Town gas stations: a whole fuel reserve! Careful scavenging drains LOTS of Gas cans plus station parts.
-		if(careful){
-			out.push('metal','metal','wires','glass','battery')
-			for(let i=0;i<Math.max(8,fuelCans);i++)out.push('gas')
-		}else{
-			out.push('metal','wires','glass')
-			for(let i=0;i<Math.max(2,Math.ceil(fuelCans/4));i++)out.push('gas')
-		}
+		return Array(careful?Math.max(8,fuelCans):Math.max(2,Math.ceil(fuelCans/4))).fill('gas')
 	}else if(kind==='barricade'){
 		out.push(rng()<.55?'wood':'metal')
 	}else if(kind==='tree'){
@@ -245,15 +278,15 @@ export function simulation(map,emit=()=>{}){
 	const SHIELD_HP=40, SHIELD_RESTART=10, SHIELD_REGEN_DELAY=4
 	// On-foot survivor, pistol, repair, recall & sentry tuning.
 	const PLAYER_MAX=100
-	const PLAYER_PISTOL={damage:9,delay:.24,speed:36,range:15,color:0xffe08a}
-	const REPAIR_RATE={metal:.16,wires:.12,wood:.10}
-	const REPAIR_START_TIME=1.2, REPAIR_TIME_PER_HP=.11
+	const PLAYER_PISTOL={damage:7,delay:.29,speed:36,range:15,color:0xffe08a}
+	const REPAIR_RATE={metal:.12,wires:.075,wood:.06}
+	const REPAIR_START_TIME=1.2, REPAIR_TIME_PER_HP=.095
 	const TURRET={range:15,delay:.34,damage:8,speed:34,shotLife:15/34}
 	const RECALL_COOLDOWN=300
 	// On-foot interaction circle around the mech: inside this radius you can board the mech or repair it.
 	const MECH_INTERACT_RADIUS=3.8
 	// Missile salvo module: aims where the mech is aiming, arcs up and crashes down with an area blast.
-	const MISSILE={count:4,cooldown:12,aimDist:16,flight:1.15,stagger:.1,radius:4.8,damage:55}
+	const MISSILE={count:4,cooldown:12,aimDist:16,flight:1.15,stagger:.1,radius:4.8,damage:46}
 	// No ranged aliens (Wardens k=0 / Harriers k=1) spawn in the starter city zone around the Junkyard.
 	const STARTER_CITY_RADIUS=140
 	// Map/minimap detection: yellow scrap dots (and scanner alien dots) only show within this radius around the mech.
@@ -266,18 +299,33 @@ export function simulation(map,emit=()=>{}){
 		return r
 	}
 
-	function syncStats(){
+	function syncStats(announce=false,fresh=false){
+		for(const slot of ['legs','chassis']){
+			const part=parts[slot][p[slot]]
+			if(!part||!p.assembled[slot].includes(p[slot])||!p.rescued.includes('engineer')||(part.hover&&!p.infusions.hover))p[slot]=0
+		}
+		const copies=[...p.gunCounts]
+		p.arms=p.arms.map(id=>{
+			if(!guns[id]||!p.rescued.includes('weapons')||!(copies[id]>0))return -1
+			copies[id]--
+			return id
+		})
+		if(!p.infusions.weapon)p.energy=false
+		const previous=p.equippedMods
+		p.equippedMods=compatibleModules({...p,equippedMods:previous.filter(k=>p.assembled.modules.includes(k))})
 		const has=k=>p.equippedMods.includes(k)
-		p.levels.gun=(has('sight')?1:0)+(has('feeder')?2:0)
-		p.levels.armor=(has('plating')?1:0)+(has('cage')?2:0)
-		p.levels.drive=has('servos')?2:0
-		p.levels.magnet=(has('rig')?2:0)+(has('tank')&&!has('rig')?1:0)
+		if(announce){
+			const removed=modules.filter(m=>previous.includes(m.key)&&!has(m.key))
+			if(removed.length)notify('Unequipped · '+removed.map(m=>m.name).join(', '))
+		}
+		p.levels=moduleLevels(p.equippedMods)
 		const targetMax=50+(has('plating')?25:0)+(has('cage')?30:0)
-		if(targetMax>p.max)p.hp+=targetMax-p.max
+		// Only new armor supplies fresh hull. Cycling owned gear cannot repair damage.
+		if(fresh&&targetMax>p.max)p.hp+=targetMax-p.max
 		p.max=targetMax
 		p.hp=Math.min(p.hp,p.max)
 		const targetFuel=100+(has('tank')?60:0)
-		if(targetFuel>p.maxFuel)p.fuel+=targetFuel-p.maxFuel
+		if(fresh&&targetFuel>p.maxFuel)p.fuel+=targetFuel-p.maxFuel
 		p.maxFuel=targetFuel
 		p.fuel=Math.min(p.fuel,p.maxFuel)
 		const targetShield=has('shield')?SHIELD_HP:0
@@ -324,6 +372,7 @@ export function simulation(map,emit=()=>{}){
 		exitMech,enterMech,recall,missileSalvo,
 		cargoMax,cargoUsed,totalParts,canAfford,guardCount,
 		unlocked:key=>p.rescued.includes(key),
+		get guestWorld(){return !!guestSessionId},
 		get coopRole(){return coopRole},
 		setNetSender:fn=>{netSend=fn||(()=>{})},
 		setCoopRole:(role,id)=>{coopRole=role||'none';myPeerId=id||'host'},
@@ -440,7 +489,7 @@ export function simulation(map,emit=()=>{}){
 	function save(){
 		if(p.montage>0||p.cinematic>0)return false
 		// Guest co-op sessions save ONLY the guest's own loadout & inventory under the session key, never overwriting single-player!
-		if(coopRole==='guest'){
+		if(guestSessionId||coopRole==='guest'){
 			if(!guestSessionId)return false
 			try{
 				localStorage.setItem('junkmech.coop.guest.'+guestSessionId,JSON.stringify({
@@ -490,9 +539,19 @@ export function simulation(map,emit=()=>{}){
 	}
 
 	function start(data=null){
+		guestSessionId=''
 		hasStarted=true
+		// Switching slots must clear depleted props before restoring that slot's world.
+		for(const o of map.destructibles||[]){
+			o.hp=o.max;o.dead=false;o.m.visible=true
+			if(o.ruin)o.ruin.visible=false
+		}
 		enemies.length=0;shots.length=0;missiles.length=0;loot.length=0;npcs.length=0;recentDeadEids.length=0
 		nextEid=1;nextLid=1
+		if(!data?.p){
+			for(const o of map.structures||[]){o.dead=false;o.hp=o.max}
+			for(const b of map.bases){syncBase(b);b.clock=4}
+		}
 		if(data&&typeof data==='object'&&data.p){
 			const dp=data.p
 			const migratedCounts=guns.map((_,i)=>Array.isArray(dp.gunCounts)?(dp.gunCounts[i]||0):0)
@@ -570,7 +629,8 @@ export function simulation(map,emit=()=>{}){
 			// Once a mech exists the Junkyard intro piles are gone for good (on foot or driving).
 			if(p.hasMech)for(const o of map.introPiles||[]){o.dead=true;o.hp=0;o.m.visible=false}
 			map.structures.forEach((o,i)=>{
-				o.hp=data.structures?.[i]??o.max;o.dead=o.hp<=0
+				const prev=data.structures?.[i]??o.max
+				o.hp=Math.min(o.max,prev);o.dead=o.hp<=0
 			})
 			for(const b of map.bases){syncBase(b);b.clock=data.clocks?.[b.id]??4}
 			for(const l of data.loot||[]){
@@ -581,7 +641,8 @@ export function simulation(map,emit=()=>{}){
 			for(const e of (data.enemies||[]).filter(x=>!x.dead)){
 				const eid=e.eid||nextEid++
 				if(eid>=nextEid)nextEid=eid+1
-				enemies.push({...e,eid})
+				const next=enemyStats(e.k,e.tier||0,e.baseId>=0)
+				enemies.push({...e,eid,...next,hp:next.max*clamp(e.hp/(e.max||next.max),0,1)})
 			}
 			npcs.length=0
 			if(Array.isArray(data.npcs))for(const s of data.npcs)if(s&&survivorRoles[s.key]&&siteByKey(s.key))npcs.push(makeNpc(s.key,s))
@@ -647,16 +708,14 @@ export function simulation(map,emit=()=>{}){
 	function spawn(x,z,k,base=null){
 		// Starter city around the Junkyard is a no-ranged-alien zone: random Wardens (k=0) / Harriers (k=1) become Hounds.
 		if(!base&&k<2&&Math.hypot(x,z)<STARTER_CITY_RADIUS)k=3
-		let [hp,speed,r,damage]=stats[k]
+		// Give a fresh frame room to collect a radio and armor before the first heavy.
+		if(!base&&k===2&&distance(home,{x,z})<36)k=3
+
 		if(inYard(x,z)||(!base&&map.bases.some(b=>distance(b,{x,z})<25)))return false
 		const tier=base?.tier??(Math.hypot(x,z)>280?2:Math.hypot(x,z)>140?1:0)
-		if(base){
-			hp=Math.ceil(hp*(1+.164*base.tier))
-			damage+=base.tier
-			speed+=.13*base.tier
-		}
-		// Higher-level aliens (heavy Crushers k===2 and Tier 2+ elite Wardens) carry 1 alien crystal!
-		const elite=k===2||(k===0&&tier>=2)
+		const {max:hp,speed,r,damage}=enemyStats(k,tier,!!base)
+		// Heavy Crushers and Tier 2+ patrols carry 1 alien crystal!
+		const elite=dropsCrystal({k,tier})
 		if(inland(x,z)<3||distance(home,{x,z})<8||map.blocks.some(ob=>!ob.dead&&Math.abs(ob.x-x)<8&&Math.abs(ob.z-z)<8&&overlap(ob,{x,z},r)))return
 		enemies.push({eid:nextEid++,x,z,k,tier,elite,baseId:base?.id??-1,hp,max:hp,speed,r,damage,t:rng(0,TAU),yaw:rng(0,TAU),reload:rng(.57,2),flash:0,stun:0})
 		return true
@@ -692,7 +751,7 @@ export function simulation(map,emit=()=>{}){
 
 	function ensureGuards(site){
 		if(guardCount(site.key))return
-		const kinds=[3,3,1,0,3,1]
+		const kinds=site.key==='weapons'?[3,3,3,3]:[3,3,1,0,3,1]
 		for(let i=0;i<kinds.length;i++){
 			const k=kinds[i],[hp,speed,r,damage]=stats[k]
 			for(let tries=0;tries<10;tries++){
@@ -903,7 +962,7 @@ export function simulation(map,emit=()=>{}){
 	}
 
 	function canSiphonWhenFull(item){
-		return p.fuel<p.maxFuel-.5&&(item?.propKind==='car'||item?.propKind==='tank'||item?.propKind==='station')
+		return item?.propKind==='vein'||p.fuel<p.maxFuel-.5&&(item?.propKind==='car'||item?.propKind==='tank'||item?.propKind==='station')
 	}
 
 	function setScavengeHold(active){
@@ -959,6 +1018,13 @@ export function simulation(map,emit=()=>{}){
 		return {x:o.x+dx/d*push,z:o.z+dz/d*push}
 	}
 
+	function collectVein(o){
+		p.crystals+=o.crystalYield
+		emit('sfx',{kind:'crystal'})
+		notify('+'+o.crystalYield+' Alien Crystal'+(o.crystalYield===1?'':'s'))
+		hit(o,0xdc86ff,18)
+	}
+
 	function completeScavenge(o){
 		o.dead=true;o.hp=0
 		map.destroyProp?.(o,false)
@@ -969,6 +1035,12 @@ export function simulation(map,emit=()=>{}){
 		p.scavengeProgress=0
 		p.scavengeHold=false
 		emit('sfx',{kind:'salvage',arg:o.propKind})
+		if(o.propKind==='vein'){
+			// The host awards a contested node to the first player to finish.
+			if(coopRole!=='guest')collectVein(o)
+			updateNear();save()
+			return
+		}
 		const items=o.yield?[...o.yield]:rollYield(o.propKind||'car',true,rng,o.fuelCans)
 		const loaded={}
 		let spilled=0,pouredFuel=0,gasCans=0
@@ -1117,7 +1189,7 @@ export function simulation(map,emit=()=>{}){
 	}
 
 	function damage(o,d,extra=null){
-		if(!o||o.dead)return
+		if(!o||o.dead||o.propKind==='vein'||o.base?.shield&&o.type!=='pillar')return
 		if(coopRole==='guest'){
 			o.flash=.11
 			map.flashProp?.(o)
@@ -1169,8 +1241,8 @@ export function simulation(map,emit=()=>{}){
 			}
 			emit('sfx',{kind:'kill',arg:o.k,source:o})
 			hit(o,[0xff4929,0xb8ed31,0xfd5423,0xe49945][o.k],13)
-			// ONLY higher-level aliens (Crushers & Tier 2+ Elite Wardens) drop a crystal, and strictly 1!
-			if(o.elite||o.k===2||o.tier>=2){
+			// Only infused aliens (Crushers and Tier 2+ patrols) drop a crystal, and strictly 1!
+			if(dropsCrystal(o)){
 				dropItem(o,'crystal',1,.25)
 			}
 		}
@@ -1561,16 +1633,15 @@ export function simulation(map,emit=()=>{}){
 			p.mechHeading=p.mechYaw
 		}
 		if((p.mechDefendCool||0)>0)return
-		const guns=[p.arms[0],p.arms[1]]
-		if(guns.some(g=>g>=0)){
-			const s=guns[0]>=0?0:1,wId=guns[s]
+		const mounted=p.arms
+		if(mounted.some(g=>g>=0)){
+			const s=mounted[0]>=0?0:1,wId=mounted[s]
 			fireArmGun(s,wId,p.mechYaw,{x:p.mechX,z:p.mechZ})
-			const w=(p.energy?energyGuns:guns)[wId]
-			const feederRate=p.equippedMods.includes('feeder')?1.15:1
-			p.mechDefendCool=Math.max(.16,w.delay*.8/(parts.chassis[p.chassis].rate*feederRate))
+			p.mechDefendCool=Math.max(.12,p.armTimers[s])
 		}else if(best<3.2){
-			damage(target,14,{stun:.35})
-			target.stun=Math.max(target.stun||0,.35)
+			const stun=armored(target)?0:.23
+			damage(target,(p.infusions.weapon?15:10)*(p.equippedMods.includes('hammer')?1.45:1),{stun})
+			target.stun=Math.max(target.stun||0,stun)
 			emit('sfx',{kind:'punch',extra:true})
 			emit('punch',{armSide:1,landed:true,x:target.x,z:target.z})
 			p.mechDefendCool=.65
@@ -1613,9 +1684,7 @@ export function simulation(map,emit=()=>{}){
 		else if(category==='modules'){
 			item=modules[id]
 			if(!item)return false
-			// Crystal modules require the Scientist rescued; the flux shield emitter is unlocked by crystal infusion.
-			if(item.requires&&!p.rescued.includes(item.requires))return false
-			if(item.key==='shield'&&!p.infusions.shield)return false
+			if(moduleLock(item,p))return false
 			if(item.crystals&&p.crystals<item.crystals)return false
 			list=p.assembled.modules
 			id=item.key
@@ -1634,7 +1703,7 @@ export function simulation(map,emit=()=>{}){
 			p.equippedMods.push(id);equipped=true
 		}
 		if(equipped){
-			syncStats()
+			syncStats(true,true)
 			// Same as equipping the shield emitter manually: it starts charged.
 			if(id==='shield'&&p.equippedMods.includes('shield')){p.shield=p.shieldMax;p.shieldBreak=0;p.shieldDelay=0}
 		}
@@ -1651,6 +1720,7 @@ export function simulation(map,emit=()=>{}){
 		if(weaponId===-1){
 			if(p.arms[armSide]===-1)return false
 			p.arms[armSide]=-1
+			syncStats(true)
 			emit('sfx',{kind:'fit'})
 			save()
 			return true
@@ -1662,6 +1732,7 @@ export function simulation(map,emit=()=>{}){
 			p.arms[other]=-1
 		}
 		p.arms[armSide]=weaponId
+		syncStats(true)
 		p.armTimers[armSide]=0
 		emit('sfx',{kind:'fit'})
 		save()
@@ -1674,6 +1745,7 @@ export function simulation(map,emit=()=>{}){
 		if(slot==='legs'&&parts.legs[id]?.hover&&!p.infusions.hover)return false
 		if(!parts[slot][id]||!p.assembled[slot].includes(id)||p[slot]===id)return false
 		p[slot]=id
+		syncStats(true)
 		emit('sfx',{kind:'fit'})
 		save()
 		return true
@@ -1683,11 +1755,11 @@ export function simulation(map,emit=()=>{}){
 		if(game.near!==home||p.dead)return false
 		const mod=modules[index]
 		if(!mod||!p.assembled.modules.includes(mod.key))return false
-		if(mod.key==='shield'&&!p.infusions.shield)return false
+		if(moduleLock(mod,p))return false
 		const pos=p.equippedMods.indexOf(mod.key)
 		if(pos>=0)p.equippedMods.splice(pos,1)
 		else p.equippedMods.push(mod.key)
-		syncStats()
+		syncStats(true)
 		if(mod.key==='shield'){
 			if(p.equippedMods.includes('shield')){p.shield=p.shieldMax;p.shieldBreak=0;p.shieldDelay=0}
 			else{p.shield=0;p.shieldBreak=0}
@@ -1700,6 +1772,7 @@ export function simulation(map,emit=()=>{}){
 	function infuse(index){
 		const part=infusions[index]
 		if(game.near!==home||p.dead||!p.rescued.includes('scientist')||!Number.isInteger(index)||!part||p.infusions[part.key]||p.crystals<part.cost)return false
+		if(part.key==='drive'&&!p.equippedMods.includes('boost'))return false
 		if(part.key==='hover'&&!p.rescued.includes('engineer')){
 			emit('sfx',{kind:'full'})
 			notify('Rescue the Engineer first to unlock Hover legs')
@@ -1785,9 +1858,10 @@ export function simulation(map,emit=()=>{}){
 
 	function fireArmGun(armSide,gunId,t,origin=null){
 		const w=(p.energy?energyGuns:guns)[gunId]
-		const feederRate=p.equippedMods.includes('feeder')?1.15:1
-		const sightRange=p.equippedMods.includes('sight')?1.12:1
-		const dmgMult=1+(p.equippedMods.includes('sight')?.35:0)+(p.equippedMods.includes('feeder')?.30:0)
+		const feederRate=!w.flame&&p.equippedMods.includes('feeder')?1.15:1
+		const optics=!w.flame&&p.equippedMods.includes('sight')
+		const sightRange=optics?1.12:1
+		const dmgMult=optics?1.15:1
 		p.armTimers[armSide]=w.delay/(parts.chassis[p.chassis].rate*feederRate)
 		p.kickAnim[armSide]=1
 		const d=direction(t)
@@ -1826,8 +1900,7 @@ export function simulation(map,emit=()=>{}){
 	}
 
 	function throwPunch(armSide,t,localEnemies){
-		const feederRate=p.equippedMods.includes('feeder')?1.12:1
-		const rate=parts.chassis[p.chassis].rate*feederRate
+		const rate=parts.chassis[p.chassis].rate
 		p.armTimers[armSide]=.46/rate
 		p.punchAnim[armSide]=1
 		const sideSign=armSide===0?-1:1
@@ -1835,17 +1908,18 @@ export function simulation(map,emit=()=>{}){
 		const strikeX=p.x+d.x*2.1+Math.cos(t)*sideSign*.38
 		const strikeZ=p.z+d.z*2.1-Math.sin(t)*sideSign*.38
 		const strike={x:strikeX,z:strikeZ}
-		const baseDmg=p.infusions.weapon?14:9.5
-		const dmgMult=1+(p.equippedMods.includes('sight')?.2:0)+(p.equippedMods.includes('feeder')?.25:0)+(p.equippedMods.includes('hammer')?.6:0)
+		const baseDmg=p.infusions.weapon?15:10
+		const dmgMult=p.equippedMods.includes('hammer')?1.45:1
 		const punchDmg=baseDmg*dmgMult
 		let landed=false
 
 		for(const e of localEnemies){
 			if(e.dead)continue
 			if(distance(e,strike)<e.r+1.25){
-				damage(e,punchDmg,{stun:.2,px:+(d.x*.55).toFixed(3),pz:+(d.z*.55).toFixed(3)})
-				e.stun=Math.max(e.stun,.2)
-				move(e,d.x*.55,d.z*.55)
+				const heavy=armored(e),stun=heavy?0:.155,push=heavy?0:.32
+				damage(e,punchDmg,{stun,px:d.x*push,pz:d.z*push})
+				e.stun=Math.max(e.stun,stun)
+				if(push)move(e,d.x*push,d.z*push)
 				landed=true
 			}
 		}
@@ -1861,7 +1935,7 @@ export function simulation(map,emit=()=>{}){
 		// Smash destructible props, trees, cars & unshielded base structures in punch reach!
 		for(const o of nearby){
 			if(o.dead)continue
-			if((o.hp||o.base&&(!o.base.shield||o.type==='pillar'))&&overlap(o,strike,1.05)){
+			if(!o.base?.shield&&o.propKind!=='vein'&&o.hp&&overlap(o,strike,1.05)){
 				damage(o,punchDmg)
 				landed=true
 			}
@@ -2106,7 +2180,7 @@ export function simulation(map,emit=()=>{}){
 					const foundries=b.parts.filter(o=>o.type==='hatchery'&&!o.dead).length
 					const garrison=enemies.filter(o=>o.baseId===b.id&&!o.dead&&distance(o,b)<34).length
 					if(garrison<9+b.tier*2&&enemies.filter(o=>o.baseId===b.id).length<22)reinforce(b,rng(0,TAU))
-					b.clock=(9.7-1.53*foundries-b.tier*.74)/(1+game.night*.61)
+					b.clock=(11.5-1.55*foundries-b.tier*.86)/(1+game.night*.38)
 				}
 				if(b.shield)continue
 				const anyInZone=squad.some(m=>distance(m,b)<34)
@@ -2127,7 +2201,7 @@ export function simulation(map,emit=()=>{}){
 					// Alien turret laser blasts fly 2x faster (17.46 m/s)!
 					const es={
 						x:gun.x+d.x*1.88,z:gun.z+d.z*1.88,dx:d.x*17.46,dz:d.z*17.46,
-						angle:a,age:0,life:.97,damage:11+2*b.tier,color:0xff3949,baseId:b.id
+						angle:a,age:0,life:.97,damage:9+2*b.tier,color:0xff3949,baseId:b.id
 					}
 					shots.push(es)
 					if(coopRole==='host')netSend('eShot',{shot:es})
@@ -2173,6 +2247,26 @@ export function simulation(map,emit=()=>{}){
 				if(chase&&tp===p)callOut(e)
 				const offset=chase?0:Math.sin(e.t*.81)*.018
 				e.yaw=chase?angle(tx-e.x,tz-e.z):e.yaw+offset*dt*60
+				// Crushers commit to a direction before discharging. Side-step the
+				// telegraph or dash through it. Punches cannot interrupt the charge.
+				if(e.k===2&&chase&&d<10&&e.reload<=0&&!e.charge){
+					e.charge=.76;e.arcYaw=e.yaw
+					emit('sfx',{kind:'crystal',source:e})
+				}
+				if(e.charge>0){
+					e.charge=Math.max(0,e.charge-dt)
+					e.yaw=e.arcYaw;e.gait=0
+					if(!e.charge){
+						const v=direction(e.yaw)
+						const shot={x:e.x,z:e.z,angle:e.yaw,baseId:e.baseId,dx:v.x*19,dz:v.z*19,
+							color:0xc352ff,arc:true,life:.65,age:0,damage:e.damage+3}
+						e.reload=3.3-game.night*.5
+						shots.push(shot)
+						emit('sfx',{kind:'alienShot',source:e,arg:2})
+						if(coopRole==='host')netSend('eShot',{shot})
+					}
+					continue
+				}
 				const ranged=e.k===0||e.k===1
 				let eSpeed=chase?(ranged&&d<6.12?(d<3?-1.26:.05):e.speed):.52
 				if(e.stun>0)eSpeed=0
@@ -2189,7 +2283,9 @@ export function simulation(map,emit=()=>{}){
 				}
 				e.gait=Math.min(1,Math.hypot(X,Z)/e.speed)
 				move(e,X*dt*(1+.22*game.night),Z*dt*(1+.22*game.night))
-				if(distance(e,tp)<tr+e.r+.14){
+				e.bite=Math.max(0,(e.bite||0)-dt)
+				if(distance(e,tp)<tr+e.r+.14&&(!e.bite||tp.dash>0)){
+					if(e.stun<=0&&!(tp.dash>0))e.bite=e.k===2?1.35:.94
 					if(tp===p){
 						if(!p.onFoot&&p.dash>0&&e.stun<=0){e.stun=.37;damage(e,parts.legs[p.legs].ram)}
 						else if(p.onFoot){if(e.stun<=0){hurtPlayer(e.damage);e.stun=Math.max(e.stun,.55)}}
@@ -2240,7 +2336,7 @@ export function simulation(map,emit=()=>{}){
 				if(bothFists){
 					// Alternate Left and Right lumbering hydraulic haymaker punches!
 					const s=p.nextPunchSide
-					if(p.armTimers[0]<=.22&&p.armTimers[1]<=.22&&p.armTimers[s]<=0){
+					if(p.armTimers[0]<=.22/parts.chassis[p.chassis].rate&&p.armTimers[1]<=.22/parts.chassis[p.chassis].rate&&p.armTimers[s]<=0){
 						throwPunch(s,aimDir,local)
 						p.nextPunchSide=1-s
 					}
@@ -2251,7 +2347,7 @@ export function simulation(map,emit=()=>{}){
 							if(p.armTimers[s]<=0){
 								fireArmGun(s,wId,aimDir)
 								if(bothGuns&&p.armTimers[1-s]<=0){
-									const feederRate=p.equippedMods.includes('feeder')?1.15:1
+									const feederRate=!guns[p.arms[1-s]].flame&&p.equippedMods.includes('feeder')?1.15:1
 									const otherDelay=(p.energy?energyGuns:guns)[p.arms[1-s]].delay*.5
 									p.armTimers[1-s]=otherDelay/(parts.chassis[p.chassis].rate*feederRate)
 								}
@@ -2293,7 +2389,7 @@ export function simulation(map,emit=()=>{}){
 					if(s.pierce)s.pierce.push(e)
 					else{s.life=0;break}
 				}
-			}else if(!p.dead&&distance(s,p)<p.r+.153){
+			}else if(!p.dead&&distance(s,p)<p.r+(s.arc?.34:.153)){
 				if(p.onFoot)hurtPlayer(s.damage);else hurt(s.damage)
 				s.life=0
 			}
@@ -2332,7 +2428,7 @@ export function simulation(map,emit=()=>{}){
 		for(let i=enemies.length-1;i>=0;i--)if(enemies[i].dead)enemies.splice(i,1)
 
 		if(!p.dead){
-			const magnetBonus=p.equippedMods.includes('rig')?3.2:0
+			const magnetBonus=p.equippedMods.includes('rig')?3:0
 			const toStash=p.onFoot||distance(home,p)<4
 			const cargoFree=()=>Math.max(0,cargoMax()-cargoUsed())
 			const warnFull=()=>{
@@ -2417,7 +2513,7 @@ export function simulation(map,emit=()=>{}){
 			}
 			if(site)ensureGuards(site)
 		}
-		updateNear();save()
+		syncStats();updateNear();save()
 	}
 	game.debug={
 		setRole:debugSetRole,
@@ -2441,7 +2537,7 @@ export function simulation(map,emit=()=>{}){
 			}
 			for(const e of enemies)if(e.site)e.dead=true
 			for(const key of Object.keys(survivorRoles))ensureGuards(siteByKey(key)??{key})
-			updateNear();save()
+			syncStats();updateNear();save()
 		},
 		addSupplies(){
 			for(const k of materialKeys)p.stash[k]=(p.stash[k]||0)+50
@@ -2459,7 +2555,7 @@ export function simulation(map,emit=()=>{}){
 			for(const m of modules)if(!p.assembled.modules.includes(m.key))p.assembled.modules.push(m.key)
 			p.equippedMods=modules.map(m=>m.key)
 			syncStats();p.shield=maxShield();p.shieldBreak=0
-			notify('Debug: all modules assembled & equipped');save()
+			notify('Debug: all assembled · compatible modules equipped');save()
 		},
 		killGuards(){
 			for(const e of enemies)if(e.site)e.dead=true
@@ -2484,15 +2580,15 @@ export function simulation(map,emit=()=>{}){
 		}
 	}
 	// Co-op PeerJS Synchronization Helpers: independent mechs/inventories/upgrades + shared world & NPC unlocks!
-	const packEnemy=e=>[e.eid,+e.x.toFixed(2),+e.z.toFixed(2),e.k,e.tier||0,e.elite?1:0,e.baseId??-1,Math.ceil(e.hp),e.max,+(e.yaw||0).toFixed(2),+(e.gait||0).toFixed(2),e.site||'']
+	const packEnemy=e=>[e.eid,+e.x.toFixed(2),+e.z.toFixed(2),e.k,e.tier||0,e.elite?1:0,e.baseId??-1,Math.ceil(e.hp),e.max,+(e.yaw||0).toFixed(2),+(e.gait||0).toFixed(2),e.site||'',+(e.charge||0).toFixed(2)]
 	function unpackEnemy(arr){
-		const [eid,x,z,k,tier,elite,baseId,hp,max,eYaw,gait,site]=arr
+		const [eid,x,z,k,tier,elite,baseId,hp,max,eYaw,gait,site,charge]=arr
 		const [,speed,r,dmg]=stats[k]||stats[0]
-		return {eid,x,z,tx:x,tz:z,tYaw:eYaw,k,tier,elite:!!elite,baseId,site:site||undefined,hp,max,speed,r,damage:dmg,t:rng(0,TAU),yaw:eYaw,gait,reload:2,flash:0,stun:0}
+		return {eid,x,z,charge,tx:x,tz:z,tYaw:eYaw,k,tier,elite:!!elite,baseId,site:site||undefined,hp,max,speed,r,damage:dmg,t:rng(0,TAU),yaw:eYaw,gait,reload:2,flash:0,stun:0}
 	}
 
 	game.prepareHostSession=()=>{
-		if(!hasStarted)start(saved()||null)
+		if(!hasStarted||guestSessionId)start(saved()||null)
 		if((p.onFoot&&!p.hasMech)||p.cinematic>0||p.montage>0){
 			for(const o of map.introPiles||[]){o.dead=true;o.hp=0;o.m.visible=false}
 			p.stash=emptyBag();p.cargo=emptyBag()
@@ -2675,7 +2771,7 @@ export function simulation(map,emit=()=>{}){
 				}
 			}
 			// Keep synced if debug-locked on host
-			if(pkt.rescued.length<p.rescued.length)p.rescued=[...pkt.rescued]
+			if(pkt.rescued.length<p.rescued.length){p.rescued=[...pkt.rescued];syncStats()}
 		}
 		if(Array.isArray(pkt.structures)){
 			let changed=false
@@ -2725,7 +2821,7 @@ export function simulation(map,emit=()=>{}){
 					const [,nx,nz,,,,,nhp,nmax,nyaw,ngait,nsite]=arr
 					if(Math.hypot(nx-existing.x,nz-existing.z)>14){existing.x=nx;existing.z=nz}
 					existing.tx=nx;existing.tz=nz;existing.tYaw=nyaw
-					existing.hp=nhp;existing.max=nmax;existing.gait=ngait
+					existing.hp=nhp;existing.max=nmax;existing.gait=ngait;existing.charge=arr[12]||0
 					if(nsite)existing.site=nsite
 				}else{
 					enemies.push(unpackEnemy(arr))
@@ -2791,13 +2887,17 @@ export function simulation(map,emit=()=>{}){
 		}else if(msg.kind==='enemy'){
 			const e=enemies.find(q=>q.eid===msg.id&&!q.dead)
 			if(e){
-				if(msg.stun)e.stun=Math.max(e.stun,msg.stun)
-				if(msg.px||msg.pz)move(e,msg.px||0,msg.pz||0)
+				if(msg.stun&&!armored(e))e.stun=Math.max(e.stun,msg.stun)
+				if(!armored(e)&&(msg.px||msg.pz))move(e,msg.px||0,msg.pz||0)
 				damage(e,msg.dmg)
 			}
 		}
 	}
 
+	game.awardVein=idx=>{
+		const o=map.destructibles?.[idx]
+		if(o?.propKind==='vein'&&coopRole==='guest'){collectVein(o);save()}
+	}
 	game.applyRemoteScavenge=idx=>{
 		const o=map.destructibles?.[idx]
 		if(!o||o.dead)return
@@ -2805,6 +2905,7 @@ export function simulation(map,emit=()=>{}){
 		if(p.scavengeTarget===o){p.scavengeTarget=null;p.scavengeProgress=0;p.scavengeHold=false}
 		map.destroyProp?.(o,false)
 		updateNear();save()
+		return o.propKind
 	}
 
 	game.applyLootAdd=items=>{

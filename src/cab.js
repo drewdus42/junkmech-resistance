@@ -136,7 +136,7 @@ function truckNose(g,paint,width,meshGrille,infused){
 export function cabDriver(parent){driver(parent)}
 
 export function cab(body,type,paint,mods={}){
-	const infused=!!(mods.weapon||mods.drive||mods.shield||mods.core)
+	const infused=!!mods.shield
 	cage(body,paint,type)
 	if(type===0){
 		// SCAVENGER: stripped base frame — fridge, washer, STOP sign, engine & wall machine are now fitted as modules!
@@ -153,10 +153,9 @@ export function cab(body,type,paint,mods={}){
 		washer(body,.92,1.36,.24,.94,.08)
 		plate(body,dumpsterGreen,.88,.58,.38,1.06,.48,1.0,.08)
 		truckNose(body,rust,1.66,true,infused)
-		salvaged(body,'propane_tank',-.56,1.82,-.72,.82)
-		salvaged(body,'propane_tank',-.96,1.82,-.58,.68,.5)
-		salvaged(body,'jerry_can_with_nozzle',.68,1.82,-.76,1.06)
-		salvaged(body,'toolbox_1',.12,1.82,-.86,1.48,.25)
+		// Keep the rear service crossbar and exhaust paths clear.
+		salvaged(body,'propane_tank',-.92,1.82,-.56,.51)
+		salvaged(body,'toolbox_1',.89,1.82,-.54,.91,.25)
 	}else{
 		// DYNAMO (Concept 04): Rusty truck nose with mesh grille, White Kitchen Stove/Oven built
 		// prominently into the cab flank/front corner, twin 55-gallon oil drums, and rear generator!
@@ -165,11 +164,10 @@ export function cab(body,type,paint,mods={}){
 		box(body,iron,.88,.54,.44,.94,.11,1.22)
 		salvaged(body,'oven_1',.86,.6,.46,.98,.32)
 		for(const h of [.96,1.44])box(body,black,.86,h,.46,1.06,.055,1.12)
-		const drumL=salvaged(body,'OilBarrel1',-.88,.58,-.96,1.28)
-		drumL.scale.set(1.32,1.38,1.32)
-		salvaged(body,'barrel_damaged_blue',.88,.56,-.94,1.22,.4)
-		salvaged(body,'generator_1',0,.88,-1.06,.78)
-		salvaged(body,'ac_unit',-.18,2.34,-.18,.96)
+		salvaged(body,'OilBarrel1',-.93,.58,-.88,1)
+		salvaged(body,'barrel_damaged_blue',.93,.56,-.88,.97,.4)
+		salvaged(body,'generator_1',0,.85,-1.07,.58)
+
 	}
 }
 

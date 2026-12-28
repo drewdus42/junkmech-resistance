@@ -1,7 +1,7 @@
 import {group,PI,box,disc,ball,rod,pipe,bright,glow,bake,shadow} from './model.js'
 import {sides,plate,hub,black,iron,steel} from './rig.js'
 import {finish,cloneFinish} from './patina.js'
-import {crystal} from './power.js'
+import {crystal,plasma,plasmaHot} from './power.js'
 export {mech} from './mech.js'
 
 const marrow=0xe2d2ac, tendon=0xa42f37, basalt=0x302939, sinew=0x601a2c
@@ -75,21 +75,22 @@ function warden(a){
 	mask(g,0,0,1.334,.38,1.08)
 	for(let i=0;i<5;i++){
 		plate(g,iron,0,1.662,.107-i*.166,.416,.128,.121,.038)
-		box(g,tendon,0,1.729,.107-i*.166,.176,.039,.069)
+		box(g,a.infused?plasmaHot:tendon,0,1.729,.107-i*.166,.176,.039,.069)
 	}
 	for(const s of sides){
 		const pod=group(g,s*.535,1.382,-.101)
 		pod.rotation.z=s*.447
 		plate(pod,shells[0],0,.042,0,.383,.724,1.105,.151)
-		fang(pod,[0,.274,.075],[0,.912,-.968],.208,steel)
+		if(a.infused)crystal(pod,0,.19,.035,1.07,-s*.55,0,-.87)
+		else fang(pod,[0,.274,.075],[0,.912,-.968],.208,steel)
 		plate(pod,iron,0,.072,-.152,.401,.778,.119)
 		hub(pod,black,s*.189,.061,.062,.148,.084,8)
 		hub(pod,steel,s*.246,.061,.062,.091,.061,6)
 		disc(pod,black,0,0,-.548,.168,.129,8)
-		disc(pod,0xd3371e,0,0,-.621,.131,.043,8)
+		disc(pod,a.infused?plasma:0xd3371e,0,0,-.621,.131,.043,8)
 		disc(pod,black,0,-.131,.49,.166,.301,8)
 		disc(pod,bright(0xff4716),0,-.131,.65,.089,.022,8)
-		pipe(g,tendon,[[s*.564,1.31,-.431],[s*.519,.903,-.446],[s*.215,1.056,.228]],.064)
+		pipe(g,a.infused?plasma:tendon,[[s*.564,1.31,-.431],[s*.519,.903,-.446],[s*.215,1.056,.228]],.064)
 		for(let j=0;j<2;j++)limb(a,s*(.391-.258*j),1.05,.013-j*.219,s*1.15+j*2,.206,p=>{
 			let start=[0,0,0]
 			for(let i=1;i<=5;i++){
@@ -112,8 +113,9 @@ function harrier(a){
 		const phase=s>0?0:PI
 		rod(g,basalt,[s*.159,1.245,-.032],[s*.434,1.485,-.067],.122,.185,6)
 		rod(g,shells[1],[s*.382,1.308,-.103],[s*.586,1.817,-.465],.217,.131,5)
-		fang(g,[s*.584,1.794,-.453],[s*.838,2.156,-.899],.139)
-		pipe(g,0x99d524,[[s*.378,1.514,-.162],[s*.491,1.012,-.404],[s*.183,1.149,.217]],.055)
+		if(a.infused)crystal(g,s*.53,1.68,-.38,.84,-s*.54,0,-.68)
+		else fang(g,[s*.584,1.794,-.453],[s*.838,2.156,-.899],.139)
+		pipe(g,a.infused?plasma:0x99d524,[[s*.378,1.514,-.162],[s*.491,1.012,-.404],[s*.183,1.149,.217]],.055)
 		limb(a,s*.17,1.058,0,phase,.377,p=>talon(p,s,1.031,.162,shells[1]))
 		limb(a,s*.456,1.387,-.028,phase+PI,.157,p=>{
 			rod(p,sinew,[0,0,0],[s*.18,-.462,.12],.136,.11)
@@ -153,7 +155,16 @@ function crusher(a){
 			hub(p,black,s*.546,.014,-.051,.217,.093,8)
 			hub(p,steel,s*.604,.014,-.051,.149,.066,6)
 			for(let j=-1;j<=1;j++)box(p,black,s*.142,.152*j+.039,.446,.376,.065,.074).rotation.z=-.261*s
-			for(let i=0;i<3;i++)fang(p,[s*.263,.264,.272-i*.299],[s*.496,.719,.226-i*.395],.148)
+			for(let i=0;i<3;i++){
+				const z=.272-i*.299
+				if(a.infused)crystal(p,s*.19,.14,z,i===1?.85:.63,-s*.52,0,-.34)
+				else fang(p,[s*.263,.264,z],[s*.496,.719,.226-i*.395],.148)
+			}
+			if(a.infused){
+				hub(p,plasma,s*.65,.014,-.051,.13,.046,8)
+				pipe(p,plasma,[[s*.32,.13,.39],[s*.48,-.25,.2],[s*.39,-.76,.38],[s*.39,-1,.67]],.038)
+				glow(p,0xca54ff,s*.32,.34,0,1.18,.66)
+			}
 			pipe(p,iron,[[s*.329,0,-.214],[s*.542,-.358,-.135],[s*.315,-.844,.219]],.088)
 			joint(p,s*.211,-.73,.139,.26)
 			plate(p,black,s*.227,-1.021,.301,.514,.714,.611,.118).rotation.x=-.36
@@ -168,7 +179,8 @@ function hound(a){
 	for(let i=0;i<4;i++){
 		const z=.351-i*.294,y=.789-i*.049
 		plate(g,i%2?iron:shells[3],0,y,z,.764-i*.072,.411,.376,.141).rotation.x=-.24
-		fang(g,[0,y+.107,z],[0,y+.608-i*.048,z-.314],.142,i%2?steel:marrow)
+		if(a.infused)crystal(g,0,y+.065,z,.62-i*.04,0,0,-.48)
+		else fang(g,[0,y+.107,z],[0,y+.608-i*.048,z-.314],.142,i%2?steel:marrow)
 	}
 	mask(g,3,0,.733,.594,.867)
 	rod(g,tendon,[0,.598,-.518],[0,.821,-1.09],.091,.068)
@@ -185,30 +197,22 @@ function hound(a){
 }
 const variants=[warden,harrier,crusher,hound]
 
-// Crystal-bearing aliens (Crushers and Tier 2+ elites) are visibly "infused": purple alien crystals erupt from
-// their carapace, violet energy halos wrap the face/back and their body carries a faint purple emissive glow.
-// Spot list per kind: [x, y, z, crystalLength, lean, yaw].
-const infusionCrystals=[
-	[[0,1.98,-.38,1.16,0,.12],[-.43,1.82,-.46,.82,.48,.5],[.43,1.82,-.46,.84,-.48,-.5],[0,1.6,.12,.62,.05,.2]],
-	[[0,1.88,-.15,1.02,0,.05],[-.33,1.72,-.3,.74,.5,.4],[.33,1.72,-.3,.76,-.5,-.4]],
-	[[0,2.48,-.3,1.24,0,.1],[-.55,2.26,-.36,.92,.42,.4],[.55,2.26,-.36,.94,-.42,-.4],[0,2.02,.16,.68,.06,.15]],
-	[[0,1.06,-.4,.88,0,.08],[-.25,1.0,-.32,.58,.45,.3],[.25,1.0,-.32,.6,-.45,-.3]]
-]
-const infusionGlow={y:[1.62,1.66,2.12,.95],front:[1.55,1.35,2.3,1.15],back:[1.9,1.6,2.6,1.35]}
+// Embed growths into the existing carapace. Crusher shards ride the
+// animated pauldron pivots. Their chest conduit feeds the discharge.
 function infuseAlien(a){
-	const g=a.head,k=a.k
-	for(const [x,y,z,len,lean,yaw] of infusionCrystals[k])crystal(g,x,y,z,len,lean,yaw)
-	const front=infusionGlow.front[k],back=infusionGlow.back[k]
-	glow(g,0xd45cff,0,infusionGlow.y[k],k===0?.56:.44,front,.82)
-	glow(g,0x9b3bff,0,infusionGlow.y[k]+.24,-.36,back,.5)
-	// Extra crystal shards bursting from the shoulders/carapace of each frame.
-	const shards=[
-		{x:.42,y:1.62,z:-.26,len:.5},   // Warden
-		{x:.31,y:1.58,z:-.2,len:.46},   // Harrier
-		{x:.78,y:1.72,z:-.18,len:.6},   // Crusher
-		{x:.3,y:.86,z:-.22,len:.44}     // Hound
-	][k]
-	for(const s of sides)crystal(g,s*shards.x,shards.y,shards.z,shards.len,-s*.58,s*.3)
+	const g=a.head
+	if(a.k===2){
+		for(const s of sides){
+			pipe(g,plasma,[[s*.69,1.8,.22],[s*.47,1.51,.42],[s*.11,1.39,.5]],.047)
+			for(let j=0;j<3;j++)box(g,plasma,s*.24,1.04+j*.17,.49,.28,.041,.04)
+		}
+		disc(g,black,0,1.34,.5,.2,.12,8)
+		disc(g,plasmaHot,0,1.34,.57,.138,.052,8)
+		glow(g,0xc542ff,0,1.34,.59,1.6,.74)
+		return
+	}
+	const [x,y,z]=[[.48,1.52,-.21],[.42,1.52,-.18],[0,0,0],[.21,.76,-.11]][a.k]
+	for(const s of sides)glow(g,0xb342ff,s*x,y+.14,z,1.15,.64)
 }
 export function alien(parent,k,infused=false){
 	const root=group(parent),head=group(root)
@@ -217,6 +221,14 @@ export function alien(parent,k,infused=false){
 	shadow(root,0,0,r,r*.895,.729)
 	variants[k](a)
 	if(infused)infuseAlien(a)
+	if(k===2){
+		const warning=a.warning=group(root)
+		warning.visible=false
+		box(warning,plasma,0,.12,6.15,.065,.025,12.3)
+		for(let j=1;j<=6;j++)for(const s of sides)
+			box(warning,plasmaHot,s*.14,.13,j*2,.36,.035,.055).rotation.y=s*.54
+		a.chargeLight=glow(warning,0xd661ff,0,1.34,.65,2.6,.95)
+	}
 	a.main=bake(head,true)
 	a.main.material=cloneFinish(a.main.material)
 	if(infused)a.main.material.emissive.setHex(0x32104d)

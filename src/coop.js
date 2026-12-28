@@ -151,7 +151,7 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 			}else if(msg.t==='hit'){
 				game.applyRemoteHit(msg)
 			}else if(msg.t==='scavDone'){
-				game.applyRemoteScavenge(msg.idx)
+				if(game.applyRemoteScavenge(msg.idx)==='vein')conn.send({t:'vein',idx:msg.idx})
 				sendToAllGuests({t:'prop',idx:msg.idx,dead:true,hp:0},peerId)
 			}else if(msg.t==='lootTake'){
 				game.applyRemoteLootTake(msg.lid)
@@ -340,6 +340,8 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 					game.peers.delete(msg.peerId)
 					state.peerCount=game.peers.size
 					onUpdate()
+				}else if(msg.t==='vein'){
+					game.awardVein(msg.idx)
 				}else if(msg.t==='prop'){
 					game.applyPropPacket(msg)
 				}else if(msg.t==='pShot'&&Array.isArray(msg.shots)){

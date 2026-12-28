@@ -233,6 +233,10 @@ function change(next){
 	}
 	if((next==='infuse'||next==='garage')&&next!==mode)preview=0
 	if(next==='build'&&mode!=='build')preview=0
+	if(next==='coop'){
+		game.hostCurrent=started&&!game.guestWorld&&mode!=='title'&&mode!=='saves'
+		if(game.hostCurrent)game.hostSlot=loadedSlot
+	}
 	mode=next
 	layoutDrag=null
 	if(next!=='play')document.body.classList.remove('cinematic','building')
@@ -245,7 +249,7 @@ function change(next){
 function deploy(data,slot=loadedSlot){
 	// Loads (or reloads) the world from `data` into the given save slot. Launching from the build screen (data=null, already started)
 	// keeps the running world instead of restarting it.
-	if(!started||slot!==loadedSlot){
+	if(!started||game.guestWorld||slot!==loadedSlot){
 		started=true
 		loadedSlot=slot
 		setActiveSlot(slot)
@@ -326,13 +330,14 @@ function go(action){
 		}
 		if(mode!=='coop')coopFrom=mode
 		change('coop')
-	}else if(action.startsWith('coop-slot-')&&mode==='coop'){
+	}else if(action.startsWith('coop-slot-')&&mode==='coop'&&!game.hostCurrent){
 		const n=Number(action.slice(10))
 		if(slotSummary(n)?.hasMech){sfx('ui');game.hostSlot=n;screen(mode,game,preview,coop)}
 	}else if(action==='coop-host'&&mode==='coop'){
 		// Host the selected save slot: switch to it (loading its world) and register the 4-PIN room.
-		let slot=Number(game.hostSlot)||getActiveSlot()
-		if(!slotSummary(slot)?.hasMech)slot=slotSummaries().find(s=>s&&s.hasMech)?.slot||0
+		if(game.hostCurrent&&!p.hasMech)return
+		let slot=game.hostCurrent?loadedSlot:Number(game.hostSlot)||getActiveSlot()
+		if(!game.hostCurrent&&!slotSummary(slot)?.hasMech)slot=slotSummaries().find(s=>s&&s.hasMech)?.slot||0
 		if(!slot){
 			sfx('full')
 			message('Build your base mech in a save slot first to host Co-op')
@@ -342,7 +347,7 @@ function go(action){
 		sfx('ui')
 		if(started&&!coop.isActive())game.save() // persist the current slot before switching
 		setActiveSlot(slot)
-		if(!started||slot!==loadedSlot){
+		if(!started||game.guestWorld||slot!==loadedSlot){
 			loadedSlot=slot
 			started=true
 			game.start(saved(slot)||null)
@@ -355,7 +360,8 @@ function go(action){
 		sfx('ui')
 		const wasGuest=coop.state.role==='guest'
 		coop.disconnect()
-		if(wasGuest&&coopFrom!=='title'){
+		if(wasGuest){
+			game.hostCurrent=false
 			started=false
 			coopFrom='title'
 		}

@@ -616,3 +616,94 @@ body.onfoot .mechBtn{display:none!important}
 @media(max-width:640px){
 	#recallBtn span{display:none}
 }
+
+/* ==========================================================================
+   PromptFont control glyphs — PromptFont by Yukari "Shinmera" Hafner
+   https://shinmera.com/promptfont · SIL Open Font License (see promptfont-LICENSE.txt)
+   The .pf-<name>:before rules below are generated from the PromptFont stylesheet.
+   ========================================================================== */
+@font-face{font-family:PromptFont;src:url("__PROMPTFONT_DATA__") format("truetype");font-weight:400;font-style:normal;font-display:block}
+.pf{font-family:PromptFont,var(--title),sans-serif;font-style:normal;font-weight:400;line-height:1;display:inline-block;vertical-align:-.14em;letter-spacing:0;text-transform:none;font-variant-ligatures:none;speak:none}
+.pf.pf-keyboard-wasd:before{content:"\2423"}
+.pf.pf-keyboard-arrows:before{content:"\2424"}
+.pf.pf-keyboard-w:before{content:"\FF37"}
+.pf.pf-keyboard-a:before{content:"\FF21"}
+.pf.pf-keyboard-s:before{content:"\FF33"}
+.pf.pf-keyboard-d:before{content:"\FF24"}
+.pf.pf-keyboard-e:before{content:"\FF25"}
+.pf.pf-keyboard-f:before{content:"\FF26"}
+.pf.pf-keyboard-m:before{content:"\FF2D"}
+.pf.pf-keyboard-q:before{content:"\FF31"}
+.pf.pf-keyboard-r:before{content:"\FF32"}
+.pf.pf-keyboard-x:before{content:"\FF38"}
+.pf.pf-keyboard-1:before{content:"\FF11"}
+.pf.pf-keyboard-2:before{content:"\FF12"}
+.pf.pf-keyboard-3:before{content:"\FF13"}
+.pf.pf-keyboard-4:before{content:"\FF14"}
+.pf.pf-keyboard-space:before{content:"\243A"}
+.pf.pf-keyboard-shift:before{content:"\2429"}
+.pf.pf-keyboard-shift-l:before{content:"\244F"}
+.pf.pf-keyboard-tab:before{content:"\242B"}
+.pf.pf-keyboard-escape:before{content:"\242F"}
+.pf.pf-keyboard-enter:before{content:"\242E"}
+.pf.pf-keyboard-up:before{content:"\23F6"}
+.pf.pf-keyboard-down:before{content:"\23F7"}
+.pf.pf-keyboard-left:before{content:"\23F4"}
+.pf.pf-keyboard-right:before{content:"\23F5"}
+.pf.pf-mouse-left:before{content:"\27F5"}
+.pf.pf-mouse-right:before{content:"\27F6"}
+.pf.pf-mouse-any:before{content:"\27FC"}
+.pf.pf-mouse-move-up:before{content:"\27F9"}
+.pf.pf-mouse-move-down:before{content:"\27FE"}
+.pf.pf-mouse-move-left:before{content:"\27F8"}
+.pf.pf-mouse-move-right:before{content:"\27FD"}
+.pf.pf-mouse-left-right:before{content:"\27FA"}
+.pf.pf-mouse-scroll-up:before{content:"\27F0"}
+.pf.pf-mouse-scroll-down:before{content:"\27F1"}
+.pf.pf-xbox-a:before{content:"\21D3"}
+.pf.pf-xbox-b:before{content:"\21D2"}
+.pf.pf-xbox-x:before{content:"\21D0"}
+.pf.pf-xbox-y:before{content:"\21D1"}
+.pf.pf-xbox-left-shoulder:before{content:"\2198"}
+.pf.pf-xbox-right-shoulder:before{content:"\2199"}
+.pf.pf-xbox-left-trigger:before{content:"\2196"}
+.pf.pf-xbox-right-trigger:before{content:"\2197"}
+.pf.pf-xbox-dpad:before{content:"\2284"}
+.pf.pf-xbox-dpad-up:before{content:"\227B"}
+.pf.pf-xbox-dpad-down:before{content:"\227D"}
+.pf.pf-xbox-dpad-left:before{content:"\227A"}
+.pf.pf-xbox-dpad-right:before{content:"\227C"}
+.pf.pf-xbox-view:before{content:"\21FA"}
+.pf.pf-xbox-menu:before{content:"\21FB"}
+.pf.pf-analog-l:before{content:"\21CB"}
+.pf.pf-analog-r:before{content:"\21CC"}
+.pf.pf-analog-l-up:before{content:"\21BE"}
+.pf.pf-analog-l-down:before{content:"\21C2"}
+.pf.pf-analog-l-left:before{content:"\21BC"}
+.pf.pf-analog-l-right:before{content:"\21C0"}
+.pf.pf-analog-r-up:before{content:"\21BF"}
+.pf.pf-analog-r-down:before{content:"\21C3"}
+.pf.pf-analog-r-left:before{content:"\21BD"}
+.pf.pf-analog-r-right:before{content:"\21C1"}
+.pf.pf-analog-l-click:before{content:"\21BA"}
+.pf.pf-analog-r-click:before{content:"\21BB"}
+.pf.pf-gamepad-start:before{content:"\21F8"}
+.pf.pf-gamepad-select:before{content:"\21F7"}
+.pf.pf-gamepad-home:before{content:"\21F9"}
+.in-kbm,.in-pad,.in-touch{display:inline-flex;align-items:center;gap:2px;vertical-align:-.08em}
+.in-kbm .pf,.in-pad .pf{font-size:1.22em}
+body[data-input="pad"] .in-kbm,body[data-input="touch"] .in-kbm{display:none!important}
+body:not([data-input="pad"]) .in-pad{display:none!important}
+body:not([data-input="touch"]) .in-touch{display:none!important}
+.kp{display:inline-flex;align-items:center;gap:2px;margin-right:3px;vertical-align:-.08em}
+.action .pf,.hint .pf{font-size:1.26em;vertical-align:-.17em}
+.action .in-kbm,.action .in-pad{vertical-align:-.12em;margin-right:4px}
+.guide .pf{font-size:1.35em;vertical-align:-.16em}
+.guide .in-kbm,.guide .in-pad{vertical-align:-.1em;margin-right:2px}
+.guide .kp{margin-right:4px}
+.mechBtn b .pf,.repair b .pf,.bagChip b .pf{font-size:1.08em;vertical-align:-.06em}
+.credit{margin:4px 0 0;font-size:10.5px;font-weight:500;color:#9d92a8;text-align:center;letter-spacing:.2px}
+/* PromptFont + gamepad: keep the key/pad legend visible on coarse-pointer devices when a keyboard or gamepad is active */
+body[data-input="pad"] .guide,body[data-input="kbm"] .guide{display:grid}
+body[data-input="pad"] .mobileHelp,body[data-input="kbm"] .mobileHelp{display:none}
+body[data-input="pad"] button:focus{outline:2px solid #ffd052;outline-offset:3px}

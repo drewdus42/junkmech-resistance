@@ -382,12 +382,16 @@ p.cargo.metal=savedMetal
 	console.log('PASS  Gas/Fuel resource: tank-first fill, overflow stored in inventory, F pours cans, tankers hold lots of Gas')
 }
 
-// Off-screen wreck respawn check: must respawn > 72m away from the player!
+// Scavenged wrecks/piles NEVER respawn: dead piles stay gone and the map exposes no respawn system.
 const oldCarPos={x:carWreck.x,z:carWreck.z}
-assert(game.map.respawnScrap(p),'dead car wreck should respawn at a new location')
-assert(!carWreck.dead)
-assert(Math.hypot(carWreck.x-p.x,carWreck.z-p.z)>=72,'respawned wreck must never spawn near the player')
-assert(carWreck.x!==oldCarPos.x||carWreck.z!==oldCarPos.z)
+assert.equal(game.map.respawnScrap,undefined,'the island has no scrap respawn system anymore')
+assert(!game.map.respawnPool,'no respawn pool is tracked')
+p.cheats.invincible=true;p.iframes=1e9;p.fuel=100
+for(let i=0;i<60;i++)game.tick(.2,{})
+p.cheats.invincible=false
+assert(carWreck.dead,'scavenged car wreck stays dead and never respawns')
+assert.equal(carWreck.x,oldCarPos.x);assert.equal(carWreck.z,oldCarPos.z)
+assert(game.map.respawnPool===undefined)
 
 // Return to Junkyard -> carried cargo unloads with 3D flying resource flow into STORAGE container!
 Object.assign(p,start,{hp:30})
@@ -396,7 +400,7 @@ assert.equal(game.cargoUsed(),0)
 assert(globalThis.activeFlows()>0,'unloading cargo at Junkyard should spawn 3D resources arcing into the storage container')
 step(90)
 assert.equal(globalThis.activeFlows(),0,'3D flying resource flow should finish landing inside the storage container')
-console.log('PASS  Indestructible rocks/buildings, 4.2s/2.4s scavenge timers, off-screen wreck respawn and 3D storage unload animation')
+console.log('PASS  Indestructible rocks/buildings, 4.2s/2.4s scavenge timers, no wreck respawn and 3D storage unload animation')
 
 // 6. Dual-Arm Weapon Installation (ONLY at Junkyard!), Pinned Workbench Footer & Preserved Scroll Position!
 p.x=start.x+20;p.z=start.z;step()
@@ -1186,6 +1190,174 @@ console.log('PASS  Crystal-dropping aliens (Tier 2+ elites & Crushers) render pu
 	assert(!m.ops.some(o=>o.op==='text'&&o.txt==='?'),'saved survivors no longer show a ? marker')
 }
 console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/Enter mech + pistol + shared scavenging, damage-scaled repair economy, scientist-gated crystal modules (follow, recall 5min, scanner, 360° turret) and strict map/minimap markers')
+
+// 7g. One gas station per town (lots of fuel), finite salvage (no respawns), settled overflow drops (no hopping toward the mech).
+{
+	const flat=()=>({structures:[],scrap:[],destructibles:[],blocks:[],bases:[],rescueSites:[],introPiles:[],stepFlashes(){},destroyProp(){}})
+	const bag=()=>({metal:0,wood:0,wires:0,glass:0,battery:0,gas:0})
+	// --- One gas station in every town area, each with lots of fuel to scavenge ---
+	const stations=game.map.gasStations||[]
+	assert.equal(stations.length,13,'one gas station in every town area (downtown + 12 outer highway hubs)')
+	assert.equal(new Set(stations.map(s=>s.town)).size,13,'each gas station belongs to a different town')
+	for(const t of game.map.towns){
+		assert.equal(stations.filter(s=>Math.hypot(s.x-t.x,s.z-t.z)<60).length,1,'town '+t.name+' has exactly one gas station')
+	}
+	for(const s of stations){
+		assert(s.scavenge&&s.propKind==='station'&&s.scavengeLabel==='Gas station','gas stations are scavengeable station props')
+		assert(s.fuelCans>=16,'gas stations hold lots of fuel cans: '+s.fuelCans)
+		assert(s.keepModel===true,'drained gas stations stay standing')
+	}
+	{
+		const stMap=flat()
+		const stSim=globalThis.test.simulation(stMap,()=>{})
+		stSim.start(null);stSim.debug.completeIntro();stSim.enemies.length=0;stSim.loot.length=0
+		const sp=stSim.p
+		Object.assign(sp,{x:homePos.x+80,z:homePos.z+60,heading:0,yaw:0,fuel:10});sp.cheats.invincible=true;sp.iframes=1e9
+		sp.cargo=bag();stSim.refresh()
+		const station={x:sp.x+2.2,z:sp.z,r:4.4,scavenge:true,scavengeTime:.2,propKind:'station',fuelCans:18,m:{visible:true,position:{set(){}},rotation:{set(){}}}}
+		stMap.blocks.push(station);stMap.destructibles.push(station);station.dIdx=0
+		stSim.tick(.02,{})
+		assert.equal(stSim.near,station,'a gas station can be scavenged from beside it')
+		stSim.setScavengeHold(true)
+		for(let i=0;i<40&&!station.dead;i++)stSim.tick(.02,{})
+		assert(station.dead,'gas station scavenged')
+		assert.equal(sp.fuel,100,'gas station fuel fills the mech tank first')
+		const storedGas=(sp.cargo.gas||0)+(sp.stash.gas||0)
+		assert(storedGas>=14,'a gas station yields a LOT of stored Gas cans: '+storedGas)
+		assert(sp.cargo.metal>=2&&sp.cargo.wires>=1,'a gas station also yields station parts')
+	}
+	// --- Overflow drops stay put (no magnet jump toward the mech while walking away); jettisoned cargo too ---
+	{
+		const dMap=flat()
+		const dsim=globalThis.test.simulation(dMap,()=>{})
+		dsim.start(null);dsim.debug.completeIntro();dsim.enemies.length=0;dsim.loot.length=0
+		const dp=dsim.p
+		Object.assign(dp,{x:homePos.x+80,z:homePos.z+60,heading:Math.PI/2,yaw:Math.PI/2,fuel:100});dp.cheats.invincible=true;dp.iframes=1e9
+		const cap=dsim.cargoMax()
+		dp.cargo={metal:cap-1,wood:0,wires:0,glass:0,battery:0,gas:0}
+		dsim.refresh()
+		const wreck={x:dp.x+2,z:dp.z,r:1,scavenge:true,scavengeTime:.15,propKind:'car',yield:['metal','wires','glass','battery','wood','metal'],m:{visible:true,position:{set(){}},rotation:{set(){}}}}
+		dMap.blocks.push(wreck);dMap.destructibles.push(wreck);wreck.dIdx=0
+		dsim.tick(.02,{})
+		assert.equal(dsim.near,wreck)
+		dsim.setScavengeHold(true)
+		for(let i=0;i<40&&!wreck.dead;i++)dsim.tick(.02,{})
+		assert(wreck.dead,'wreck scavenged with one free cargo slot')
+		assert.equal(dsim.cargoUsed(),cap,'the free slot fills first')
+		assert.equal(dsim.loot.length,5,'overflow items drop on the ground')
+		assert(dsim.loot.every(l=>l.settled),'overflow drops start settled (not magnetized)')
+		const dropped=dsim.loot.map(l=>({x:l.x,z:l.z}))
+		for(let i=0;i<60;i++)dsim.tick(.025,{dx:-1,dz:0})
+		dsim.loot.forEach((l,i)=>assert.deepEqual({x:l.x,z:l.z},dropped[i],'settled drops never jump toward the mech as you walk away'))
+		// Keep driving until out of their vicinity: drops re-arm, then are collected normally on return with cargo room.
+		for(let i=0;i<70;i++)dsim.tick(.025,{dx:-1,dz:0})
+		assert(dsim.loot.every(l=>!l.settled),'drops re-arm only after the player leaves their vicinity')
+		dp.cargo=bag()
+		const cx=dropped.reduce((s,l)=>s+l.x,0)/dropped.length,cz=dropped.reduce((s,l)=>s+l.z,0)/dropped.length
+		Object.assign(dp,{x:cx,z:cz,dash:0,cool:0,carryX:0,carryZ:0})
+		dsim.tick(.02,{})
+		for(let i=0;i<40&&dsim.loot.length;i++)dsim.tick(.02,{})
+		assert.equal(dsim.loot.length,0,'re-armed drops are collected normally once you come back with room')
+		assert.equal(dsim.cargoUsed(),5,'recovered drops fill cargo')
+		// Jettisoned cargo stays where it drops instead of snapping back into the mech.
+		dp.cargo.glass=2
+		assert(dsim.dropCargo('glass'),'jettison 1 Glass from cargo')
+		const jett=dsim.loot[dsim.loot.length-1]
+		assert(jett&&jett.settled&&jett.type==='glass','jettisoned part is dropped settled')
+		for(let i=0;i<60;i++)dsim.tick(.02,{})
+		assert.equal(dsim.loot.length,1,'jettisoned part rests on the ground')
+		assert.equal(dp.cargo.glass,1,'jettisoned part stays out of cargo instead of flying back')
+	}
+	console.log('PASS  Gas stations in every town (lots of fuel), finite salvage and settled drops that never hop toward the mech')
+}
+
+// 7h. Mouse+keyboard upper torso always tracks the cursor (no click needed) + full gamepad support.
+{
+	if(document.body.dataset.screen!=='play')globalThis.test.change('play')
+	const navDesc=Object.getOwnPropertyDescriptor(globalThis,'navigator')
+	let fakePad=null
+	Object.defineProperty(globalThis,'navigator',{value:{getGamepads:()=>fakePad?[fakePad]:[]},configurable:true,writable:true})
+	const btn=v=>({pressed:v>.5,value:v})
+	const mkPad=(axes=[0,0,0,0],pressed={})=>({connected:true,id:'Mock Pad',mapping:'standard',axes,buttons:Array.from({length:17},(_,i)=>btn(pressed[i]||0))})
+	const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
+	const bag=()=>({metal:0,wood:0,wires:0,glass:0,battery:0,gas:0})
+	const worldYaw=.73 // island camera/touch-stick yaw (island.js)
+	// Pick a clear patch of wasteland so movement & aiming aren't blocked by map props.
+	let spot=null
+	for(let r=0;r<70&&!spot;r++)for(let a=0;a<20&&!spot;a++){
+		const x=300+Math.cos(a/20*Math.PI*2)*r*3.5,z=200+Math.sin(a/20*Math.PI*2)*r*3.5
+		if(game.map.blocks.every(o=>o.dead||Math.hypot(o.x-x,o.z-z)>9))spot={x,z}
+	}
+	assert(spot,'found an open patch of island for the input test')
+	const parkedEnemies=game.enemies.splice(0)
+	try{
+		Object.assign(p,start,{hp:50});p.cheats.invincible=true;p.iframes=1e9;p.cheats.infiniteFuel=true
+		p.equippedMods=[];p.assembled.modules=[];p.infusions={weapon:0,drive:0,shield:0,hover:0};p.energy=false;p.legs=0;p.chassis=0
+		p.arms=[0,0];p.gunCounts=[2,0,0,0];p.cargo=bag();game.refresh()
+		Object.assign(p,{x:spot.x,z:spot.z,heading:Math.PI/2,yaw:Math.PI/2,onFoot:false,hasMech:true,dash:0,cool:0,carryX:0,carryZ:0})
+		game.loot.length=0;game.shots.length=0
+		step(2)
+		// --- Mouse + keyboard: upper torso ALWAYS turns to the cursor, even without clicking ---
+		globalEvents.pointermove({pointerType:'mouse',pointerId:1,clientX:innerWidth-4,clientY:innerHeight*.5})
+		step(50)
+		const aimRight=p.yaw
+		globalEvents.pointermove({pointerType:'mouse',pointerId:1,clientX:4,clientY:innerHeight*.5})
+		step(60)
+		const aimLeft=p.yaw
+		assert(Math.abs(wrap(aimRight-aimLeft))>.5,'upper torso follows the mouse cursor left/right without any click: right='+aimRight.toFixed(2)+' left='+aimLeft.toFixed(2))
+		assert.equal(game.shots.length,0,'merely aiming at the cursor never fires')
+		assert.equal(p.aiming,1,'torso aim flag is set while the cursor is tracked')
+		assert.equal(document.body.dataset.input,'kbm','mouse input selects keyboard+mouse prompts')
+		// --- Gamepad (standard mapping) ---
+		fakePad=mkPad([0,1,0,0]) // left stick pushed down (+z)
+		const gx=p.x,gz=p.z
+		step(40)
+		assert(Math.hypot(p.x-gx,p.z-gz)>1.5,'gamepad left stick moves the mech')
+		assert.equal(document.body.dataset.input,'pad','gamepad activity switches the UI to gamepad prompts')
+		// Partial right-stick tilt aims the torso without firing.
+		fakePad=mkPad([0,0,.5,0])
+		game.shots.length=0
+		step(40)
+		assert(Math.abs(wrap(p.yaw-(worldYaw+Math.PI/2)))<.14,'gamepad right stick aims the torso (right = +90° of world yaw): yaw='+p.yaw.toFixed(2))
+		assert.equal(game.shots.length,0,'partial right-stick tilt only aims')
+		// Right trigger fires the mounted guns.
+		fakePad=mkPad([0,0,.5,0],{7:1})
+		step(6)
+		assert(game.shots.some(s=>s.friendly),'gamepad RT fires the mounted guns')
+		// A = use: scavenge a wreck beside the mech.
+		fakePad=mkPad();step(2)
+		const wProp={x:p.x+1.4,z:p.z,r:1,scavenge:true,scavengeTime:.15,propKind:'car',yield:['metal'],m:{visible:true,position:{set(){}},rotation:{set(){}}}}
+		game.map.blocks.push(wProp);game.map.destructibles.push(wProp);wProp.dIdx=game.map.destructibles.length-1
+		step(2)
+		assert.equal(game.near,wProp,'wreck detected beside the mech')
+		fakePad=mkPad([],{0:1});step(2);fakePad=mkPad()
+		for(let i=0;i<30&&!wProp.dead;i++)step(1)
+		assert(wProp.dead,'gamepad A scavenges the wreck')
+		// X exits and re-enters the mech.
+		fakePad=mkPad([],{2:1});step(2);fakePad=mkPad();step(2)
+		assert.equal(p.onFoot,true,'gamepad X exits the mech')
+		fakePad=mkPad([],{2:1});step(2);fakePad=mkPad();step(2)
+		assert.equal(p.onFoot,false,'gamepad X re-enters the mech when standing beside it')
+		// Y repairs the mech on foot when standing beside it with parts.
+		p.hp=30;p.cargo=bag();p.stash={metal:10,wood:10,wires:10,glass:0,battery:0,gas:0};game.refresh();p.hp=30
+		fakePad=mkPad([],{2:1});step(2);fakePad=mkPad();step(2)
+		assert.equal(p.onFoot,true,'on foot again for the repair check')
+		Object.assign(p,{x:p.mechX+1,z:p.mechZ})
+		fakePad=mkPad([],{3:1});step(2);fakePad=mkPad()
+		assert(p.repairDur>0,'gamepad Y starts repairing the mech on foot')
+		for(let i=0;i<260&&p.repairDur>0;i++)step(1)
+		assert(p.hp>30,'gamepad Y repair heals the mech')
+		// Start pauses the game.
+		fakePad=mkPad([],{9:1});step(2);fakePad=mkPad()
+		assert.equal(document.body.dataset.screen,'pause','gamepad Start pauses the game')
+		key('Escape');step();assert.equal(document.body.dataset.screen,'play','Esc returns to play')
+	}finally{
+		fakePad=null
+		if(navDesc)Object.defineProperty(globalThis,'navigator',navDesc)
+		game.enemies.push(...parkedEnemies)
+	}
+	console.log('PASS  Mouse cursor always aims the upper torso; full gamepad support (sticks, RT fire, A use, X exit/enter, Y repair, Start pause)')
+}
 
 // 8. 5x Expanded Map Strongholds (6 bases, 3x pillar/core HP)
 assert.equal(game.available(),6,'5x expanded island should have 6 strongholds')

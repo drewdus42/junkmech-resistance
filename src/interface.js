@@ -43,8 +43,30 @@ const square=(action,k,name,layout='')=>`<button aria-label="${name}" title="${n
 const btn=(action,label,k='play')=>`<button class="big" data-go="${action}">${icon(k)} ${label}</button>`
 const close=square('back','close','Back')
 
-const help=`<div class="guide"><b>WASD / arrows</b><span>Move (burns Gas)</span><b>Shift</b><span>Sprint (1.25× Gas drain)</span><b>Space</b><span>Boost (needs Boost thrusters)</span><b>Hold left click</b><span>Punch / fire mounted guns · fire pistol on foot</span><b>E (stand by wreck)</b><span>Scavenge · Rescue rooftop survivors</span><b>X</b><span>Exit / enter the mech anywhere</span><b>R</b><span>Repair the mech on foot (Metal + Wires + Wood)</span><b>F</b><span>Pour 1 stored Gas into the fuel tank (+40 Fuel)</span><b>Tab</b><span>Open parts inventory &amp; cargo</span><b>M / Esc</b><span>Island map / pause</span></div>`
-const notes=`<p>You start with twin hydraulic <b>Wrecking Fists</b> and no guns. Scavenge cars and fuel tankers for <b>Gas</b>—it fills your mech's fuel tank first, and any overflow is stored as a <b>Gas</b> resource you can pour back with <b>F</b> or use in recipes. Haul salvaged <b>Metal, Wood, Wires, Glass, Batteries &amp; Gas</b> back to the Junkyard pad. Build a <b>Salvage radio</b> module to track rooftop survivors in danger—escort them home to unlock <b>weapons</b>, <b>legs &amp; chassis</b>, and <b>crystal infusing</b> at the workshop. Rescued survivors stay and hang around your Junkyard.</p><p><b>On foot:</b> press <b>Exit Mech</b> (X) anywhere to step out with your unlimited-ammo <b>pistol</b>. Your inventory is shared with the mech, and you can scavenge wrecks on foot. Stand beside a damaged mech and press <b>Repair</b> (R) to patch it over time using Metal, Wires &amp; Wood—the worse the damage, the more it costs and the longer it takes. Without a <b>Command uplink</b> module the mech stays parked where you left it. Crystal modules (Xeno scanner, Command uplink, Return beacon, Roof sentry turret) require the Scientist rescued.</p>`
+// ---------------------------------------------------------------------------
+// PromptFont control glyphs. Every hint shows the right art for the active device:
+// `.in-kbm` = keyboard/mouse, `.in-pad` = gamepad, `.in-touch` = touch (body[data-input]).
+// ---------------------------------------------------------------------------
+const glyph=name=>`<i class="pf pf-${name}" aria-hidden="true"></i>`
+const inKbm=html=>`<span class="in-kbm">${html}</span>`
+const inPad=html=>`<span class="in-pad">${html}</span>`
+const keyPrompt=(kb,padName)=>`${kb?inKbm(glyph(kb)):''}${padName?inPad(glyph(padName)):''}`
+const kp=(kb,padName)=>`<span class="kp">${inKbm(glyph(kb))}${inPad(glyph(padName))}</span>`
+
+const help=`<div class="guide">
+	<b>${kp('keyboard-wasd','analog-l')}${kp('keyboard-arrows','xbox-dpad')}</b><span>Move (burns Gas) · push the stick fully to sprint</span>
+	<b>${kp('keyboard-shift','xbox-left-trigger')}</b><span>Sprint (1.25× Gas drain)</span>
+	<b>${inKbm(glyph('mouse-any')+glyph('mouse-left'))}${inPad(glyph('analog-r')+glyph('xbox-right-trigger'))}</b><span>Aim &amp; fire · upper torso always faces the mouse cursor on keyboard + mouse</span>
+	<b>${kp('keyboard-space','xbox-b')}</b><span>Boost (needs Boost thrusters)</span>
+	<b>${kp('keyboard-e','xbox-a')}</b><span>Use: scavenge wrecks, rescue rooftop survivors, enter workshop, build mech</span>
+	<b>${kp('keyboard-x','xbox-x')}</b><span>Exit / enter the mech anywhere</span>
+	<b>${kp('keyboard-r','xbox-y')}</b><span>Repair the mech on foot (Metal + Wires + Wood)</span>
+	<b>${kp('keyboard-f','xbox-left-shoulder')}</b><span>Pour 1 stored Gas into the fuel tank (+40 Fuel)</span>
+	<b>${inKbm('Recall button')}${inPad(glyph('xbox-right-shoulder'))}</b><span>Return beacon module: teleport you &amp; the mech back to the Junkyard</span>
+	<b>${kp('keyboard-tab','analog-l-click')}</b><span>Open parts inventory &amp; cargo</span>
+	<b>${kp('keyboard-m','xbox-view')}${kp('keyboard-escape','xbox-menu')}</b><span>Island map / pause</span>
+</div><p class="credit">Gamepad (standard mapping): left stick move · right stick aim · RT fire · LT sprint · A use · B boost · X exit/enter mech · Y repair · LB pour Gas · RB recall · View map · Menu pause.<br>PromptFont by Yukari "Shinmera" Hafner · shinmera.com/promptfont · SIL OFL</p>`
+const notes=`<p>You start with twin hydraulic <b>Wrecking Fists</b> and no guns. Scavenge cars, fuel tankers and town gas stations for <b>Gas</b>—it fills your mech's fuel tank first, and any overflow is stored as a <b>Gas</b> resource you can pour back with ${keyPrompt('keyboard-f','xbox-left-shoulder')} or use in recipes. Haul salvaged <b>Metal, Wood, Wires, Glass, Batteries &amp; Gas</b> back to the Junkyard pad. Build a <b>Salvage radio</b> module to track rooftop survivors in danger—escort them home to unlock <b>weapons</b>, <b>legs &amp; chassis</b>, and <b>crystal infusing</b> at the workshop. Rescued survivors stay and hang around your Junkyard.</p><p><b>On foot:</b> press <b>Exit Mech</b> (${keyPrompt('keyboard-x','xbox-x')}) anywhere to step out with your unlimited-ammo <b>pistol</b>. Your inventory is shared with the mech, and you can scavenge wrecks on foot. Stand beside a damaged mech and press <b>Repair</b> (${keyPrompt('keyboard-r','xbox-y')}) to patch it over time using Metal, Wires &amp; Wood—the worse the damage, the more it costs and the longer it takes. Without a <b>Command uplink</b> module the mech stays parked where you left it. Crystal modules (Xeno scanner, Command uplink, Return beacon, Roof sentry turret) require the Scientist rescued.</p>`
 
 function armName(p,wId){
 	if(wId<0)return 'Wrecking fist'
@@ -319,7 +341,7 @@ function inventoryModal(game){
 				<div class="invGrid">${stashCells}</div>
 			</section>
 		</div>
-		<p class="invNote">Gas fills the tank first; overflow is stored as Gas and auto-pours when Fuel drops below 40. Tap <b>+</b> or press <b>F</b> to pour a can (+40 Fuel). Unload cargo at the yellow Junkyard pad to move it into Storage.</p>
+		<p class="invNote">Gas fills the tank first; overflow is stored as Gas and auto-pours when Fuel drops below 40. Tap <b>+</b> or press ${keyPrompt('keyboard-f','xbox-left-shoulder')} to pour a can (+40 Fuel). Unload cargo at the yellow Junkyard pad to move it into Storage. Jettisoned (−) parts stay on the ground where they fall.</p>
 		<div class="loadoutStrip">
 			<span><b>Left Arm:</b> ${armName(p,p.arms[0])}</span>
 			<span><b>Right Arm:</b> ${armName(p,p.arms[1])}</span>
@@ -386,7 +408,7 @@ function settingsPanel(game){
 		<div class="boost layoutItem" data-layout="boost" data-edit><button id="dash" type="button">${icon('boost')}<span>Boost</span></button></div>
 		<button type="button" class="action layoutItem" data-layout="action" data-edit><span>Scavenge / Rescue</span></button>
 		<button type="button" class="mechBtn layoutItem" data-layout="mechToggle" data-edit>${icon('robot')}<span>Exit Mech</span></button>
-		<div class="hotkeys layoutItem" data-layout="inventory" data-edit><button type="button" class="chip bagChip">${icon('cargo')}<b>Tab</b><span>Cargo</span></button></div>
+		<div class="hotkeys layoutItem" data-layout="inventory" data-edit><button type="button" class="chip bagChip">${icon('cargo')}<b class="in-kbm">${glyph('keyboard-tab')}</b><b class="in-pad">${glyph('analog-l-click')}</b><span>Cargo</span></button></div>
 	</div>`
 }
 
@@ -493,7 +515,7 @@ export function screen(mode,game,preview,coop){
 				</div>
 				<div class="vitalBtns">
 					<button class="chip cargoChip" id="cargoBox" data-go="inventory" title="Open Parts Inventory (Tab)">${icon('cargo')}<span id="cargoTxt"></span></button>
-					<button class="chip repair" data-go="repair" title="Repair the mech on foot: uses Metal, Wires &amp; Wood"><span>Repair</span><b>R</b></button>
+					<button class="chip repair" data-go="repair" title="Repair the mech on foot: uses Metal, Wires &amp; Wood"><span>Repair</span><b class="in-kbm">${glyph('keyboard-r')}</b><b class="in-pad">${glyph('xbox-y')}</b></button>
 				</div>
 				<div class="partsHud" id="partsHud">${materialKeys.map(k=>`<span title="${materials[k].name}">${icon(k)}<b id="res-${k}">0</b></span>`).join('')}<span class="charge" title="Alien crystals">${icon('crystal')}<b id="crystals">0</b></span></div>
 				<div id="radio" hidden></div>
@@ -502,7 +524,7 @@ export function screen(mode,game,preview,coop){
 			<div class="topright">
 				<button id="coopHud" class="chip coopChip" data-go="coop" hidden></button>
 				<button id="recallBtn" class="chip recallChip" data-go="recall" title="Return beacon: teleport back to the Junkyard (5 minute recharge)" hidden>${icon('crystal')}<span>Recall</span><b id="recallTxt"></b></button>
-				<div class="hotkeys" data-layout="inventory"><button class="chip bagChip" data-go="inventory" title="Open Parts Inventory">${icon('cargo')}<b>Tab</b><span>Cargo</span></button></div>
+				<div class="hotkeys" data-layout="inventory"><button class="chip bagChip" data-go="inventory" title="Open Parts Inventory (Tab)">${icon('cargo')}<b class="in-kbm">${glyph('keyboard-tab')}</b><b class="in-pad">${glyph('analog-l-click')}</b><span>Cargo</span></button></div>
 				${square('sound',snd,'Toggle sound','sound')}${square('map','map','Island map (M)','map')}${square('pause','pause','Pause (Esc)','pause')}
 			</div>
 			<div id="zone" hidden></div><div class="notice" id="notice" hidden></div><div class="hint" id="tip"></div>
@@ -523,7 +545,7 @@ export function screen(mode,game,preview,coop){
 		let content=''
 		if(mode==='build'){
 			content=`<small>JUNKYARD · DAY 1</small><h2>Build your mech</h2>
-				<p>You're on foot inside the Junkyard. Scavenge the scrap piles around the yard—together they hold <b>exactly enough parts</b> to assemble your starter mech. Then step onto the yellow pad and press <b>E</b> to build it.</p>
+				<p>You're on foot inside the Junkyard. Scavenge the scrap piles around the yard—together they hold <b>exactly enough parts</b> to assemble your starter mech. Then step onto the yellow pad and press ${keyPrompt('keyboard-e','xbox-a')} to build it.</p>
 				<div class="rows">
 					<div class="row chosen"><span>Mech status<em>On foot — scavenging for parts</em></span><strong><span class="tag built">ON FOOT</span></strong></div>
 				</div>
@@ -554,7 +576,7 @@ export function screen(mode,game,preview,coop){
 	}else if(mode==='help'){
 		ui.innerHTML=`<div class="cover"><div class="panel helpPanel">${close}
 			<small>FIELD MANUAL</small><h2>How to play</h2>
-			<div class="helpScroll">${notes}${help}<p class="mobileHelp">Touch: left stick inner ring walks, outer ring sprints. Right stick inner ring aims, outer ring fires. Tap the amber Action button to scavenge, rescue or enter the workshop. Cargo opens the Parts Inventory.</p></div>
+			<div class="helpScroll">${notes}${help}<p class="mobileHelp">Touch: left stick inner ring walks, outer ring sprints. Right stick inner ring aims, outer ring fires. Tap the amber Action button to scavenge, rescue or enter the workshop. Cargo opens the Parts Inventory. A gamepad also works: left stick move, right stick aim, RT fire, A use, B boost, X exit/enter mech, Y repair, LB pour Gas, RB recall, Back map, Start pause.</p></div>
 			${btn('back','Got it','play')}
 		</div></div>`
 	}else if(mode==='map'){
@@ -766,8 +788,8 @@ export function hud(game,flash,coop){
 			const total=game.totalParts(),left=(game.map.introPiles||[]).filter(o=>!o.dead).length
 			const costKeys=Object.keys(mechBuildCost)
 			const touchNow=!!(globalThis.matchMedia?.('(pointer: coarse)')?.matches)||!!document.body.classList?.contains?.('touch')
-			const buildHint=touchNow?'walk up to a pile and tap <b>Scavenge</b>':'walk up and hold <b>E</b>'
-			introEl.innerHTML=`<b>BUILD YOUR FIRST MECH</b><div class="introParts">${costKeys.map(k=>`<span class="${(total[k]||0)>=mechBuildCost[k]?'ok':''}">${icon(k)}<em>${Math.min(total[k]||0,mechBuildCost[k])}/${mechBuildCost[k]}</em></span>`).join('')}</div><p>${left>0?`Scavenge the Junkyard scrap piles (${left} left) — ${buildHint}.`:`All parts salvaged! Step onto the yellow pad and ${touchNow?'tap <b>Build Mech</b>':'press <b>E</b>'} to build your mech.`}</p>`
+			const buildHint=touchNow?'walk up to a pile and tap <b>Scavenge</b>':`walk up and hold ${keyPrompt('keyboard-e','xbox-a')}`
+			introEl.innerHTML=`<b>BUILD YOUR FIRST MECH</b><div class="introParts">${costKeys.map(k=>`<span class="${(total[k]||0)>=mechBuildCost[k]?'ok':''}">${icon(k)}<em>${Math.min(total[k]||0,mechBuildCost[k])}/${mechBuildCost[k]}</em></span>`).join('')}</div><p>${left>0?`Scavenge the Junkyard scrap piles (${left} left) — ${buildHint}.`:`All parts salvaged! Step onto the yellow pad and ${touchNow?'tap <b>Build Mech</b>':`press ${keyPrompt('keyboard-e','xbox-a')}`} to build your mech.`}</p>`
 		}
 	}
 	const montEl=id('montage')
@@ -854,7 +876,7 @@ export function hud(game,flash,coop){
 			mechBtn.classList?.toggle('near',p.onFoot&&near)
 			mechBtn.innerHTML=p.onFoot
 				?`${icon('enter')}<span>${near?'Enter Mech':'Mech '+Math.round(mechDist)+'m'}</span>`
-				:`${icon('robot')}<span>Exit Mech</span><b>X</b>`
+				:`${icon('robot')}<span>Exit Mech</span><b class="in-kbm">${glyph('keyboard-x')}</b><b class="in-pad">${glyph('xbox-x')}</b>`
 		}
 	}
 	// Return beacon button (only when the module is equipped; shows the 5-minute recharge countdown).
@@ -877,11 +899,11 @@ export function hud(game,flash,coop){
 	const dlg=id('dialog')
 	if(dlg&&(cineOn||s>dialogUntil))dlg.hidden=true
 
-	// Phone/touch prompts drop the keyboard "E" hint and use short labels ("Scavenge", "Workshop").
+	// PromptFont key hints follow the active device (keyboard E / gamepad A); touch keeps short labels with no key glyph.
 	const touchUI=!!(globalThis.matchMedia?.('(pointer: coarse)')?.matches)||!!document.body.classList?.contains?.('touch')
-	const keyHint=touchUI?'':'E   '
+	const keyHint=kp('keyboard-e','xbox-a')
 	let actionLabel='',actionPct=0
-	const repairKey=touchUI?'':'R   '
+	const repairKey=kp('keyboard-r','xbox-y')
 	const mechNear=p.onFoot&&p.hasMech?mechDist:999
 	if(p.onFoot&&p.hasMech&&p.hp<p.max&&mechNear<3.8&&!building&&!cineOn){
 		// On-foot repair prompt: shows live repair progress, or how many hull points the available parts cover.
@@ -910,7 +932,7 @@ export function hud(game,flash,coop){
 			?'Cargo Full · Return to Yard'
 			:touchUI?'Scavenge':`${keyHint}Scavenge ${near.scavengeLabel||'wreck'}`
 	}
-	id('actionTxt').textContent=actionLabel
+	id('actionTxt').innerHTML=actionLabel
 	id('scavBar').style.width=actionPct+'%'
 	action.hidden=!actionLabel
 
@@ -922,14 +944,14 @@ export function hud(game,flash,coop){
 	}
 	let tipText=''
 	if(p.onFoot&&p.hasMech){
-		if(p.hp<p.max)tipText='Stand beside your mech and press R to repair it (Metal + Wires + Wood)'
-		else if((p.playerHp??100)<(p.playerMax||100))tipText='Pistol: unlimited ammo · board your mech (X) to stay safe'
-	}else if(p.fuel<=.5)tipText=storedGas>0?'OUT OF GAS  ·  Press F to pour stored Gas into the tank':'OUT OF GAS  ·  Scavenge a car or fuel tanker for Gas!'
+		if(p.hp<p.max)tipText=`Stand beside your mech and press ${keyPrompt('keyboard-r','xbox-y')} to repair it (Metal + Wires + Wood)`
+		else if((p.playerHp??100)<(p.playerMax||100))tipText=`Pistol: unlimited ammo · board your mech (${keyPrompt('keyboard-x','xbox-x')}) to stay safe`
+	}else if(p.fuel<=.5)tipText=storedGas>0?`OUT OF GAS  ·  Press ${keyPrompt('keyboard-f','xbox-left-shoulder')} to pour stored Gas into the tank`:'OUT OF GAS  ·  Scavenge a car, fuel tanker or town gas station for Gas!'
 	else if(full)tipText='CARGO FULL  ·  Return to the Junkyard pad to unload into Storage'
 	else if(p.shieldBreak>0)tipText=`SHIELD COLLAPSED  ·  Restarting in ${Math.ceil(p.shieldBreak)}s`
-	else if(p.elapsed<14)tipText='Left click Punch · Shift Sprint · E Scavenge/Rescue · X Exit Mech · Space Boost (module)'
-	else if(p.hp<18)tipText='Exit the mech (X) · stand beside it · R Repair (Metal + Wires + Wood)'
-	id('tip').textContent=tipText
+	else if(p.elapsed<14)tipText=`${inKbm(glyph('mouse-left')+' Punch')}${inPad(glyph('xbox-right-trigger')+' Fire')}  ·  ${keyPrompt('keyboard-shift','xbox-left-trigger')} Sprint  ·  ${keyPrompt('keyboard-e','xbox-a')} Scavenge/Rescue  ·  ${keyPrompt('keyboard-x','xbox-x')} Exit Mech  ·  ${keyPrompt('keyboard-space','xbox-b')} Boost (module)`
+	else if(p.hp<18)tipText=`Exit the mech (${keyPrompt('keyboard-x','xbox-x')})  ·  stand beside it  ·  ${keyPrompt('keyboard-r','xbox-y')} Repair (Metal + Wires + Wood)`
+	id('tip').innerHTML=tipText
 
 	if(s>update){
 		update=s+98;drawMinimap(game)

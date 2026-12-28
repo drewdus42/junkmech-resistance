@@ -10,21 +10,28 @@ For a development session in this folder, use **npm run dev** and open the addre
 
 Choose **Start scavenging** (or **New Game**), then begin **on foot** inside the Junkyard with no mech. Scavenge the five scrap piles around the yard—together they hold exactly the parts needed for your first mech—then step onto the yellow pad and press **E** to watch the mech-building montage. Pressing a movement key on the title screen resumes a save instantly.
 
-| Input | Action |
-| --- | --- |
-| WASD or arrows | Move relative to the screen (burns Gas) |
-| Shift (hold) | Sprint: 1.45x movement, drains 1.25x Gas per metre |
-| Mouse and left click | Aim and punch, or fire mounted arm guns |
-| Space (needs Boost thrusters module) | Boost in your movement direction, or while standing |
-| E | Stand by a wreck to scavenge (2.4 s pile / 4.2 s vehicle), rescue rooftop survivors, or enter the workshop |
-| Tab | Open or close your Parts Inventory &amp; Cargo Hold manifest |
-| F | Pour 1 stored Gas can into your mech's fuel tank (+40 Fuel). The tank also **auto-pulls** a stored can whenever Fuel drops below 40, so you never need to press F |
-| R | Spend 2 Metal + 1 Wood to patch 22 hull in the field |
-| M | Open or close the large 5× island map |
-| Escape | Pause, debug menu, new game, resume or leave a menu |
-| Speaker button | Mute or unmute game audio. The setting persists between sessions |
+| Input (keyboard + mouse) | Gamepad (standard mapping) | Action |
+| --- | --- | --- |
+| WASD or arrows | Left stick / D-pad | Move relative to the screen (burns Gas); push fully to sprint |
+| Shift (hold) | LT (hold) | Sprint: 1.45x movement, drains 1.25x Gas per metre |
+| Mouse **always** (no click needed) | Right stick | Aim — the mech's upper torso, arms and guns constantly face the cursor/aim stick, even while walking or scavenging |
+| Left click (hold) | RT or push right stick fully | Punch, or fire mounted arm guns; fire the unlimited-ammo pistol on foot |
+| Space (needs Boost thrusters module) | B | Boost in your movement direction, or while standing |
+| E | A | Use: stand by a wreck/station to scavenge (2.4 s pile / 4.2 s vehicle / 5.2 s gas station), rescue rooftop survivors, enter the workshop, build the mech |
+| X | X | Exit / enter the mech anywhere |
+| R | Y | Repair the mech on foot beside it (Metal + Wires + Wood, scaled by damage) |
+| F | LB | Pour 1 stored Gas can into your mech's fuel tank (+40 Fuel). The tank also **auto-pulls** a stored can whenever Fuel drops below 40 |
+| Recall button (HUD) | RB | Return beacon module: teleport you and the mech to the Junkyard (5 min recharge) |
+| Tab | L3 | Open or close your Parts Inventory &amp; Cargo Hold manifest |
+| M | View / Back | Open or close the large 5× island map |
+| Escape | Menu / Start | Pause, debug menu, new game, resume or leave a menu |
+| Speaker button | — | Mute or unmute game audio. The setting persists between sessions |
 
-**Mobile-landscape interface.** The HUD is laid out for landscape phones and tablets like a standard mobile action game: a compact status card top-left (hull + shield bar, fuel bar with stored-Gas badge, cargo, Patch, six resource counters and the radio tracker), a top-right utility bar (Cargo, sound, map, pause) with the minimap and clock underneath, the move stick bottom-left and the aim/fire stick bottom-right. The **Boost** ability button sits above the aim stick and the large amber **Action** button (Scavenge / Rescue / Workshop / Build) sits beside it under the right thumb, with the context dialog floating between the sticks. Zone banners and toasts sit clear of the controls, and the on-foot intro shows only the move stick. Menus use full-screen cards: the title screen is a two-column logo + menu layout, pause is a Resume + 3×2 tile grid, the workshop is a full-height side sheet (preview on the left, tabs → scrollable list → pinned amber CTA on the right), the map is a full overlay with a header legend, and Debug / Inventory / Co-op use compact two-column layouts.
+On menus the gamepad can be used entirely without mouse/keyboard: **D-pad / left stick** moves the focus highlight, **A** activates the focused button, **B** goes back, and **Start** pauses/resumes. Any connected standard-mapping pad is polled automatically; the last-used device decides which glyphs the UI shows.
+
+**PromptFont control prompts.** Every on-screen control hint uses the bundled **PromptFont** vector icon font (copied to `src/promptfont.ttf`, embedded into `index.html` as a data URL at build time), so instead of text like "E Scavenge" you see the real keyboard key, mouse or gamepad button art. Prompts are device-aware: keyboard/mouse glyphs when you last used mouse or keys, Xbox-style gamepad glyphs after any pad input, and plain labels on touch. Help (How to play) shows the full control table for the active device.
+
+**Mobile-landscape interface.** The HUD is laid out for landscape phones and tablets like a standard mobile action game: a compact status card top-left (hull + shield bar, fuel bar with stored-Gas badge, cargo, Repair, six resource counters and the radio tracker), a top-right utility bar (Cargo, sound, map, pause) with the minimap and clock underneath, the move stick bottom-left and the aim/fire stick bottom-right. The **Boost** ability button sits above the aim stick and the large amber **Action** button (Scavenge / Rescue / Workshop / Build) sits beside it under the right thumb, with the context dialog floating between the sticks. Zone banners and toasts sit clear of the controls, and the on-foot intro shows only the move stick. Menus use full-screen cards: the title screen is a two-column logo + menu layout, pause is a Resume + 3×2 tile grid, the workshop is a full-height side sheet (preview on the left, tabs → scrollable list → pinned amber CTA on the right), the map is a full overlay with a header legend, and Debug / Inventory / Co-op use compact two-column layouts.
 
 On touchscreens, use the two-stage virtual thumbsticks: **left stick** inner ring walks and outer ring sprints; **right stick** inner ring aims and outer ring aims + fires. A dedicated **Boost** button appears above the right stick once the Boost thrusters module is equipped. Landscape gives a wider view; the layout also falls back gracefully in portrait.
 
@@ -34,8 +41,10 @@ You start with a **50 HP Scavenger** on lumbering **Reverse-joint** legs with **
 
 Salvage across a **destructible island**:
 - **6 Salvage Materials**: Collect **Metal**, **Wood**, **Wires**, **Glass**, **Batteries**, and **Gas** (plus glowing purple **Alien Crystals** from defeated cyborgs and stronghold cores).
-- **Gas / Fuel is a resource again**: scavenging cars, fuel tankers and oil tanks fills your mech's fuel tank first; any overflow goes into your inventory as stored **Gas** (cargo in the field, Junkyard storage at home). The tank **auto-pulls a stored Gas can whenever Fuel drops below 40** (+40 Fuel, cargo first then Junkyard storage), so carried cans keep the mech running automatically; pressing **F** (or tapping **+** in the Parts Inventory) also pours a can manually. **Fuel tanker trailers** (12 cans) and **oil tanks** (6 cans) carry lots of fuel, so a single tanker can keep you running for a long expedition. Flamethrower blueprints also cost stored Gas as a crafting material—never as ammo.
-- **Scavenge vs. Shoot**: Standing beside a car, fuel tanker, container, appliance heap or utility pole and pressing **E** takes ~2 seconds to carefully strip **2–3× more intact parts** and siphon **Gas**. **Streetlamps cannot be scavenged**—only broken—and some faulty ones flicker randomly. Shooting wrecks blasts most parts apart for minimal yield—and shooting fuel tanks detonates them (a few Gas cans survive the blast)! Trees, boulders, barricades, poles, containers, and town buildings can all be blasted or rammed down into rubble.
+- **Gas / Fuel is a resource again**: scavenging cars, fuel tankers and oil tanks fills your mech's fuel tank first; any overflow goes into your inventory as stored **Gas** (cargo in the field, Junkyard storage at home). The tank **auto-pulls a stored Gas can whenever Fuel drops below 40** (+40 Fuel, cargo first then Junkyard storage), so carried cans keep the mech running automatically; pressing **F** (or tapping **+** in the Parts Inventory) also pours a can manually. **Fuel tanker trailers** (12 cans), **oil tanks** (6 cans) and **one gas station in every town area** (downtown + all 12 outer highway hubs, each with a big **18-can / up to 720 Fuel** reserve plus Metal, Wires, Glass & Battery) carry lots of fuel, so a single stop can keep you running for a long expedition. Scavenging a gas station drains it dry: it stays standing as a building but can no longer be scavenged. Flamethrower blueprints also cost stored Gas as a crafting material—never as ammo.
+- **Scavenge vs. Shoot**: Standing beside a car, fuel tanker, gas station, container, appliance heap or utility pole and pressing **E** takes ~2 seconds to carefully strip **2–3× more intact parts** and siphon **Gas**. **Streetlamps cannot be scavenged**—only broken—and some faulty ones flicker randomly. Shooting wrecks blasts most parts apart for minimal yield—and shooting fuel tanks detonates them (a few Gas cans survive the blast)! Trees, boulders, barricades, poles, containers, and town buildings can all be blasted or rammed down into rubble.
+- **Finite salvage**: scavenged cars, scrap piles, fuel tanks, containers and gas stations **never respawn**. Once the island's salvage is stripped, it is gone.
+- **Overflow drops stay put**: when your cargo hold has no room, the extra parts/cans drop on the ground beside the wreck and **stay where they fall**—they never hop or magnetize toward the mech as you drive away. They re-arm only after you leave their vicinity (>10.5 m) and come back; return later with cargo space and they are collected normally. Parts jettisoned with **−** in the inventory also stay put instead of flying back into the cargo hold.
 - **Mech Fuel &amp; Cargo Limit**: **Fuel draw has been halved** (0.145 Gas per metre driving, 1.05 per boost; sprint and module multipliers still apply on top). Running empty with no stored Gas throttles your engine to a sputtering crawl until you scavenge more Gas or pour a can. Your mech's **Cargo Hold** has limited space—periodically return to the yellow Junkyard pad to automatically unload carried parts into your permanent **Junkyard Stash**.
 - **Assemble, Then Equip**: On the yellow Junkyard pad, press **E** to zoom into your mech. Every upgrade module, gun, leg set, and chassis is first **Assembled** from specific salvaged materials (`Metal`, `Wood`, `Wires`, `Glass`, `Battery`, `Gas`), and then **Equipped** onto your mech.
 
@@ -130,5 +139,5 @@ For a phone on a trusted LAN, use **npm run dev -- --host 0.0.0.0** and open the
 - tools/test-audio.mjs checks individual playback, sustained flames, mute and background handling. Run `node tools/test-audio.mjs --listen` with FFmpeg installed to write a ten-second mono audition to listen.wav. This dry mix omits live stereo positioning and compressor processing.
 - tools/test.mjs runs the real game modules with simulated browser input and a stubbed renderer. It does not check GPU output or device frame rates.
 
-This build generates Web Audio sound effects locally and targets browsers. The Android WebView project under `android/` requests the INTERNET permission and allows PeerJS signaling through; `npm run apk` rebuilds index.html, packs the signed release APK and copies it to the project folder and the parent folder. Three.js r172 is distributed under the MIT license included in index.html; PeerJS 1.5.5 is distributed under the MIT license bundled in index.html.
+This build generates Web Audio sound effects locally and targets browsers. The Android WebView project under `android/` requests the INTERNET permission and allows PeerJS signaling through; `npm run apk` rebuilds index.html, packs the signed release APK and copies it to the project folder and the parent folder. Three.js r172 is distributed under the MIT license included in index.html; PeerJS 1.5.5 is distributed under the MIT license bundled in index.html. **PromptFont** by Yukari "Shinmera" Hafner (https://shinmera.com/promptfont) is distributed under the SIL Open Font License; `src/promptfont.ttf` and `src/promptfont-LICENSE.txt` are embedded in `index.html` from the `../promptfont` package.
 

@@ -16,7 +16,7 @@ export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 export function island(scene){
 	const grass=makeGrass(scene)
 	const time=terrain(scene,grass.spots)
-	const objects=[],blocks=[],scrap=[],destructibles=[],respawnPool=[],flashing=[]
+	const objects=[],blocks=[],scrap=[],destructibles=[],flashing=[]
 	const rng=random(797)
 	const flickRng=random(9137)
 	const prototypes=new T.Group()
@@ -49,30 +49,30 @@ export function island(scene){
 			ob.scavengeTime=opts.time||2.4
 			scrap.push(ob)
 		}
-		if(opts.respawn)respawnPool.push(ob)
 		ob.dIdx=destructibles.length
 		destructibles.push(ob)
 		return ob
 	}
 
 	// Vehicles take 2x longer (4.2 s) and scrap/appliance piles take 1.5x longer (2.4 s)!
-	function debris(x,z,isCar,angle,canRespawn=true){
+	function debris(x,z,isCar,angle){
 		const m=isCar?cars[Math.floor(rng(0,cars.length))].clone():junkHeaps[Math.floor(rng(0,junkHeaps.length))].clone()
 		const ob=add(m,x,z,isCar?1.56:1.15,angle)
 		return makeDestructible(ob,isCar?'car':'appliance',isCar?52:32,{
 			scavenge:true,
 			label:isCar?'Vehicle':'Scrap pile',
 			time:isCar?4.2:2.4,
-			top:isCar?2.0:1.6,
-			respawn:canRespawn&&!inYard(x,z)
+			top:isCar?2.0:1.6
 		})
 	}
 
 	function destroyProp(o){
+		// Scavenged gas stations keep their model standing (drained dry, no longer scavengeable) instead of vanishing.
+		if(o.keepModel){o.m.visible=true;return}
 		o.m.visible=false
 		if(o.ruin)return
 		const k=o.propKind
-		// Respawning cars and scrap piles don't leave permanent stumps so they can cleanly relocate later
+		// Cars and scrap piles don't leave permanent stumps; they never respawn.
 		if(k==='car'||k==='appliance')return
 		let ruin=null
 		if(k==='container'||k==='tank'){
@@ -113,7 +113,7 @@ export function island(scene){
 	for(const sx of [-1,1])for(const sz of [-1,1]){
 		add(sidewalk(scene,sx,sz),0,0)
 	}
-	const {workshop,pad,gate,updateGate}=createYard(scene,add,blocks,cars,(x,z,isCar,a)=>debris(x,z,isCar,a,false))
+	const {workshop,pad,gate,updateGate}=createYard(scene,add,blocks,cars,(x,z,isCar,a)=>debris(x,z,isCar,a))
 
 	// Rooftop rescue sites spread across the island in unlock order:
 	// Weapons Specialist (west diner hub, ~158m) -> Engineer (NE town, ~278m) -> Scientist (east diner hub, ~431m).
@@ -153,14 +153,11 @@ export function island(scene){
 	// Featured apocalypse landmarks (buildings stay indestructible!)
 	add(diner(scene),18.9,-11.2,3.95,0,true,4.8)
 	add(pharmacyLandmark(scene),11.4,-20.2,4.1,-PI*.5,true,4.6)
-	add(gasStationLandmark(scene),13.8,14.2,4.4,0,true,6.8)
 	add(motel(scene),25.2,11.6,4.1,-PI*.5,true,5.2)
-	// Second outer-highway diner, pharmacy, motel & gas station hubs!
-	add(gasStationLandmark(scene),172,-16,4.4,PI,true,6.8)
+	// Outer-highway diner, pharmacy & motel hubs (gas stations are placed below, one per town area!)
 	add(diner(scene),-172,15,3.95,0,true,4.8)
 	add(pharmacyLandmark(scene),16,172,4.1,0,true,4.6)
 	add(motel(scene),-16,-172,4.1,PI*.5,true,5.2)
-	add(gasStationLandmark(scene),-416,16,4.4,0,true,6.8)
 	add(diner(scene),416,-16,3.95,PI,true,4.8)
 
 	// Indestructible houses, bunkers, towers & windmills + scavengeable containers & explosive fuel tanks
@@ -250,6 +247,51 @@ export function island(scene){
 		bases.all.every(b=>Math.hypot(x-b.x,z-b.z)>fieldRadius+6)&&
 		blocks.every(o=>o.dead||Math.abs(o.x-x)>r+o.r*1.5||Math.hypot(x-o.x,z-o.z)>(o.rect?1.45:1.05)*o.r+r)
 
+	// ---- One gas station per town area: downtown + all outer highway hubs ----
+	// Every station is a scavengeable fuel reserve (LOTS of Gas cans + station parts) and stays standing once drained.
+	const townCenters=[
+		{name:'Downtown',x:0,z:0,fixed:[13.8,14.2,0]},
+		{name:'East 185',x:205,z:20,fixed:[172,-16,PI]},
+		{name:'West 185',x:-205,z:-20},
+		{name:'North 185',x:20,z:205},
+		{name:'South 185',x:-20,z:-205},
+		{name:'Northeast 185',x:207,z:205},
+		{name:'Northwest 185',x:-207,z:205},
+		{name:'Southeast 185',x:207,z:-205},
+		{name:'Southwest 185',x:-207,z:-205},
+		{name:'East 430',x:450,z:20},
+		{name:'West 430',x:-450,z:-20,fixed:[-416,16,0]},
+		{name:'North 430',x:22,z:450},
+		{name:'South 430',x:-20,z:-450}
+	]
+	// First choose every lot (reserving it so random debris/trees keep clear), then build the stations AFTER the intro piles
+	// so the destructible indices of existing saves' worldState stay stable.
+	const stationSpecs=[],stationReserve=[]
+	const stationClear=(x,z,r)=>valid(x,z,r)&&!inRoad(x,z,5.1)&&inland(x,z)>24&&
+		Math.hypot(x-home.x,z-home.z)>24&&x>-700&&x<700&&z>-700&&z<700&&
+		rescueSites.every(s=>Math.hypot(x-s.x,z-s.z)>s.r+3.6+r+1.2)&&
+		stationSpecs.every(g=>Math.hypot(x-g.x,z-g.z)>r+g.r+8)
+	for(const town of townCenters){
+		let x,z,ang
+		if(town.fixed){[x,z,ang]=town.fixed}
+		else{
+			// Expand outward in rings from the town centre until a clear lot (off the road, clear of buildings & strongholds) is found.
+			let found=null
+			for(let ring=0;ring<=16&&!found;ring++)for(let a=0;a<16;a++){
+				const theta=a/16*TAU+(ring%2?TAU/32:0)
+				const cx=town.x+Math.cos(theta)*ring*3.4,cz=town.z+Math.sin(theta)*ring*3.4
+				if(stationClear(cx,cz,5.3)){found=[cx,cz];break}
+			}
+			if(!found)continue
+			x=found[0];z=found[1]
+			ang=Math.atan2(town.x-x,town.z-z) // pumps/sign face the town centre
+		}
+		stationSpecs.push({town:town.name,x,z,ang,r:4.4})
+		const reserve={x,z,r:4.4,rect:true,dead:false,reserve:true}
+		stationReserve.push(reserve)
+		blocks.push(reserve)
+	}
+
 	for(const [cx,cz,rot] of [[-78,34,.5],[82,-38,-1.1],[32,-86,.8],[-36,84,2.2],[-290,90,.4],[290,-110,-1.2],[120,310,.9],[-130,-310,1.8]]){
 		if(!valid(cx,cz,4))continue
 		const camp=group(scene)
@@ -327,38 +369,6 @@ export function island(scene){
 		lamp.glow.visible=lv>.03
 	}
 
-	// Relocate & respawn a scavenged/destroyed car or scrap pile at a random valid location far off-screen!
-	function respawnScrap(player,customRng=rng){
-		const players=Array.isArray(player)?player:[player]
-		const deadList=respawnPool.filter(o=>o.dead)
-		if(!deadList.length)return null
-		const o=deadList[Math.floor(customRng(0,deadList.length))]
-		for(let tries=0;tries<28;tries++){
-			const onRoad=customRng()<.55
-			let nx,nz
-			if(onRoad){
-				const axis=customRng()<.5
-				const lane=[0,-185,185,-430,430][Math.floor(customRng(0,5))]
-				const along=customRng(-580,580),side=(customRng()<.5?-1:1)*customRng(2.4,6.2)
-				nx=axis?along:lane+side
-				nz=axis?lane+side:along
-			}else{
-				nx=customRng(-640,640);nz=customRng(-640,640)
-			}
-			// NEVER spawn anywhere near any player (> 72 m away, completely outside camera & minimap view!)
-			if(players.some(pl=>pl&&Math.hypot(nx-pl.x,nz-pl.z)<72)||Math.hypot(nx-home.x,nz-home.z)<24)continue
-			if(!valid(nx,nz,2.6))continue
-			o.x=nx;o.z=nz
-			o.angle=customRng(0,TAU)
-			o.m.position.set(nx,0,nz)
-			o.m.rotation.set(0,o.angle,0)
-			o.hp=o.max
-			o.dead=false
-			return o
-		}
-		return null
-	}
-
 	function update(player,t,radius,menu,dt=0,npcs,peers){
 		time.value=t
 		grass.update(player,radius)
@@ -370,7 +380,7 @@ export function island(scene){
 		const rSq=radius*radius
 		for(const o of objects){
 			const dx=o.x-player.x,dz=o.z-player.z
-			o.m.visible=!o.dead&&(o.yard?!menu&&distance(home,player)<radius+14:dx*dx+dz*dz<rSq)
+			o.m.visible=(!o.dead||o.keepModel)&&(o.yard?!menu&&distance(home,player)<radius+14:dx*dx+dz*dz<rSq)
 			if(!o.m.visible)continue
 			if(o.propKind==='lamp')applyLampFlicker(o,t)
 			if(menu){
@@ -424,9 +434,20 @@ export function island(scene){
 		introPiles.push(ob)
 	})
 
+	// Build the town gas stations now (after every random prop and the intro piles) so old save worldState indices stay valid.
+	for(const r of stationReserve){const i=blocks.indexOf(r);if(i>=0)blocks.splice(i,1)}
+	const gasStations=stationSpecs.map(spec=>{
+		const st=add(gasStationLandmark(scene),spec.x,spec.z,4.4,spec.ang,true,6.8)
+		makeDestructible(st,'station',600,{top:6.6,scavenge:true,label:'Gas station',time:5.2})
+		st.fuelCans=18 // 18 Gas cans = up to 720 Fuel!
+		st.keepModel=true
+		st.town=spec.town
+		return st
+	})
+
 	return {
-		objects,blocks,scrap,destructibles,respawnPool,rescueSites,gate,introPiles,
+		objects,blocks,scrap,destructibles,rescueSites,gate,introPiles,gasStations,towns:townCenters,
 		bases:bases.all,structures:bases.structures,
-		update,pad,destroyProp,flashProp,stepFlashes,respawnScrap
+		update,pad,destroyProp,flashProp,stepFlashes
 	}
 }

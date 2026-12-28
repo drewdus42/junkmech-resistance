@@ -845,7 +845,8 @@ export function render(game,mode,t,dt,preview=0){
 	const punchTwist=hero.poseArms
 		?hero.poseArms(walkDist,gait,legs,run?p.punchAnim[0]:0,run?p.punchAnim[1]:0,kicks[0],kicks[1],shop?0:t)
 		:0
-	const scavYaw=run&&p.scavengeTarget?Math.atan2(p.scavengeTarget.x-p.x,p.scavengeTarget.z-p.z):heroYaw
+	// While actively aiming (mouse cursor / aim stick) the torso keeps tracking the aim direction even during scavenging.
+	const scavYaw=run&&p.scavengeTarget&&!p.aiming?Math.atan2(p.scavengeTarget.x-p.x,p.scavengeTarget.z-p.z):heroYaw
 	const bodyYaw=run?(outerFoot?heroYaw:scavYaw)-heroHeading:0
 	hero.body.rotation.y=bodyYaw+punchTwist
 	hero.body.rotation.z=run||demo?(hero.base.roll||0):0

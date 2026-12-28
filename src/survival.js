@@ -178,6 +178,15 @@ function rollYield(kind,careful,rng,fuelCans=4){
 			// Shattering a fuel tank detonates most of it, but a few cans survive the blast.
 			for(let i=0;i<Math.max(1,Math.ceil(fuelCans/4));i++)out.push('gas')
 		}
+	}else if(kind==='station'){
+		// Town gas stations: a whole fuel reserve! Careful scavenging drains LOTS of Gas cans plus station parts.
+		if(careful){
+			out.push('metal','metal','wires','glass','battery')
+			for(let i=0;i<Math.max(8,fuelCans);i++)out.push('gas')
+		}else{
+			out.push('metal','wires','glass')
+			for(let i=0;i<Math.max(2,Math.ceil(fuelCans/4));i++)out.push('gas')
+		}
 	}else if(kind==='barricade'){
 		out.push(rng()<.55?'wood':'metal')
 	}else if(kind==='tree'){
@@ -200,7 +209,7 @@ export function simulation(map,emit=()=>{}){
 	const enemies=[],shots=[],loot=[],npcs=[]
 	const peers=new Map() // peerId -> remote co-op mech state
 	const recentDeadEids=[]
-	let nearby=[],nextSave=0,fullWarnAt=0,gasWarnAt=0,respawnClock=6
+	let nearby=[],nextSave=0,fullWarnAt=0,gasWarnAt=0
 	let nextEid=1,nextLid=1,hasStarted=false
 	let coopRole='none',myPeerId='host',guestSessionId='',netSend=()=>{}
 	;(map.structures||[]).forEach((o,i)=>{o.sIdx=i})
@@ -225,7 +234,7 @@ export function simulation(map,emit=()=>{}){
 		montage:0,montageTick:0,introGreeted:false,cinematic:0,
 		rescued:[],radioSeen:false,cheats:{invincible:false,infiniteFuel:false},
 		armTimers:[0,0],punchAnim:[0,0],kickAnim:[0,0],nextPunchSide:0,
-		scavengeTarget:null,scavengeProgress:0,scavengeHold:false,
+		scavengeTarget:null,scavengeProgress:0,scavengeHold:false,aiming:0,
 		elapsed:0,kills:0,salvaged:0,walk:0,dead:false
 	}
 
@@ -388,7 +397,8 @@ export function simulation(map,emit=()=>{}){
 	function dropCargo(key){
 		if(!materialKeys.includes(key)||(p.cargo[key]||0)<=0)return false
 		p.cargo[key]--
-		dropItem({x:p.x-Math.sin(p.heading)*1.35,z:p.z-Math.cos(p.heading)*1.35},key,1,.25)
+		// Jettisoned items stay put where they land (settled): they never magnet back toward the mech.
+		dropItem({x:p.x-Math.sin(p.heading)*1.35,z:p.z-Math.cos(p.heading)*1.35},key,1,.25,true)
 		emit('sfx',{kind:'ui'})
 		save()
 		return true
@@ -874,7 +884,7 @@ export function simulation(map,emit=()=>{}){
 	}
 
 	function canSiphonWhenFull(item){
-		return p.fuel<p.maxFuel-.5&&(item?.propKind==='car'||item?.propKind==='tank')
+		return p.fuel<p.maxFuel-.5&&(item?.propKind==='car'||item?.propKind==='tank'||item?.propKind==='station')
 	}
 
 	function setScavengeHold(active){
@@ -915,12 +925,19 @@ export function simulation(map,emit=()=>{}){
 		p.scavengeHold=true
 	}
 
-	function dropItem(origin,type,value=1,scatter=0){
+	function dropItem(origin,type,value=1,scatter=0,settled=false){
 		const a=rng(0,TAU),d=scatter?rng(.25,scatter):0
 		const item={lid:nextLid++,x:+(origin.x+Math.sin(a)*d).toFixed(3),z:+(origin.z+Math.cos(a)*d).toFixed(3),value,type}
+		if(settled)item.settled=true
 		loot.push(item)
 		if(coopRole==='host')netSend('lootAdd',{items:[item]})
 		return item
+	}
+	// Overflow loot from a wreck/prop lands on the side facing the player (so big props like gas stations don't bury it inside their footprint).
+	function spillOrigin(o){
+		const dx=p.x-o.x,dz=p.z-o.z,d=Math.hypot(dx,dz)||1
+		const push=Math.min((o.r||0)*.92,d*.6)
+		return {x:o.x+dx/d*push,z:o.z+dz/d*push}
 	}
 
 	function completeScavenge(o){
@@ -937,6 +954,7 @@ export function simulation(map,emit=()=>{}){
 		const loaded={}
 		let spilled=0,pouredFuel=0,gasCans=0
 		const inHomeYard=distance(home,p)<4
+		const spill=spillOrigin(o)
 		for(const type of items){
 			if(type==='gas'){
 				// Gas fills the mech's fuel tank first; only the overflow is stored as an inventory resource!
@@ -953,7 +971,8 @@ export function simulation(map,emit=()=>{}){
 					p.cargo.gas=(p.cargo.gas||0)+1
 					loaded.gas=(loaded.gas||0)+1
 				}else{
-					dropItem(o,'gas',1,.95)
+					// No room: the can drops and stays put on the ground (settled, no magnet pull).
+					dropItem(spill,'gas',1,.55,true)
 					spilled++
 				}
 			}else if(p.onFoot||inHomeYard){
@@ -964,7 +983,7 @@ export function simulation(map,emit=()=>{}){
 				p.cargo[type]=(p.cargo[type]||0)+1
 				loaded[type]=(loaded[type]||0)+1
 			}else{
-				dropItem(o,type,1,.95)
+				dropItem(spill,type,1,.55,true)
 				spilled++
 			}
 		}
@@ -1374,6 +1393,7 @@ export function simulation(map,emit=()=>{}){
 				p.moving=1
 			}else p.moving=0
 		}else p.moving=0
+		p.aiming=aim!=null?1:0
 		if(fire){
 			const aimDir=aim??p.heading
 			p.yaw=aimDir;p.heading=aimDir
@@ -1914,18 +1934,7 @@ export function simulation(map,emit=()=>{}){
 			}
 		}
 
-		// Periodically respawn scavenged cars and scrap piles at random sites far away from all players!
-		if(coopRole!=='guest'&&(respawnClock-=dt)<=0){
-			respawnClock=5.5
-			const squad=activeMechs()
-			for(let r=0;r<2;r++){
-				const re=map.respawnScrap?.(squad,rng)
-				if(re&&coopRole==='host'&&re.dIdx!=null){
-					netSend('prop',{idx:re.dIdx,dead:false,hp:re.hp,x:+re.x.toFixed(2),z:+re.z.toFixed(2),angle:+re.angle.toFixed(3)})
-				}
-			}
-		}
-
+		// Scavenged / destroyed piles and cars never respawn: the island's salvage is finite.
 		map.stepFlashes?.(dt)
 
 		const squad=activeMechs()
@@ -2082,11 +2091,13 @@ export function simulation(map,emit=()=>{}){
 		}
 
 		if(!p.dead&&!p.onFoot){
+			// The top half (torso + arms) ALWAYS turns to face the aim target (mouse cursor / aim stick), not only while firing.
+			p.aiming=aim!=null?1:0
 			// Smooth upper-torso aim slew; snaps promptly enough for crisp shooting while looking weighty
-			const targetYaw=(fire&&aim!=null)?aim:(walking>.12?angle(dx,dz):null)
+			const targetYaw=aim!=null?aim:(walking>.12?angle(dx,dz):null)
 			if(targetYaw!=null){
 				const yawDiff=shortAngle(p.yaw,targetYaw)
-				const maxTorsoRate=fire?11.5:5.2
+				const maxTorsoRate=aim!=null?12:5.2
 				p.yaw+=clamp(yawDiff*12,-maxTorsoRate,maxTorsoRate)*dt
 			}
 
@@ -2180,67 +2191,69 @@ export function simulation(map,emit=()=>{}){
 
 		if(!p.dead){
 			const magnetBonus=p.equippedMods.includes('rig')?3.2:0
-			let roomLeft=cargoMax()-cargoUsed()
+			const toStash=p.onFoot||distance(home,p)<4
+			const cargoFree=()=>Math.max(0,cargoMax()-cargoUsed())
+			const warnFull=()=>{
+				if(p.elapsed<=fullWarnAt)return
+				fullWarnAt=p.elapsed+3.2
+				emit('sfx',{kind:'full'})
+				notify('Cargo full · Return to Junkyard to unload')
+			}
 			for(let i=loot.length-1;i>=0;i--){
 				const l=loot[i],d=distance(l,p)
 				const isCrystal=l.type==='crystal',isGas=l.type==='gas'
 				const pullRange=4.25+magnetBonus+(isCrystal?0:parts.chassis[p.chassis].reach)
-				if(d<pullRange){
-					const atYard=distance(home,p)<4
-					if(isGas){
-						// Tank first, overflow into inventory — only skip the pickup if neither has room.
-						const cans=l.value||1
-						const overflow=cans-(p.fuel<p.maxFuel-.5?1:0)
-						if(overflow>0&&!atYard&&roomLeft<overflow){
-							if(d<1.35&&p.elapsed>fullWarnAt){
-								fullWarnAt=p.elapsed+3.2
-								emit('sfx',{kind:'full'})
-								notify('Cargo full · Return to Junkyard to unload')
-							}
-							continue
-						}
-					}else if(!isCrystal&&roomLeft<=0&&!atYard){
-						if(d<1.35&&p.elapsed>fullWarnAt){
-							fullWarnAt=p.elapsed+3.2
-							emit('sfx',{kind:'full'})
-							notify('Cargo full · Return to Junkyard to unload')
-						}
+				// Settled drops (scavenge overflow or jettisoned cargo) rest where they fell: they never hop toward the mech.
+				// They only re-arm once the player has left their vicinity (>10.5 m, beyond max magnet reach) and comes back.
+				if(l.settled){
+					if(d>10.5)l.settled=false
+					continue
+				}
+				if(d>=pullRange)continue
+				if(isGas){
+					// Tank first, overflow into inventory — only skip the pickup if neither has room.
+					const cans=l.value||1
+					const overflow=cans-(p.fuel<p.maxFuel-.5?1:0)
+					if(overflow>0&&!toStash&&cargoFree()<overflow){
+						if(d<1.35)warnFull()
 						continue
 					}
-					if(d<1.06){
-						if(isCrystal){
-							p.crystals+=l.value
-							hit(p,0xdf78ff,7)
-						}else if(isGas){
-							l.added=0;l.stored=0
-							for(let c=0;c<(l.value||1);c++){
-								if(p.fuel<p.maxFuel-.5){
-									const before=p.fuel
-									p.fuel=Math.min(p.maxFuel,p.fuel+40)
-									l.added+=Math.round(p.fuel-before)
-									emit('sfx',{kind:'refuel'})
-								}else if(atYard){
-									p.stash.gas=(p.stash.gas||0)+1
-									l.stored++
-								}else{
-									p.cargo.gas=(p.cargo.gas||0)+1
-									l.stored++;roomLeft--
-								}
+				}else if(!isCrystal&&!toStash&&cargoFree()<=0){
+					if(d<1.35)warnFull()
+					continue
+				}
+				if(d<1.06){
+					if(isCrystal){
+						p.crystals+=l.value
+						hit(p,0xdf78ff,7)
+					}else if(isGas){
+						l.added=0;l.stored=0
+						for(let c=0;c<(l.value||1);c++){
+							if(p.fuel<p.maxFuel-.5){
+								const before=p.fuel
+								p.fuel=Math.min(p.maxFuel,p.fuel+40)
+								l.added+=Math.round(p.fuel-before)
+								emit('sfx',{kind:'refuel'})
+							}else if(toStash){
+								p.stash.gas=(p.stash.gas||0)+1
+								l.stored++
+							}else{
+								p.cargo.gas=(p.cargo.gas||0)+1
+								l.stored++
 							}
-							hit(p,0xff8a3d,6)
-						}else if(atYard){
-							p.stash[l.type]=(p.stash[l.type]||0)+l.value
-						}else{
-							p.cargo[l.type]=(p.cargo[l.type]||0)+l.value
-							roomLeft-=l.value
 						}
-						if(coopRole==='host'&&l.lid!=null)netSend('lootRem',{lid:l.lid})
-						else if(coopRole==='guest'&&l.lid!=null)netSend('lootTake',{lid:l.lid})
-						emit('picked',l)
-						loot.splice(i,1)
+						hit(p,0xff8a3d,6)
+					}else if(toStash){
+						p.stash[l.type]=(p.stash[l.type]||0)+l.value
 					}else{
-						l.x+=(p.x-l.x)*dt*6.5;l.z+=(p.z-l.z)*dt*6.5
+						p.cargo[l.type]=(p.cargo[l.type]||0)+l.value
 					}
+					if(coopRole==='host'&&l.lid!=null)netSend('lootRem',{lid:l.lid})
+					else if(coopRole==='guest'&&l.lid!=null)netSend('lootTake',{lid:l.lid})
+					emit('picked',l)
+					loot.splice(i,1)
+				}else{
+					l.x+=(p.x-l.x)*dt*6.5;l.z+=(p.z-l.z)*dt*6.5
 				}
 			}
 		}
@@ -2401,7 +2414,7 @@ export function simulation(map,emit=()=>{}){
 			hp:n.hp,downTimer:+(n.downTimer||0).toFixed(2),moving:n.moving||0,
 			met:!!n.met,alerted:!!n.alerted,clearedNotice:!!n.clearedNotice
 		})),
-		loot:loot.map(l=>({lid:l.lid,x:+l.x.toFixed(2),z:+l.z.toFixed(2),value:l.value,type:l.type})),
+		loot:loot.map(l=>({lid:l.lid,x:+l.x.toFixed(2),z:+l.z.toFixed(2),value:l.value,type:l.type,...(l.settled?{settled:true}:{})})),
 		enemies:enemies.filter(e=>!e.dead).map(packEnemy)
 	})
 

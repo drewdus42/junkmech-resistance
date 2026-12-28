@@ -37,11 +37,124 @@ const coop=createCoop(game,{
 	onJoined:()=>{started=true;change('play')}
 })
 const {p}=game
-const keys=new Set(),mouse={x:0,y:0,down:false}
+const keys=new Set(),mouse={x:innerWidth/2,y:innerHeight/2,down:false,active:false}
 let moveStick=null,aimStick=null
 let drag=null
 const workshop=['garage','weapons','legs','chassis','infuse']
 const ui=document.getElementById('ui')
+
+// ---------------------------------------------------------------------------
+// Input device tracking (keyboard+mouse / touch / gamepad) + gamepad polling.
+// body[data-input] switches PromptFont glyphs, control hints and menu focus.
+// ---------------------------------------------------------------------------
+let inputMode=globalThis.matchMedia?.('(pointer: coarse)')?.matches?'touch':'kbm'
+function syncInputMode(){
+	if(document.body?.dataset)document.body.dataset.input=inputMode
+}
+function setInputMode(m){
+	if(inputMode===m)return
+	inputMode=m;syncInputMode()
+}
+syncInputMode()
+
+const pad={connected:false,id:'',lx:0,ly:0,lmag:0,rx:0,ry:0,rmag:0,lt:0,rt:0,buttons:[],just:[],navX:0,navY:0,edgeX:0,edgeY:0,active:false}
+let padFocusEl=null
+
+// Standard-mapping gamepad:
+//   Left stick / D-pad = move (outer ring sprints) · Right stick = aim (outer ring fires) · RT = fire · LT = sprint
+//   A use/scavenge · B boost · X exit/enter mech · Y repair · LB pour Gas · RB recall · View map · Menu pause · L3 inventory
+function pollPad(){
+	try{
+		const list=navigator.getGamepads?.()||[]
+		let g=null
+		for(const c of list)if(c&&c.connected!==false&&(c.axes?.length||c.buttons?.length)){g=c;break}
+		if(!g){
+			pad.connected=false;pad.buttons=[];pad.just=[];pad.lmag=pad.rmag=0;pad.active=false;pad.edgeX=pad.edgeY=0
+			return pad
+		}
+		const axes=g.axes||[]
+		const raw=i=>Number.isFinite(axes[i])?axes[i]:0
+		const dead=.18
+		const norm=(x,y)=>{
+			const m=Math.hypot(x,y)
+			if(m<dead)return {x:0,y:0,m:0}
+			const k=Math.min(1,(m-dead)/(1-dead))
+			return {x:x/m*k,y:y/m*k,m:k}
+		}
+		const prev=pad.connected?pad.buttons:[]
+		const btns=[]
+		let lt=0,rt=0
+		for(let i=0;i<Math.max(16,g.buttons?.length||0);i++){
+			const b=g.buttons?.[i]
+			const v=b?(b.value??(b.pressed?1:0)):0
+			btns[i]=v>.5
+			if(i===6)lt=v
+			if(i===7)rt=v
+		}
+		const L=norm(raw(0),raw(1)),R=norm(raw(2),raw(3))
+		const jst=btns.map((b,i)=>!!b&&!prev[i])
+		// Menu nav edges: fresh D-pad presses + fresh left-stick deflections (never repeats while held).
+		const nX=(jst[15]?1:0)-(jst[14]?1:0),nY=(jst[13]?1:0)-(jst[12]?1:0)
+		const sX=raw(0)>.55?1:raw(0)<-.55?-1:0,sY=raw(1)>.55?1:raw(1)<-.55?-1:0
+		pad.edgeX=nX||(sX&&sX!==pad.navX?sX:0)
+		pad.edgeY=nY||(sY&&sY!==pad.navY?sY:0)
+		pad.navX=sX;pad.navY=sY
+		pad.connected=true;pad.id=g.id||''
+		pad.lx=L.x;pad.ly=L.y;pad.lmag=L.m
+		pad.rx=R.x;pad.ry=R.y;pad.rmag=R.m
+		pad.lt=lt;pad.rt=rt
+		pad.just=jst
+		pad.buttons=btns
+		// D-pad = digital movement in play mode (right = +x, down = +y, matching the left stick & WASD).
+		if(nX||nY){const m=Math.hypot(nX,nY);pad.lx=nX/m;pad.ly=nY/m;pad.lmag=1}
+		pad.active=L.m>0||R.m>0||btns.some(Boolean)||lt>.3||rt>.3
+		return pad
+	}catch{
+		pad.connected=false;pad.active=false;return pad
+	}
+}
+function padMenu(){
+	if(!document.querySelectorAll)return
+	const items=[...document.querySelectorAll('#ui [data-go]')].filter(el=>!el.disabled&&el.getClientRects&&el.getClientRects().length>0)
+	if(!items.length){padFocusEl=null;return}
+	if(padFocusEl&&!items.includes(padFocusEl))padFocusEl=null
+	const dir=pad.edgeY||pad.edgeX||0
+	const focus=el=>{try{el.focus?.({preventScroll:true})}catch{}}
+	if(!padFocusEl){
+		const primary=items.find(el=>el.matches?.('.startBtns .big,.resumeBtn,.wreckPanel .big,.invPanel .big,.helpPanel .big,.benchFoot .big'))||items[0]
+		if(pad.just[0]){focus(primary);primary.click?.();return}
+		if(pad.just[1]||pad.just[9]){go('back');return}
+		padFocusEl=primary
+		if(dir)padFocusEl=items[(items.indexOf(primary)+dir+items.length)%items.length]
+		focus(padFocusEl)
+		return
+	}
+	if(dir){
+		padFocusEl=items[(items.indexOf(padFocusEl)+dir+items.length)%items.length]
+		focus(padFocusEl)
+		return
+	}
+	if(pad.just[0]){padFocusEl.click?.();return}
+	if(pad.just[1]){go('back');return}
+	if(pad.just[9]&&mode!=='title')go('back')
+}
+function pollPadActions(){
+	if(!pad.connected||!pad.active)return
+	setInputMode('pad')
+	if(mode==='play'){
+		if(pad.just[0])go('use')                 // A — scavenge / rescue / workshop / repair context
+		if(pad.just[1])go('boost')               // B — boost
+		if(pad.just[2]){if(p.onFoot)game.enterMech();else game.exitMech()} // X — exit / enter mech
+		if(pad.just[3])go('repair')              // Y — repair on foot
+		if(pad.just[4])go('refuel')              // LB — pour stored Gas
+		if(pad.just[5])go('recall')              // RB — return beacon
+		if(pad.just[8])go('map')                 // View/Back — island map
+		if(pad.just[9])go('pause')               // Menu/Start — pause
+		if(pad.just[10])go('inventory')          // L3 — parts inventory
+	}else if(mode!=='wrecked'){
+		padMenu()
+	}
+}
 
 function resetSticks(){
 	moveStick=null;aimStick=null
@@ -259,7 +372,8 @@ ui.addEventListener('click',e=>{
 
 ui.addEventListener('pointerdown',e=>{
 	unlockAudio()
-	if(e.pointerType==='touch')document.body.classList?.add('touch')
+	if(e.pointerType==='touch'){document.body.classList?.add('touch');setInputMode('touch')}
+	else setInputMode('kbm')
 	const editEl=e.target.closest?.('[data-edit]')
 	if(mode==='settings'&&editEl){
 		e.preventDefault()
@@ -279,17 +393,17 @@ ui.addEventListener('pointerdown',e=>{
 		return
 	}
 	if(mode!=='play')return
-	const pad=e.target.closest?.('.twinStick')
-	if(!pad)return
+	const stick=e.target.closest?.('.twinStick')
+	if(!stick)return
 	e.preventDefault()
-	try{pad.setPointerCapture?.(e.pointerId)}catch{}
-	const rect=pad.getBoundingClientRect?.()
+	try{stick.setPointerCapture?.(e.pointerId)}catch{}
+	const rect=stick.getBoundingClientRect?.()
 	const cx=rect?rect.left+rect.width*.5:e.clientX
 	const cy=rect?rect.top+rect.height*.5:e.clientY
-	if(pad.id==='moveStick'&&!moveStick){
+	if(stick.id==='moveStick'&&!moveStick){
 		moveStick={id:e.pointerId,x:cx,y:cy,dx:0,dy:0,nx:0,ny:0,mag:0,docked:true}
 		updateStick(moveStick,e.clientX,e.clientY,'moveStick')
-	}else if(pad.id==='aimStick'&&!aimStick){
+	}else if(stick.id==='aimStick'&&!aimStick){
 		aimStick={id:e.pointerId,x:cx,y:cy,dx:0,dy:0,nx:0,ny:0,mag:0,docked:true}
 		updateStick(aimStick,e.clientX,e.clientY,'aimStick')
 	}
@@ -320,6 +434,9 @@ function movement(){
 	if(moveStick){
 		if(moveStick.mag>=STICK_DEAD){x=moveStick.nx;y=moveStick.ny}
 		else{x=0;y=0}
+	}else if(pad.connected&&pad.lmag>.01){
+		// Gamepad left stick / D-pad (analog speed: partial tilt walks, full tilt runs).
+		x=pad.lx;y=pad.ly
 	}else{
 		x=key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')
 		y=key('KeyS','ArrowDown')-key('KeyW','ArrowUp')
@@ -331,6 +448,7 @@ const moves=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowRight','ArrowLeft','Arr
 addEventListener('keydown',e=>{
 	if(e.altKey||e.ctrlKey||e.metaKey)return
 	unlockAudio()
+	setInputMode('kbm')
 	const k=e.code
 	if(k==='Tab'){
 		e.preventDefault()
@@ -371,7 +489,8 @@ addEventListener('keyup',e=>{
 canvas.addEventListener('contextmenu',e=>e.preventDefault())
 canvas.addEventListener('pointerdown',e=>{
 	unlockAudio()
-	if(e.pointerType==='touch')document.body.classList?.add('touch')
+	if(e.pointerType==='touch'){document.body.classList?.add('touch');setInputMode('touch')}
+	else setInputMode('kbm')
 	if(workshop.includes(mode)||mode==='build'){
 		canvas.setPointerCapture(e.pointerId)
 		drag={id:e.pointerId,x:e.clientX,yaw:game.previewYaw||0}
@@ -382,7 +501,7 @@ canvas.addEventListener('pointerdown',e=>{
 	// Touch input on the canvas no longer spawns floating sticks: joysticks stay fixed where they are.
 	if(e.pointerType==='touch')return
 	if(e.button===2||e.button>0)return
-	Object.assign(mouse,{down:true,tap:true,x:e.clientX,y:e.clientY})
+	Object.assign(mouse,{down:true,tap:true,active:true,x:e.clientX,y:e.clientY})
 })
 function updateLayoutDrag(e){
 	if(!layoutDrag)return
@@ -409,7 +528,9 @@ addEventListener('pointermove',e=>{
 	}else if(aimStick?.id===e.pointerId){
 		updateStick(aimStick,e.clientX,e.clientY,'aimStick')
 	}else if(e.pointerType!=='touch'){
-		Object.assign(mouse,{x:e.clientX,y:e.clientY})
+		// Mouse cursor position is always tracked so the mech's upper torso can face the cursor at all times.
+		Object.assign(mouse,{x:e.clientX,y:e.clientY,active:true})
+		setInputMode('kbm')
 	}
 })
 function released(e){
@@ -453,15 +574,20 @@ function frame(now){
 	const dt=Math.max(0,Math.min(.085,(now-last)*.001))
 	last=now
 	elapsed+=dt
+	pollPad()
+	pollPadActions()
 	const liveCoop=coop.isActive()&&started&&mode!=='title'
 	if(mode==='play'||liveCoop){
 		let input={dx:0,dz:0,aim:null,fire:false,sprint:false}
 		if(mode==='play'){
 			let fire=mouse.down||mouse.tap
-			let aim=fire?aimAngle(p,mouse):null
-			// Keyboard Shift = sprint. Left stick: inner ring walks, outer ring sprints.
+			let aim=null
+			// Keyboard Shift or gamepad = sprint. Left stick: inner ring walks, outer ring sprints.
 			let sprint=keys.has('ShiftLeft')||keys.has('ShiftRight')||(moveStick&&moveStick.mag>=STICK_STAGE2)
-			// Right stick: inner ring only aims, outer ring aims and fires.
+			const padOn=pad.connected&&inputMode==='pad'
+			if(padOn&&(pad.lt>.5||pad.lmag>=.85))sprint=true
+			// Aim priority: touch right stick → gamepad right stick → mouse cursor.
+			// On mouse + keyboard the upper torso follows the cursor at ALL times (no need to hold a click).
 			if(aimStick){
 				const mag=aimStick.mag||0
 				if(mag>=STICK_DEAD){
@@ -469,6 +595,14 @@ function frame(now){
 					aim=Math.atan2(dir.x,dir.z)
 				}else aim=p.yaw
 				if(mag>=STICK_STAGE2)fire=true
+			}else if(padOn){
+				if(pad.rmag>0){
+					const dir=world(pad.rx,pad.ry)
+					aim=Math.atan2(dir.x,dir.z)
+				}
+				if(pad.rmag>=.85||pad.rt>.35)fire=true
+			}else if(inputMode==='kbm'&&mouse.active){
+				aim=aimAngle(p,mouse)
 			}
 			input={...movement(),aim,fire,sprint:!!sprint}
 			mouse.tap=false

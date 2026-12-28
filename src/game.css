@@ -455,6 +455,9 @@ body.cinematic .meters,body.cinematic .minimap,body.cinematic #clock,body.cinema
 .settingsStage .boost{display:block;right:var(--safe-r);bottom:calc(var(--safe-b) + var(--stick) + var(--gap) + 2px);z-index:3}
 .settingsStage .action{left:auto;right:calc(var(--safe-r) + var(--stick) + var(--gap) + 4px);bottom:var(--safe-b);transform:none;font-size:clamp(12px,3vh,18px);z-index:3}
 .settingsStage .hotkeys{position:absolute;left:auto;top:var(--safe-t);right:calc(var(--safe-r) + (var(--btn) + var(--gap))*3);bottom:auto;display:flex;z-index:3}
+body.cinematic .recallChip,body.cinematic .missileChip{display:none!important}
+.recallChip,.missileChip{position:absolute;z-index:5;right:calc(var(--safe-r) + clamp(80px,24vh,122px) + 14px);top:calc(var(--safe-t) + var(--btn) + 12px)}
+.missileChip{top:calc(var(--safe-t) + var(--btn) + 26px + clamp(28px,6.6vh,38px))}
 .settingsStage .hotkeys .bagChip b{display:inline}
 .settingsStage .hotkeys .bagChip span{display:inline}
 
@@ -581,7 +584,7 @@ body.apk [data-go=full]{display:none}
 .playerBar{width:clamp(84px,15vw,140px)}
 .playerBar i{background:linear-gradient(180deg,#9cecff,#2f9fd0)}
 body.footworld .vitals .fuelChip{display:none}
-body.footworld .boost{display:none!important}
+body.footworld[data-screen=play] .boost{display:none!important}
 body.footworld .mechBtn{display:inline-flex}
 .mechBtn{display:inline-flex;align-items:center;justify-content:center;gap:5px;position:absolute;z-index:5;pointer-events:auto;
 	font-family:var(--title);letter-spacing:.5px;text-transform:uppercase;font-size:clamp(11px,2.15vh,13.5px);line-height:1;
@@ -597,11 +600,11 @@ body.footworld .mechBtn{display:inline-flex}
 .mechBtn.enterMode.near{background:linear-gradient(180deg,#2b5552,#18302f);border-color:var(--teal);box-shadow:inset 0 1px 0 #ffffff30,0 3px 0 #07110f,0 0 14px #5fe3d455}
 .mechBtn.enterMode.near .icon{color:#b7fff5}
 #mechToggle{right:calc(var(--safe-r) + clamp(80px,15vh,90px));bottom:calc(var(--safe-b) + clamp(8px,2.2vh,16px))}
-#recallBtn{color:#bfefff;border-color:#2f5c73}
-#recallBtn .icon{color:#8fe8ff}
-#recallBtn b{color:#9ff3ff;font-size:.86em}
-#recallBtn.cooling{opacity:.66;border-color:#3b4452}
-#recallBtn.cooling b{color:#cfd9e6}
+.recallChip{color:#bfefff;border-color:#2f5c73}
+.recallChip .icon{color:#8fe8ff}
+.recallChip b{color:#9ff3ff;font-size:.86em}
+.recallChip.cooling{opacity:.66;border-color:#3b4452}
+.recallChip.cooling b{color:#cfd9e6}
 .legend b:nth-child(n){color:inherit}
 
 @media(pointer:coarse),(max-width:860px){
@@ -614,7 +617,9 @@ body.onfoot .mechBtn{display:none!important}
 .settingsStage #mechToggle,.settingsStage .mechBtn{display:inline-flex!important;left:auto;right:calc(var(--safe-r) + var(--stick) + var(--gap) + 4px);bottom:calc(var(--safe-b) + clamp(52px,11.5vh,64px));transform:none;z-index:3}
 .settingsStage .mechBtn b{display:none}
 @media(max-width:640px){
-	#recallBtn span{display:none}
+	.recallChip span{display:none}
+	.settingsStage :is(.recallChip,.missileChip) span{display:inline}
+	.settingsStage :is(.recallChip,.missileChip) b{display:none}
 }
 
 /* ==========================================================================
@@ -714,13 +719,13 @@ body[data-input="pad"] button:focus{outline:2px solid #ffd052;outline-offset:3px
 .lockedBtn,.lockedTile{opacity:.55;cursor:not-allowed}
 .lockedBtn{border-style:dashed}
 .lockedTile em{color:#d9a86a}
-#missileBtn{color:#ffe3c4;border-color:#6c4a2a}
-#missileBtn .icon{color:#ffb347}
-#missileBtn b{color:#ffd08a;font-size:.86em}
-#missileBtn.cooling{opacity:.66;border-color:#4a4238}
-#missileBtn.cooling b{color:#d8c7b4}
+.missileChip{color:#ffe3c4;border-color:#6c4a2a}
+.missileChip .icon{color:#ffb347}
+.missileChip b{color:#ffd08a;font-size:.86em}
+.missileChip.cooling{opacity:.66;border-color:#4a4238}
+.missileChip.cooling b{color:#d8c7b4}
 @media(max-width:640px){
-	#missileBtn span{display:none}
+	.missileChip span{display:none}
 }
 
 /* ==========================================================================

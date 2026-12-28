@@ -385,6 +385,15 @@ function debugPanel(game){
 		<div class="dbgFoot">${btn('back','Back','play')}</div>`
 }
 
+function moduleButtons(edit=false){
+	const button=(id,key,symbol,label,title)=>{
+		const attrs=edit?'data-edit':`id="${id}Btn" data-go="${key}" title="${title}" hidden`
+		return `<button type="button" class="chip ${id}Chip${edit?' layoutItem':''}" data-layout="${key}" ${attrs}>${icon(symbol)}<span>${label}</span>${edit?'<b>Ready</b>':`<b id="${id}Txt"></b>`}</button>`
+	}
+	return button('recall','recall','crystal','Recall','Return to the Junkyard · 5 minute recharge')+
+		button('missile','missiles','missile','Missiles','Missile salvo at aim point (V / R3) · 12 s recharge')
+}
+
 function minimap(edit=false){
 	return `<div class="miniGroup${edit?' layoutItem':''}" data-layout="minimap"${edit?' data-edit':''}>
 		<button type="button" class="minimap" ${edit?'aria-label="Move minimap"':'data-go="map" aria-label="Island map"'}><canvas id="mini" width="280" height="280"></canvas></button>
@@ -410,6 +419,7 @@ function settingsPanel(game){
 			<button type="button" class="square layoutItem" data-layout="pause" data-edit aria-label="Pause">${icon('pause')}</button>
 		</div>
 		${minimap(true)}
+		${moduleButtons(true)}
 		<div class="twinStick leftStick layoutItem" data-layout="moveStick" data-edit><span>MOVE</span><i></i></div>
 		<div class="twinStick rightStick layoutItem" data-layout="aimStick" data-edit><span>AIM / FIRE</span><i></i></div>
 		<div class="boost layoutItem" data-layout="boost" data-edit><button id="dash" type="button">${icon('boost')}<span>Boost</span></button></div>
@@ -573,10 +583,9 @@ export function screen(mode,game,preview,coop){
 				<div id="radio" hidden></div>
 			</div>
 			${minimap()}
+			${moduleButtons()}
 			<div class="topright">
 				<button id="coopHud" class="chip coopChip" data-go="coop" hidden></button>
-				<button id="recallBtn" class="chip recallChip" data-go="recall" title="Return beacon: teleport back to the Junkyard (5 minute recharge)" hidden>${icon('crystal')}<span>Recall</span><b id="recallTxt"></b></button>
-				<button id="missileBtn" class="chip missileChip" data-go="missiles" title="Missile salvo module: arc missiles down onto your aim point (V / R3) · 12 s recharge" hidden>${icon('missile')}<span>Missiles</span><b id="missileTxt"></b></button>
 				<div class="hotkeys" data-layout="inventory"><button class="chip bagChip" data-go="inventory" title="Open Parts Inventory (Tab)">${icon('cargo')}<b class="in-kbm">${glyph('keyboard-tab')}</b><b class="in-pad">${glyph('analog-l-click')}</b><span>Cargo</span></button></div>
 				${square('sound',snd,'Toggle sound','sound')}${square('map','map','Island map (M)','map')}${square('pause','pause','Pause (Esc)','pause')}
 			</div>
@@ -952,7 +961,7 @@ export function hud(game,flash,coop){
 	// Missile salvo button (only when the module is equipped; shows the 12 s recharge countdown).
 	const missileBtn=id('missileBtn')
 	if(missileBtn){
-		const show=!!p.hasMech&&!p.dead&&p.equippedMods.includes('missiles')
+		const show=!!p.hasMech&&!p.dead&&!p.onFoot&&p.rescued.includes('weapons')&&p.equippedMods.includes('missiles')
 		missileBtn.hidden=!show
 		if(show){
 			const cd=Math.max(0,p.missileCool||0)

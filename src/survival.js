@@ -22,13 +22,13 @@ export const guns=[
 	{name:'Rivet gun',desc:'Fast, accurate ballistic rivets',cost:{metal:5,wood:1,wires:3,battery:1},damage:6.5,delay:.164,pellets:1,color:0xffd475,speed:31,range:16},
 	{name:'Twin pipes',desc:'Five heavy buckshot pellets',cost:{metal:8,wood:3,wires:4,glass:2,battery:2},damage:7,delay:.62,pellets:5,color:0xffad31,speed:27,range:10},
 	{name:'Slug rifle',desc:'High-caliber armor-piercing cannon',cost:{metal:12,wires:7,glass:4,battery:3},damage:34,delay:.8,pellets:1,color:0xffbd63,speed:44,range:22},
-	{name:'Flamethrower',desc:'Close-range cone of burning gel · unlimited fuel, no ammo',cost:{metal:10,wires:4,glass:2,gas:4,battery:2},damage:1.2,delay:.08,pellets:5,color:0xff8a2b,speed:15.5,range:7.4,flame:true,spread:.15}
+	{name:'Flamethrower',desc:'Close-range cone of burning gel · unlimited fuel, no ammo',cost:{metal:10,wires:4,glass:2,gas:4,battery:2},damage:1.2,delay:.08,pellets:5,color:0xff8a2b,speed:15.5,range:7.4,flame:true,spread:.055}
 ]
 export const energyGuns=[
 	{name:'Pulse repeater',desc:'Rapid violet plasma bolts',damage:8.5,delay:.145,pellets:1,color:0xd57aff,speed:38,range:19},
 	{name:'Plasma scatter',desc:'Seven superheated plasma bolts',damage:7,delay:.59,pellets:7,color:0xf288ff,speed:32,range:14},
 	{name:'Ion lance',desc:'Pierces the entire firing line',damage:48,delay:.75,pellets:1,color:0xad83ff,speed:57,range:26},
-	{name:'Plasma flamer',desc:'Violet ion flames that bathe everything in a wide cone',damage:1.55,delay:.075,pellets:5,color:0xd57aff,speed:16,range:8,flame:true,spread:.15}
+	{name:'Plasma flamer',desc:'Focused jet of violet ion flames',damage:1.55,delay:.075,pellets:5,color:0xd57aff,speed:16,range:8,flame:true,spread:.055}
 ]
 export const infusions=[
 	{key:'weapon',name:'Energy core',cost:6,desc:'Unlock the energy version of every gun & plasma fists'},
@@ -59,12 +59,12 @@ export const modules=[
 	{key:'recall',name:'Return beacon',desc:'Teleports you and the mech back to the Junkyard · 5 minute recharge',cost:{metal:12,wires:9,glass:5,battery:5},crystals:9,requires:'scientist'},
 	{key:'turret',name:'Roof sentry turret',desc:'Auto-aims and fires 360° around the mech at nearby aliens · pistol-level damage',cost:{metal:16,wires:9,glass:5,battery:6},crystals:10,requires:'scientist'},
 	{key:'radar',name:'Long-range radar',desc:'Extends map & minimap detection radius around the mech by +120 m',cost:{metal:6,wires:5,glass:3,battery:2}},
-	{key:'missiles',name:'Missile salvo',desc:'Fires a salvo of 4 missiles that launch upward, curve down onto your aim point and explode in an area · 12 s recharge',cost:{metal:15,wires:9,glass:4,battery:5,gas:4}}
+	{key:'missiles',requires:'weapons',name:'Missile salvo',desc:'Fires a salvo of 4 missiles that launch upward, curve down onto your aim point and explode in an area · 12 s recharge',cost:{metal:15,wires:9,glass:4,battery:5,gas:4}}
 ]
 
 // One compatibility rule for the workshop, preview, saved games and live swaps.
 export function moduleLock(m,p){
-	if(m.requires&&!p.rescued.includes(m.requires))return 'Rescue the Scientist'
+	if(m.requires&&!p.rescued.includes(m.requires))return 'Rescue the '+survivorRoles[m.requires].role
 	if(m.key==='shield'&&!p.infusions.shield)return 'Infuse Flux shield'
 	if(m.needs&&!p.equippedMods.includes(m.needs))return 'Equip '+modules.find(x=>x.key===m.needs).name
 	if(m.key==='hammer'&&!p.arms.includes(-1))return 'Free one arm for a fist'
@@ -102,7 +102,7 @@ export const cinematicTime=14.4
 
 export const survivorRoles={
 	weapons:{
-		name:'Mara',role:'Weapons Specialist',color:0xff9a3c,unlock:'Weapon crafting',
+		name:'Mara',role:'Weapons Specialist',color:0xff9a3c,unlock:'Weapon crafting & missile salvo',
 		shout:'Hey! Up here! Clear these aliens out and I can climb down!',
 		blocked:'Still too many of them down there! Clear the building first!',
 		rescued:'You came! Get me back to your Junkyard and I\'ll set up your weapons bench!',
@@ -1417,6 +1417,11 @@ export function simulation(map,emit=()=>{}){
 	function packMissile(m){return {sx:+m.sx.toFixed(2),sz:+m.sz.toFixed(2),tx:+m.tx.toFixed(2),tz:+m.tz.toFixed(2),delay:+m.delay.toFixed(3),flight:+m.flight.toFixed(3),peak:+m.peak.toFixed(2),side:m.side||1}}
 	function missileSalvo(){
 		if(p.dead)return false
+		if(!p.rescued.includes('weapons')){
+			notify('Rescue the Weapons Specialist')
+			emit('sfx',{kind:'full'})
+			return false
+		}
 		if(!p.equippedMods.includes('missiles')){
 			notify('Assemble & equip the Missile salvo module')
 			emit('sfx',{kind:'full'})
@@ -1828,7 +1833,7 @@ export function simulation(map,emit=()=>{}){
 		return true
 	}
 
-	function boost(dx,dz){
+	function boost(){
 		if(p.cool>0||p.dead)return
 		if(p.onFoot){notify('Board the mech to boost');return}
 		if(!p.equippedMods.includes('boost')){
@@ -1844,7 +1849,7 @@ export function simulation(map,emit=()=>{}){
 			return
 		}
 		p.fuel=Math.max(0,p.fuel-burn)
-		p.dir=Math.abs(dx)+Math.abs(dz)>.05?angle(dx,dz):p.yaw
+		p.dir=p.yaw
 		const duration=.203*(p.equippedMods.includes('burner')?1.5:1)
 		p.dash=duration
 		p.carryX=Math.sin(p.dir)*10.5;p.carryZ=Math.cos(p.dir)*10.5
@@ -1856,7 +1861,34 @@ export function simulation(map,emit=()=>{}){
 		emit('shake',{strength:.062})
 	}
 
-	function fireArmGun(armSide,gunId,t,origin=null){
+	// Only acquire an alien intersecting the firing line, once at trigger time.
+	// A shot keeps its course if the alien dodges or the player turns.
+	function firingTarget(base,d,range,local){
+		let target=null,best=range
+		for(const e of local){
+			if(e.dead)continue
+			const x=e.x-base.x,z=e.z-base.z
+			const along=x*d.x+z*d.z
+			if(along<=0||along>best||Math.abs(x*d.z-z*d.x)>e.r+.1)continue
+			target=e;best=along
+		}
+		return target
+	}
+
+	// A barrel can extend through cover at point blank. Resolve that contact
+	// through the same collision path as a round arriving from farther away.
+	function muzzleBlock(base,muzzle){
+		const x=muzzle.x-base.x,z=muzzle.z-base.z
+		const steps=Math.ceil(Math.hypot(x,z)/.18)
+		const probe={x:0,z:0}
+		for(let i=1;i<=steps;i++){
+			probe.x=base.x+x*i/steps;probe.z=base.z+z*i/steps
+			if(nearby.some(o=>!o.dead&&overlap(o,probe,.09)))return probe
+		}
+		return null
+	}
+
+	function fireArmGun(armSide,gunId,t,origin=null,local=enemies){
 		const w=(p.energy?energyGuns:guns)[gunId]
 		const feederRate=!w.flame&&p.equippedMods.includes('feeder')?1.15:1
 		const optics=!w.flame&&p.equippedMods.includes('sight')
@@ -1865,21 +1897,46 @@ export function simulation(map,emit=()=>{}){
 		p.armTimers[armSide]=w.delay/(parts.chassis[p.chassis].rate*feederRate)
 		p.kickAnim[armSide]=1
 		const d=direction(t)
-		const sideSign=armSide===0?-1:1
-		const lat=sideSign*.34
-		const baseX=origin?origin.x:p.x,baseZ=origin?origin.z:p.z
-		const ox=baseX+d.x*.82+Math.cos(t)*lat
-		const oz=baseZ+d.z*.82-Math.sin(t)*lat
+		const base=origin??p
+		const yaw=origin?p.mechYaw:p.yaw
+		// Before the first rig render, use the neutral pose of the fitted arm.
+		const lat=(armSide===0?-1:1)*[1.58,1.86,1.91][p.chassis]*.72
+		const reach=[1.51,1.38,1.68,1.43][gunId]
+		const muzzle=game.gunMuzzle?.(armSide,gunId,base,yaw)??{
+			x:base.x+Math.sin(yaw)*reach+Math.cos(yaw)*lat,
+			z:base.z+Math.cos(yaw)*reach-Math.sin(yaw)*lat,y:1.65
+		}
+		const {x:ox,y:oy,z:oz}=muzzle
+		const range=w.range*sightRange+.82
+		const block=muzzleBlock(base,muzzle)
+		const target=firingTarget(base,d,range,local)
+		// Converge the offset bores on the sight line. Keep the aim point
+		// ahead of the nozzle even with an alien pressed against the hull.
+		const forward=(ox-base.x)*d.x+(oz-base.z)*d.z
+		const focus=target?(target.x-base.x)*d.x+(target.z-base.z)*d.z:Math.min(range*.75,12)
+		const depth=Math.max(.22,focus-forward)
+		const cross=(ox-base.x)*d.z-(oz-base.z)*d.x
+		const contact=!block&&target&&focus<=forward+.36?target:null
+		// A target directly under the muzzle takes the first impact. Keep
+		// penetrating rounds travelling forward instead of firing sideways.
+		const correction=contact?0:Math.atan2(-cross,depth)
+		const bore=t+(w.flame?clamp(correction,-.28,.28):correction)
+		const travel=range-Math.max(0,forward)
+		const life=travel/w.speed
+		// One offset barrel may already line up with a second alien even
+		// when the shared sight misses. Correct only pitch in that case.
+		const aimed=target??firingTarget(muzzle,direction(bore),travel,local)
+		const endY=aimed?Math.min(oy,[1.04,1.02,1.31,.66][aimed.k]??.92):oy
+		const dy=aimed?(endY-oy)*w.speed/Math.max(.25,distance(muzzle,aimed)):0
 		const netShots=[]
 		const isFlame=!!w.flame
 		const spread=w.spread??.116
 		// Flamethrowers spray a fan of short-lived burning puffs that pierce everything in the cone — no fuel ammo needed!
 		for(let i=0;i<w.pellets;i++){
-			const a=t+(i-(w.pellets-1)*.5)*spread
+			const a=bore+(i-(w.pellets-1)*.5)*spread
 			const sd=direction(a)
-			const life=(w.range*sightRange)/w.speed
 			const sh={
-				x:ox,z:oz,angle:a,armSide,
+				x:ox,y:oy,z:oz,dy,endY,angle:a,armSide,block,contact,
 				dx:sd.x*w.speed,dz:sd.z*w.speed,
 				life,maxLife:life,color:w.color,
 				damage:w.damage*dmgMult,friendly:true,energy:p.energy,
@@ -1888,7 +1945,7 @@ export function simulation(map,emit=()=>{}){
 			}
 			shots.push(sh)
 			if(coopRole!=='none')netShots.push({
-				x:+ox.toFixed(2),z:+oz.toFixed(2),angle:+a.toFixed(3),armSide,
+				x:+ox.toFixed(2),y:+oy.toFixed(3),z:+oz.toFixed(2),dy:+dy.toFixed(3),endY,angle:+a.toFixed(3),armSide,
 				dx:+(sd.x*w.speed).toFixed(2),dz:+(sd.z*w.speed).toFixed(2),
 				life:+sh.life.toFixed(3),maxLife:+life.toFixed(3),color:w.color,energy:!!p.energy,gunId,
 				pierce:(gunId===2||isFlame),flame:isFlame
@@ -2345,7 +2402,7 @@ export function simulation(map,emit=()=>{}){
 						const wId=p.arms[s]
 						if(wId>=0){
 							if(p.armTimers[s]<=0){
-								fireArmGun(s,wId,aimDir)
+								fireArmGun(s,wId,aimDir,null,local)
 								if(bothGuns&&p.armTimers[1-s]<=0){
 									const feederRate=!guns[p.arms[1-s]].flame&&p.equippedMods.includes('feeder')?1.15:1
 									const otherDelay=(p.energy?energyGuns:guns)[p.arms[1-s]].delay*.5
@@ -2365,7 +2422,17 @@ export function simulation(map,emit=()=>{}){
 		for(let i=shots.length-1;i>=0;i--){
 			const s=shots[i]
 			s.life-=dt;s.age+=dt
-			s.x+=s.dx*dt;s.z+=s.dz*dt
+			const contact=s.contact
+			s.contact=null
+			if(s.block){
+				s.x=s.block.x;s.z=s.block.z;s.block=null
+			}else{
+				s.x+=s.dx*dt;s.z+=s.dz*dt
+			}
+			if(s.dy){
+				s.y=Math.max(s.endY,s.y+s.dy*dt)
+				if(s.y===s.endY)s.dy=0
+			}
 			if(s.life<=0){shots.splice(i,1);continue}
 			const shield=map.bases.find(b=>b.shield&&distance(s,b)<fieldRadius+.035)
 			if(shield){
@@ -2380,7 +2447,8 @@ export function simulation(map,emit=()=>{}){
 				// Flame puffs bathe a wider patch and pass through targets, scorching each one only once.
 				const fRange=s.flame?1.9:1.4,fRad=s.flame?.36:.221
 				for(const e of local){
-					if(e.dead||s.pierce?.includes(e)||Math.abs(s.x-e.x)>fRange||!overlap(e,s,fRad))continue
+					if(e.dead||s.pierce?.includes(e))continue
+					if(e!==contact&&(Math.abs(s.x-e.x)>fRange||!overlap(e,s,fRad)))continue
 					if(s.visual)hit(e,s.color,3)
 					else{
 						damage(e,s.damage)
@@ -2858,7 +2926,8 @@ export function simulation(map,emit=()=>{}){
 	game.spawnVisualShots=list=>{
 		for(const s of list){
 			shots.push({
-				x:s.x,z:s.z,angle:s.angle,armSide:s.armSide??1,
+				x:s.x,y:s.y,z:s.z,dy:s.dy,endY:s.endY,angle:s.angle,armSide:s.armSide??1,
+				footShot:!!s.footShot,turretShot:!!s.turretShot,
 				dx:s.dx,dz:s.dz,life:s.life,maxLife:s.maxLife??s.life,color:s.color,
 				damage:0,friendly:true,visual:true,energy:!!s.energy,
 				pierce:s.pierce?[]:null,propHits:s.flame?[]:null,flame:!!s.flame,age:0

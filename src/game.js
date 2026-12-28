@@ -1,6 +1,6 @@
 import {simulation,materials,saved,clearSave} from './survival.js'
 import {world} from './island.js'
-import {map,render,effect,aimAngle,canvas} from './view.js'
+import {map,render,effect,aimAngle,gunMuzzle,canvas} from './view.js'
 import {screen,message,hud,dialog,hideDialog} from './interface.js'
 import {sfx,unlockAudio,toggleSound,updateAudio,backgroundAudio} from './audio.js'
 import {applyLayout,setLayoutPos,clearLayout,placeControl} from './layout.js'
@@ -33,6 +33,7 @@ const game=simulation(map,(type,data)=>{
 	else if(type==='briefing'){if(mode==='play')change('build')}
 	else effect(type,data)
 })
+game.gunMuzzle=gunMuzzle
 game.selectedArm=1
 const coop=createCoop(game,{
 	onUpdate:()=>{if(mode==='coop')screen(mode,game,preview,coop)},
@@ -492,7 +493,7 @@ function go(action){
 	else if(action==='dialog')hideDialog()
 	else if(action==='skipcinema'){sfx('ui');game.skipCinematic?.()}
 	else if(action==='map'&&['play','map'].includes(mode)){sfx('ui');change(mode==='map'?'play':'map')}
-	else if(action==='boost'&&mode==='play'){const {dx,dz}=movement();game.boost(dx,dz)}
+	else if(action==='boost'&&mode==='play')game.boost()
 	else if(action==='full'){
 		sfx('ui')
 		if(document.fullscreenElement)document.exitFullscreen()
@@ -504,9 +505,9 @@ function go(action){
 ui.addEventListener('click',e=>{
 	const btn=e.target.closest?.('[data-go]')
 	if(!btn)return
-	if(btn.dataset.go==='boost'&&btn.dataset.touchBoosted==='1'){
-		btn.dataset.touchBoosted=''
-		return
+	if(btn.dataset.touchFired==='1'){
+		delete btn.dataset.touchFired
+		if(e.pointerType!=='mouse'&&e.detail!==0)return
 	}
 	go(btn.dataset.go)
 })
@@ -526,11 +527,12 @@ ui.addEventListener('pointerdown',e=>{
 		try{editEl.setPointerCapture?.(e.pointerId)}catch{}
 		return
 	}
-	const boostBtn=e.target.closest?.('[data-go="boost"]')
-	if(boostBtn&&e.pointerType==='touch'&&mode==='play'){
+	// A second touch while steering may never produce a click.
+	const ability=e.target.closest?.('[data-go]')
+	if(e.pointerType==='touch'&&mode==='play'&&ability&&!ability.disabled&&['boost','missiles','recall'].includes(ability.dataset.go)){
 		e.preventDefault()
-		boostBtn.dataset.touchBoosted='1'
-		go('boost')
+		ability.dataset.touchFired='1'
+		go(ability.dataset.go)
 		return
 	}
 	if(mode!=='play')return

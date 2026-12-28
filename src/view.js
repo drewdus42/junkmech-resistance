@@ -417,7 +417,9 @@ const mechRingMat=new T.MeshBasicMaterial({color:0x63fff0,transparent:true,opaci
 const mechZoneMat=new T.MeshBasicMaterial({color:0x63fff0,transparent:true,opacity:.055,depthWrite:false})
 const mechRing=hoop(scene,mechRingMat,0,.24,0,1,.016,true,72)
 mechRing.castShadow=false;mechRing.receiveShadow=false;mechRing.renderOrder=3
-const mechZone=cyl(scene,mechZoneMat,0,.2,0,1,.004,1,64)
+const mechZone=new T.Mesh(new T.CircleGeometry(1,72),mechZoneMat)
+mechZone.rotation.x=-PI/2
+scene.add(mechZone)
 mechZone.castShadow=false;mechZone.receiveShadow=false;mechZone.renderOrder=2
 mechRing.visible=mechZone.visible=false
 
@@ -468,6 +470,19 @@ export function projectDir(x,y,z){
 	const dx=v3.x,dy=-v3.y,len=Math.hypot(dx,dy)
 	if(len<1e-3)return [0,behind?1:-1,behind]
 	return [dx/len,dy/len,behind]
+}
+
+// Reuse the animated muzzle flash socket. The simulation may have moved or
+// turned the mech since the last render, including while defending on foot.
+const muzzlePoint=new T.Vector3()
+export function gunMuzzle(side,gunId,base,yaw){
+	const arm=hero.arms[side]
+	if(arm.armWeaponId!==gunId||hero.root.scale.x!==.78)return null
+	arm.tip.getWorldPosition(muzzlePoint)
+	const x=muzzlePoint.x-hero.root.position.x,z=muzzlePoint.z-hero.root.position.z
+	const delta=yaw-hero.root.rotation.y-hero.body.rotation.y
+	const c=Math.cos(delta),s=Math.sin(delta)
+	return {x:base.x+x*c+z*s,y:muzzlePoint.y,z:base.z+z*c-x*s}
 }
 
 export function aimAngle(p,mouse){
@@ -689,7 +704,7 @@ function createFlameShot(){
 	const g=group(scene)
 	const outer=new T.Mesh(flameShotGeo,new T.MeshBasicMaterial({color:0xff7a1e,transparent:true,opacity:.6,depthWrite:false,blending:T.AdditiveBlending}))
 	const inner=new T.Mesh(flameShotGeo,new T.MeshBasicMaterial({color:0xffd35a,transparent:true,opacity:.85,depthWrite:false,blending:T.AdditiveBlending}))
-	inner.position.z=.26
+	inner.position.z=.08
 	outer.frustumCulled=inner.frustumCulled=false
 	g.add(outer,inner);g.visible=false
 	return {g,outer,inner}
@@ -774,11 +789,11 @@ function updateObjects(game,show,t,dt,radius){
 			fIdx++
 			const total=Math.max(.05,o.maxLife??(o.life+.0001))
 			const u=clamp(1-o.life/total,0,1)
-			const sz=(.42+1.15*u)*(.88+.16*Math.sin((o.x+o.z)*2.7+o.age*21))
+			const sz=(.24+.69*u)*(.88+.16*Math.sin((o.x+o.z)*2.7+o.age*21))
 			fp.g.visible=true
-			fp.g.position.set(o.x,.92+.38*u,o.z)
-			fp.g.rotation.set(o.age*1.7+o.x,o.age*2.3+o.z,o.age*1.1)
-			fp.g.scale.setScalar(sz)
+			fp.g.position.set(o.x,o.y??.92,o.z)
+			fp.g.rotation.set(-Math.atan2(o.dy||0,Math.hypot(o.dx,o.dz)),o.angle,o.age*4+o.angle,'YXZ')
+			fp.g.scale.set(sz,sz,Math.min(1.6+u,.32+o.age*32))
 			fp.outer.material.color.setHex(o.color)
 			fp.outer.material.opacity=.5*(1-.42*u)
 			fp.inner.material.color.setHex(o.energy?0xfbe5ff:0xfff0a6)
@@ -788,17 +803,14 @@ function updateObjects(game,show,t,dt,radius){
 		}
 		const g=bullets[i]??(bullets[i]=createBullet())
 		i++
-		g.visible=true;g.rotation.y=o.angle
+		g.visible=true;g.rotation.set(-Math.atan2(o.dy||0,Math.hypot(o.dx,o.dz)),o.angle,0,'YXZ')
 		if(o.footShot||o.turretShot){
 			// Player pistol rounds & roof-turret rounds are already in world space at hand/turret height.
 			const h=o.turretShot?2.86:1.02
 			g.position.set(o.x,h,o.z)
 			g.scale.set(o.turretShot?.5:.56,o.turretShot?.5:.56,o.turretShot?.7:.72)
 		}else{
-			const a=clamp(1-o.age*9,0,1)
-			const armSign=o.friendly?(o.armSide===0?-1:1):0
-			const side=armSign*a*.88*hero.root.scale.x
-			g.position.set(o.x+Math.cos(o.angle)*side,.91+(o.friendly?a*((hero.body.position.y+.57)*hero.root.scale.y-.91):0),o.z-Math.sin(o.angle)*side)
+			g.position.set(o.x,o.y??.91,o.z)
 			g.scale.set(o.friendly?(o.energy?.96:.78):1.32,o.friendly?.88:1.32,o.friendly?(o.energy?1.18:1.05):1.32)
 		}
 		if(o.arc&&!g.arc){
@@ -1236,7 +1248,7 @@ export function render(game,mode,t,dt,preview=0){
 		mechRing.position.set(p.mechX,.245,p.mechZ)
 		mechZone.position.set(p.mechX,.2,p.mechZ)
 		mechRing.scale.set(mechR*pulse,mechR*pulse,1)
-		mechZone.scale.set(mechR,mechR,1)
+		mechZone.scale.copy(mechRing.scale)
 		const col=inside?0xffd35a:0x63fff0
 		mechRingMat.color.setHex(col)
 		mechZoneMat.color.setHex(col)

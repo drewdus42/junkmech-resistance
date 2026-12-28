@@ -310,7 +310,7 @@ function buildArm(body,sideSign,x,Y,chassis,paint,armor,gunLevel,armWeaponId,mod
 		?{ram:null,...makeGun(elbow,armWeaponId,armWeaponId===3?0:gunLevel,paint,sideSign,0,-.02,mods.weapon)}
 		:makeFist(elbow,sideSign,0,0,paint,chassis,mods.weapon||mods.core,mods.modules?.includes('hammer'))
 
-	return {pivot,elbow,sideSign,baseZ:-.18,baseY:Y,...mount}
+	return {pivot,elbow,sideSign,armWeaponId,baseZ:-.18,baseY:Y,...mount}
 }
 
 export function mech(parent,arms=[-1,-1],levels={},legs=0,chassis=0,mods={}){
@@ -377,14 +377,15 @@ export function mech(parent,arms=[-1,-1],levels={},legs=0,chassis=0,mods={}){
 			const arm=armList[i],s=arm.sideSign
 			const thrust=i===0?thrustL:thrustR
 			const otherThrust=i===0?thrustR:thrustL
-			const kick=i===0?kickL:kickR
+			const kick=(i===0?kickL:kickR)*(arm.armWeaponId===3?.12:1)
 			const rawSwing=Math.sin(cycle+(i===0?0:PI))*amp*gait+(i===0?idle:-idle)
 			// Cancel pendulum walk swing on the punching arm and pull the non-punching guard arm back!
 			const swing=rawSwing*(1-thrust)*(1-.55*otherThrust)+.28*otherThrust*(1-thrust)
 			// Lift upper arm forward (-0.96 rad) while counter-rotating elbow (+0.96 rad) so forearm shoots dead-level straight out!
 			const shoulderLift=-.96*thrust
 			arm.pivot.rotation.x=swing+shoulderLift+.14*kick
-			arm.elbow.rotation.x=-shoulderLift
+			// Stabilize the bore during the walk cycle. Recoil still moves the mount.
+			arm.elbow.rotation.x=arm.isGun?-arm.pivot.rotation.x:-shoulderLift
 			arm.pivot.rotation.z=s*.045*gait*Math.abs(Math.cos(cycle))*(1-thrust)
 			arm.pivot.rotation.y=-s*.07*thrust
 			arm.pivot.position.z=arm.baseZ+.48*thrust-.22*kick

@@ -109,13 +109,30 @@ screen('title')
 	globalEvents.pointermove({...touch,clientX:320,clientY:360})
 	globalEvents.pointerup(touch)
 	assert.deepEqual(JSON.parse(store.get('junkmech.layout.v1')),{minimap:{x:.25,y:.5}})
+	const chips=['recall','missiles'].map((key,i)=>{
+		assert(id('ui').innerHTML.includes('data-layout="'+key+'" data-edit'))
+		const chip=element()
+		chip.dataset.layout=key
+		chip.offsetWidth=120;chip.offsetHeight=36
+		chip.getBoundingClientRect=()=>({left:940,top:182,width:120,height:36})
+		const drag={...touch,target:{closest:q=>q==='[data-edit]'?chip:null}}
+		id('ui').pointerdown(drag)
+		globalEvents.pointermove({...drag,clientX:640,clientY:180+i*180})
+		globalEvents.pointerup(drag)
+		assert.deepEqual(JSON.parse(store.get('junkmech.layout.v1'))[key],{x:.5,y:.25+i*.25})
+		chip.style={removeProperty:k=>delete chip.style[k]}
+		return chip
+	})
 	click('back');screen('title')
 	mini.style={removeProperty:k=>delete mini.style[k]}
-	document.querySelectorAll=q=>q==='[data-layout]'?[mini]:[]
+	document.querySelectorAll=q=>q==='[data-layout]'?[mini,...chips]:[]
 	click('settings')
 	assert.match(mini.style.left,/25\.000%/)
 	assert.match(mini.style.top,/50\.000%/)
+	assert.equal(chips[0].style.top,'25.000%')
+	assert.equal(chips[1].style.top,'50.000%')
 	click('layout-reset')
+	assert(chips.every(c=>c.style.top===undefined))
 	assert(!store.has('junkmech.layout.v1'))
 	assert.equal(mini.style.left,undefined)
 	delete document.querySelectorAll
@@ -235,6 +252,7 @@ const start={x:p.x,z:p.z}
 	p.elapsed=previousTime;click('back');screen('play')
 }
 assert.match(id('ui').innerHTML,/data-layout="minimap"/)
+for(const key of ['recall','missiles'])assert(id('ui').innerHTML.includes('data-layout="'+key+'"')&&id('ui').innerHTML.includes('data-go="'+key+'"'))
 assert.match(id('ui').innerHTML,/class="minimap" data-go="map"/)
 click('map');screen('map');click('back');screen('play')
 // 1b. Workshop hides everything that cannot yet be built because its NPC is not rescued.
@@ -658,10 +676,43 @@ sandbox.refresh()
 driver.arms=[3,3];driver.armTimers=[0,0];driver.yaw=0;driver.heading=0
 sandbox.enemies.length=0;sandbox.shots.length=0;sandbox.loot.length=0
 const mkFoe=(x,z)=>sandbox.enemies.push({x,z,k:3,tier:0,elite:false,baseId:-1,hp:60,max:60,speed:0,r:.52,damage:8,t:0,yaw:0,reload:99,flash:0,stun:99})
+// A moving target cannot steer a round after launch. Off-axis enemies do not lower the bore.
+driver.arms=[0,0]
+mkFoe(22,24)
+sandbox.tick(.001,{fire:true,aim:0})
+assert.equal(sandbox.shots[0].dy,0)
+sandbox.shots.length=0
+mkFoe(20,28)
+driver.armTimers=[0,0]
+sandbox.tick(.001,{fire:true,aim:0})
+const tracer=sandbox.shots[0],flight=(28-tracer.z)/tracer.dz
+assert(tracer.dy<0&&Math.abs(tracer.y+tracer.dy*flight-.66)<.01)
+assert(Math.abs(tracer.x+tracer.dx*flight-20)<.01)
+const slope=tracer.dy
+sandbox.enemies[1].x+=5
+sandbox.tick(.02,{})
+assert.equal(tracer.dy,slope)
+sandbox.enemies.length=0;sandbox.shots.length=0
+// The nozzle can stick beyond a hound or thin cover at point blank.
+mkFoe(20,21.36)
+driver.armTimers=[0,0]
+sandbox.tick(1/75,{fire:true,aim:0})
+assert(sandbox.enemies[0].hp<60,'a hound under the barrels cannot duck every shot')
+sandbox.enemies.length=0;sandbox.shots.length=0
+const cover={x:20,z:21,rect:true,r:2,rz:.09}
+sandbox.map.blocks.push(cover)
+driver.armTimers=[0,0]
+sandbox.tick(1/75,{fire:true,aim:0})
+assert.equal(sandbox.shots.length,0,'a muzzle poking through thin cover cannot shoot through it')
+sandbox.map.blocks.pop()
+driver.arms=[3,3]
 mkFoe(20,23.2);mkFoe(20.9,23.4)
 driver.armTimers=[0,0]
 sandbox.tick(1/75,{fire:true,aim:0})
 assert(sandbox.shots.some(s=>s.flame),'flamethrower sprays flame shots (not bullets)')
+const fan=sandbox.shots.map(s=>s.angle)
+assert(Math.max(...fan)-Math.min(...fan)<.23,'flame cone stays under 13 degrees')
+assert(sandbox.shots.every(s=>s.x<19.1&&s.z>21&&s.y>1),'puffs leave the left nozzle')
 assert.equal(driver.fuel,100,'flamethrower does not consume mech fuel as ammo')
 assert(globalThis.survivalDefs.guns[3].pellets>=3,'flamethrower fires a cone of flame puffs')
 for(let i=0;i<170;i++)sandbox.tick(1/75,{fire:true,aim:0})
@@ -683,7 +734,10 @@ bp.hp=bp.max
 sandbox.boost(1,0)
 assert(!(bp.dash>0)&&!(bp.cool>0),'boost is locked without the Boost thrusters module')
 bp.equippedMods=['boost']
-sandbox.boost(1,0)
+bp.yaw=Math.PI/2;bp.heading=0
+sandbox.boost(0,1)
+assert.equal(bp.dir,bp.yaw,'thrust follows the upper chassis even while strafing')
+assert(bp.carryX>10&&Math.abs(bp.carryZ)<.001)
 const baseDash=bp.dash
 assert(Math.abs(baseDash-.203)<.015,'base boost duration ~0.2s')
 bp.cool=0;bp.dash=0;bp.carryX=0;bp.carryZ=0;bp.equippedMods=['boost','burner']
@@ -1117,7 +1171,11 @@ console.log('PASS  Crystal-dropping aliens (Tier 2+ elites & Crushers) render pu
 	const mp=msim.p
 	for(const k of matKeys){mp.stash[k]=500;mp.cargo[k]=0}
 	mp.crystals=200
+	mp.rescued=[]
+	msim.tick(.02,{})
+	assert(!msim.assemble('modules',modIdx('missiles')),'salvo crafting requires the Weapons Specialist')
 	mp.rescued=['weapons','engineer'] // Scientist not rescued yet
+	assert(msim.assemble('modules',modIdx('missiles')))
 	msim.tick(.02,{})
 	assert(!msim.assemble('modules',followModIdx),'crystal module cannot be built before rescuing the Scientist')
 	assert(!msim.assemble('modules',recallModIdx),'Return beacon cannot be built before rescuing the Scientist')
@@ -1361,6 +1419,27 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 		Object.assign(p,{x:spot.x,z:spot.z,heading:Math.PI/2,yaw:Math.PI/2,onFoot:false,hasMech:true,dash:0,cool:0,carryX:0,carryZ:0})
 		game.loot.length=0;game.shots.length=0
 		step(2)
+		// Measure each live socket directly, including a rotated chassis and a different weapon on each side.
+		p.arms=[0,3];p.gunCounts=[1,0,0,1];game.refresh()
+		p.heading=0;p.yaw=1.2
+		step(2)
+		const rig=globalThis.activeRig()
+		for(const side of [0,1]){
+			game.shots.length=0
+			p.armTimers=[1,1];p.armTimers[side]=0
+			const tip=rig.arms[side].tip.getWorldPosition(rig.root.position.clone())
+			game.tick(.000001,{aim:p.yaw,fire:true})
+			assert.equal(game.shots.length,side?5:1)
+			for(const s of game.shots){
+				assert.equal(s.armSide,side)
+				assert(Math.hypot(s.x-tip.x,s.y-tip.y,s.z-tip.z)<.001,'shot starts at its animated muzzle')
+			}
+		}
+		step(1)
+		const puff=globalThis.viewDebug.flameShotPool[0].g
+		assert(puff.visible&&Math.abs(puff.position.y-game.shots[0].y)<.001,'flames render at their simulated height')
+		game.shots.length=0
+		p.arms=[0,0];p.gunCounts=[2,0,0,0];p.armTimers=[0,0];game.refresh()
 		// --- Mouse + keyboard: upper torso ALWAYS turns to the cursor, even without clicking ---
 		globalEvents.pointermove({pointerType:'mouse',pointerId:1,clientX:innerWidth-4,clientY:innerHeight*.5})
 		step(50)
@@ -1493,6 +1572,9 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 		// --- Interaction circle around the mech while outside on foot: inside it you can board or repair ---
 		step(2)
 		const ring=globalThis.viewDebug.mechRing,zone=globalThis.viewDebug.mechZone,ringMat=globalThis.viewDebug.mechRingMat
+		assert.equal(zone.geometry.type,'CircleGeometry')
+		assert.equal(zone.rotation.x,-Math.PI/2)
+		assert(zone.scale.equals(ring.scale),'flat interaction fill pulses with ground ring')
 		assert(ring.visible&&zone.visible,'an interaction circle is drawn around the mech while the player is on foot')
 		assert(Math.abs(ring.position.x-p.mechX)<.01&&Math.abs(ring.position.z-p.mechZ)<.01,'the circle is centred on the mech')
 		assert(Math.abs(ring.scale.x-(game.mechInteractRadius||3.8))<.15,'circle radius matches the board/repair reach: '+ring.scale.x.toFixed(2))
@@ -1563,7 +1645,7 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 	const mods=globalThis.survivalDefs.modules
 	const misIdx=mods.findIndex(m=>m.key==='missiles')
 	assert(misIdx>=0,'Missile salvo module exists')
-	assert(!mods[misIdx].requires,'Missile salvo is a regular parts module')
+	assert.equal(mods[misIdx].requires,'weapons')
 	const flat=()=>({structures:[],scrap:[],destructibles:[],blocks:[],bases:[],rescueSites:[],introPiles:[],stepFlashes(){},destroyProp(){}})
 	// --- Missile salvo ---
 	const events=[]
@@ -1574,7 +1656,12 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 	Object.assign(sp,{x:homePos.x+90,z:homePos.z+70,yaw:0,heading:0,fuel:100,equippedMods:[],arms:[-1,-1],iframes:1e9,dead:false})
 	sp.cheats.invincible=true;sp.hp=sp.max
 	assert(!sim.missileSalvo(),'missile salvo needs the Missile salvo module equipped')
+	sp.rescued=[]
 	sp.assembled.modules=['missiles'];sp.equippedMods=['missiles'];sim.refresh()
+	assert(!sp.equippedMods.includes('missiles'),'legacy salvo unequips until Mara is rescued')
+	assert(sp.assembled.modules.includes('missiles'),'owned salvo remains in inventory')
+	sp.rescued.push('weapons')
+	sp.equippedMods=['missiles'];sim.refresh()
 	const ax=sp.x,az=sp.z+16
 	const mkFoe=(eid,dx,dz)=>({eid,x:ax+dx,z:az+dz,k:3,tier:0,elite:false,baseId:-1,hp:200,max:200,speed:0,r:.52,damage:8,t:0,yaw:0,reload:99,flash:0,stun:99})
 	const nearFoe=mkFoe(9501,0,0),sideFoe=mkFoe(9502,3,0),farFoe=mkFoe(9503,14,0)
@@ -1825,7 +1912,7 @@ assert(guestGame.p.equippedMods.includes('boost')&&!hostGame.p.equippedMods.incl
 // Guest projectiles replicate visually to host
 guestGame.p.arms=[0,0];guestGame.p.armTimers=[0,0];guestGame.p.energy=false
 guestGame.tick(1/75,{fire:true,aim:0});await coopWait(50)
-assert(hostGame.shots.some(s=>s.visual),'host receives guest projectile visuals')
+assert(hostGame.shots.some(s=>s.visual&&s.y>0&&Number.isFinite(s.dy)),'host receives guest muzzle height and trajectory')
 // Harvesting is decided by the host, even if both peers finish simultaneously.
 const beforeOre=guestGame.p.crystals
 Object.assign(guestGame.p,{x:54,z:54})

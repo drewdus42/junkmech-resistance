@@ -862,14 +862,15 @@ export function hud(game,flash,coop){
 		const sp=dashBtn.querySelector('span')
 		if(sp)sp.textContent=p.cool>0?p.cool.toFixed(1)+'s':'Boost'
 	}
-	// Exit / Enter mech button (visible whenever a mech exists; on foot it enables when near the parked mech).
+	// Exit / Enter mech button (visible whenever a mech exists; on foot it enables inside the mech's interaction circle).
+	const mechReach=game.mechInteractRadius??3.8
 	const mechDist=p.onFoot&&p.hasMech?Math.hypot(p.x-p.mechX,p.z-p.mechZ):0
 	const mechBtn=id('mechToggle')
 	if(mechBtn){
 		const show=!!p.hasMech&&!p.dead&&!cineOn&&!building
 		mechBtn.hidden=!show
 		if(show){
-			const near=mechDist<3.8
+			const near=mechDist<=mechReach
 			mechBtn.disabled=p.onFoot&&!near
 			mechBtn.dataset.go=p.onFoot?'mech-enter':'mech-exit'
 			mechBtn.classList?.toggle('enterMode',p.onFoot)
@@ -905,7 +906,7 @@ export function hud(game,flash,coop){
 	let actionLabel='',actionPct=0
 	const repairKey=kp('keyboard-r','xbox-y')
 	const mechNear=p.onFoot&&p.hasMech?mechDist:999
-	if(p.onFoot&&p.hasMech&&p.hp<p.max&&mechNear<3.8&&!building&&!cineOn){
+	if(p.onFoot&&p.hasMech&&p.hp<p.max&&mechNear<=mechReach&&!building&&!cineOn){
 		// On-foot repair prompt: shows live repair progress, or how many hull points the available parts cover.
 		const repairing=p.repairDur>0
 		actionPct=repairing?Math.min(100,Math.round((p.repairing||0)*100)):0

@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {PI,TAU,group,box,cyl,disc,rod,hoop,pipe,ball,bake,bright,glow,shadow} from './model.js'
 import {undercarriage,black,iron,steel,silver,ochre,rust,ivory,red,paints,sides,plate,chevrons,hub} from './rig.js'
-import {cab,fender,washer} from './cab.js'
+import {cab,cabDriver,fender,washer} from './cab.js'
 import {reactor,plasma,plasmaHot} from './power.js'
 import {salvaged} from './salvage.js'
 
@@ -359,6 +359,10 @@ export function mech(parent,arms=[-1,-1],levels={},legs=0,chassis=0,mods={}){
 	}
 	bake(body)
 
+	// SEATED PILOT: kept out of the baked body so the view can hide it while the player is outside on foot.
+	const driver=group(body)
+	cabDriver(driver)
+
 	// ROOF SENTRY TURRET: separate rotating pivot (kept out of the baked body so it can track aliens 360°).
 	let turret=null
 	if((mods.modules||[]).includes('turret')){
@@ -409,7 +413,7 @@ export function mech(parent,arms=[-1,-1],levels={},legs=0,chassis=0,mods={}){
 	const thrusterZ=(mods.modules||[]).includes('burner')?-1.47:-1.37
 	const thrusters=[new T.Vector3(-.5,1.02,thrusterZ),new T.Vector3(.5,1.02,thrusterZ)]
 	return {
-		root,body,base,stacks,thrusters,turret,
+		root,body,base,stacks,thrusters,turret,driver,
 		leftArm,rightArm,arms:armList,poseArms,
 		gun:primary.gun,tip:primary.tip,color:primary.color,rotor:primary.rotor,saw:null
 	}

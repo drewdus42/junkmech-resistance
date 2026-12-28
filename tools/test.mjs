@@ -56,7 +56,7 @@ const result=await build({
 	plugins:[{name:'headless-test',setup(b){
 		b.onLoad({filter:/[\\/]view\.js$/},({path})=>({
 			contents:readFileSync(path,'utf8').replace('new T.WebGLRenderer(', 'fakeRenderer(')+
-				'\nglobalThis.activeRig=()=>hero;globalThis.bayCamera=camera;globalThis.activeFlows=()=>flyingFlows.length;globalThis.viewDebug={scene,headlightBeams,npcModels,flameShotPool,enemies,infusedEnemies,playerModel};function fakeRenderer(){return {shadowMap:{},setPixelRatio(){},setSize(){},render(scene,camera){scene.updateMatrixWorld();camera.updateMatrixWorld()}}}'
+				'\nglobalThis.activeRig=()=>hero;globalThis.bayCamera=camera;globalThis.activeFlows=()=>flyingFlows.length;globalThis.viewDebug={scene,headlightBeams,npcModels,flameShotPool,enemies,infusedEnemies,playerModel,mechRing,mechZone,mechRingMat,mechZoneMat};function fakeRenderer(){return {shadowMap:{},setPixelRatio(){},setSize(){},render(scene,camera){scene.updateMatrixWorld();camera.updateMatrixWorld()}}}'
 		}))
 		b.onLoad({filter:/[\\/]game\.js$/},({path})=>({
 			contents:readFileSync(path,'utf8')+'\nglobalThis.test={game,p,saved,simulation,startNewGame,change,createCoop};'
@@ -1361,16 +1361,39 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 		fakePad=mkPad([],{2:1});step(2);fakePad=mkPad();step(2)
 		assert.equal(p.onFoot,true,'gamepad X exits the mech')
 		// On foot in the open world the survivor visibly holds the pistol, and rounds leave from the muzzle (right hand).
+		step(2)
 		assert.equal(globalThis.viewDebug.playerModel.gun.visible,true,'survivor holds a pistol on foot in the open world')
+		assert.equal(globalThis.activeRig().driver.visible,false,'no pilot stays inside the mech while the player is on foot')
 		p.pistolCool=0;game.shots.length=0
 		const px=p.x,pz=p.z
 		game.tick(1e-6,{fire:true,aim:0}) // tiny step so the round is still at its spawn point
 		const fs=game.shots.find(s=>s.footShot)
 		assert(fs,'pistol fires on foot')
 		assert(Math.abs(fs.x-(px+.40))<.001&&Math.abs(fs.z-(pz+.60))<.001,'pistol rounds leave from the gun muzzle, not the body centre: shot='+fs.x.toFixed(3)+','+fs.z.toFixed(3)+' p='+px.toFixed(3)+','+pz.toFixed(3))
+		// --- Interaction circle around the mech while outside on foot: inside it you can board or repair ---
+		step(2)
+		const ring=globalThis.viewDebug.mechRing,zone=globalThis.viewDebug.mechZone,ringMat=globalThis.viewDebug.mechRingMat
+		assert(ring.visible&&zone.visible,'an interaction circle is drawn around the mech while the player is on foot')
+		assert(Math.abs(ring.position.x-p.mechX)<.01&&Math.abs(ring.position.z-p.mechZ)<.01,'the circle is centred on the mech')
+		assert(Math.abs(ring.scale.x-(game.mechInteractRadius||3.8))<.15,'circle radius matches the board/repair reach: '+ring.scale.x.toFixed(2))
+		assert.equal(game.mechInteractRadius,3.8,'board/repair interaction radius')
+		assert.equal(ringMat.color.getHex(),0xffd35a,'circle lights up amber while standing inside it')
+		assert(globalThis.viewDebug.mechZoneMat.opacity>ringMat.opacity*.1,'zone fill brightens while inside')
+		// Outside the circle: the ring turns teal and neither boarding nor repairing is allowed there.
+		const mx0=p.mechX,mz0=p.mechZ
+		p.hp=30
+		p.x=mx0+5.4;p.z=mz0;step(2)
+		assert.equal(ringMat.color.getHex(),0x63fff0,'circle is teal while the survivor stands outside it')
+		assert(!game.enterMech(),'cannot board the mech from outside the interaction circle')
+		assert(!game.repair(),'cannot repair the mech from outside the interaction circle')
+		p.x=mx0+2.4;p.z=mz0;step(2)
+		assert.equal(ringMat.color.getHex(),0xffd35a,'circle turns amber again after stepping inside')
+		p.pistolCool=0
 		fakePad=mkPad([],{2:1});step(2);fakePad=mkPad();step(2)
 		assert.equal(p.onFoot,false,'gamepad X re-enters the mech when standing beside it')
 		assert.equal(globalThis.viewDebug.playerModel.gun.visible,false,'no pistol shown while driving the mech')
+		assert.equal(globalThis.activeRig().driver.visible,true,'the pilot is back in the cab while driving')
+		assert.equal(globalThis.viewDebug.mechRing.visible,false,'the on-foot interaction circle hides while driving the mech')
 		// Y repairs the mech on foot when standing beside it with parts.
 		p.hp=30;p.cargo=bag();p.stash={metal:10,wood:10,wires:10,glass:0,battery:0,gas:0};game.refresh();p.hp=30
 		fakePad=mkPad([],{2:1});step(2);fakePad=mkPad();step(2)

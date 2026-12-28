@@ -12,7 +12,8 @@ const stop=texture(128,128,c=>{
 })
 
 // Exposed junkyard survivor seated in a salvaged car seat gripping twin levers.
-function driver(g){
+// Kept as a standalone exported group so the mech can hide the pilot while the player is outside on foot.
+export function driver(g){
 	salvaged(g,'car_seat_1',0,.64,-.08,1.18,PI)
 	const clothes=0x5b6344,skin=0xc48e65
 	plate(g,clothes,0,1.25,.17,.58,.68,.34,.1).rotation.x=-.1
@@ -44,7 +45,6 @@ function cage(g,paint,type){
 	plate(g,iron,0,.49,-.01,1.68,.48,1.88,.15)
 	plate(g,paint,0,1.2,-.62,1.56,1.88,.48,.12)
 	plate(g,black,0,1.31,-.34,1.3,1.54,.12,.06)
-	driver(g)
 	for(const s of sides){
 		const x=.64*s
 		rod(g,trim,[x,.4,1.03],[x,1.2,1.03],.058)
@@ -131,6 +131,9 @@ function truckNose(g,paint,width,meshGrille,infused){
 		disc(g,infused?plasmaHot:bright(0xffe0a2),x,.64,1.32,.108,.034,10)
 	}
 }
+
+// Public wrapper: the seated pilot as its own un-baked group attached to the cab.
+export function cabDriver(parent){driver(parent)}
 
 export function cab(body,type,paint,mods={}){
 	const infused=!!(mods.weapon||mods.drive||mods.shield||mods.core)

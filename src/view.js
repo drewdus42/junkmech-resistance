@@ -348,6 +348,16 @@ scene.add(shieldBubble)
 const marker=hoop(scene,bright(0xffde66),0,.21,0,1.75,.042,true,36)
 const spark=glow(scene,0xffab45,0,0,0,3)
 
+// On-foot interaction circle drawn on the ground around the mech: step inside it to board the mech or repair it.
+// Unit-radius meshes scaled to game.mechInteractRadius (a flat torus band + a translucent filled disc).
+const mechRingMat=new T.MeshBasicMaterial({color:0x63fff0,transparent:true,opacity:.6,depthWrite:false})
+const mechZoneMat=new T.MeshBasicMaterial({color:0x63fff0,transparent:true,opacity:.055,depthWrite:false})
+const mechRing=hoop(scene,mechRingMat,0,.24,0,1,.016,true,72)
+mechRing.castShadow=false;mechRing.receiveShadow=false;mechRing.renderOrder=3
+const mechZone=cyl(scene,mechZoneMat,0,.2,0,1,.004,1,64)
+mechZone.castShadow=false;mechZone.receiveShadow=false;mechZone.renderOrder=2
+mechRing.visible=mechZone.visible=false
+
 // New-game cinematic camera path: city -> alien stronghold -> trapped rooftop survivor -> Junkyard -> gameplay camera.
 function cineSample(t,p){
 	const base0=map.bases?.[0]||{x:0,z:0}
@@ -987,6 +997,8 @@ export function render(game,mode,t,dt,preview=0){
 	else updateExhaust(dt,scale,run&&(outerFoot?false:p.fuel<=.05),!!mods.shield)
 	updateBoostFlames(p,hero,dt,t,run&&!buildMode,!!p.infusions.drive)
 	hero.root.visible=!(onFootIntro||buildMode)
+	// No pilot is drawn in the cab while the player is out on foot (the survivor is the one standing beside the parked mech).
+	if(hero.driver)hero.driver.visible=!(run&&p.onFoot)
 	playerModel.root.visible=showPerson
 	if(showPerson){
 		const personY=buildMode?basePosY:(.036+.149*clamp((2.89-distance(p,home))/.33,0,1))
@@ -1033,6 +1045,24 @@ export function render(game,mode,t,dt,preview=0){
 		const pulse=p.scavengeTarget===near?(1-.22*p.scavengeProgress+.04*Math.sin(t*18)):1
 		marker.scale.setScalar(near.r*.8*pulse)
 		marker.material=bright(p.scavengeTarget===near?0xffae2b:0xffde66)
+	}
+	// Interaction circle around the parked/following mech while the player is outside on foot.
+	// Teal = outside the circle; amber + brighter fill + pulse = inside (Enter Mech / Repair available here).
+	const mechR=game.mechInteractRadius||3.8
+	const showMechCircle=!!(run&&p.onFoot&&p.hasMech&&!p.dead&&!(p.cinematic>0))
+	mechRing.visible=mechZone.visible=showMechCircle
+	if(showMechCircle){
+		const inside=Math.hypot(p.x-p.mechX,p.z-p.mechZ)<=mechR
+		const pulse=inside?1+.012*Math.sin(t*6.5):1
+		mechRing.position.set(p.mechX,.245,p.mechZ)
+		mechZone.position.set(p.mechX,.2,p.mechZ)
+		mechRing.scale.set(mechR*pulse,mechR*pulse,1)
+		mechZone.scale.set(mechR,mechR,1)
+		const col=inside?0xffd35a:0x63fff0
+		mechRingMat.color.setHex(col)
+		mechZoneMat.color.setHex(col)
+		mechRingMat.opacity=inside?.95:.55
+		mechZoneMat.opacity=inside?.15+.035*Math.sin(t*6.5):.05
 	}
 	dust.position.set(at.x+Math.sin(t*.33)*2,Math.sin(t)*.36,at.z)
 	dust.rotation.y=t*.026

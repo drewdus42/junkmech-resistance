@@ -15,6 +15,7 @@ An open-world Three.js mech survival game for web and Android. Scavenge an alien
 - **Rescue & Expand:** Rescue trapped survivors across the island to unlock new workshop tiers, and destroy alien strongholds.
 - **4-PIN Co-op:** Host or join friends directly in the browser via PeerJS / WebRTC with a shared world and per-player loadouts.
 - **Play Anywhere:** Supports keyboard + mouse, standard gamepads, and mobile touch controls.
+- **On-Foot Interaction Circle:** Step out of the mech and a ring appears on the ground around it — step inside to board or repair the mech (the ring lights up amber when you're in range, teal when you're outside).
 
 ## Controls
 

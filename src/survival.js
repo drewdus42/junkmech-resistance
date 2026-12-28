@@ -248,6 +248,8 @@ export function simulation(map,emit=()=>{}){
 	const REPAIR_START_TIME=1.2, REPAIR_TIME_PER_HP=.11
 	const TURRET={range:15,delay:.34,damage:8,speed:34,shotLife:15/34}
 	const RECALL_COOLDOWN=300
+	// On-foot interaction circle around the mech: inside this radius you can board the mech or repair it.
+	const MECH_INTERACT_RADIUS=3.8
 	// No ranged aliens (Wardens k=0 / Harriers k=1) spawn in the starter city zone around the Junkyard.
 	const STARTER_CITY_RADIUS=140
 	// Map/minimap detection: yellow scrap dots (and scanner alien dots) only show within this radius around the mech.
@@ -362,6 +364,7 @@ export function simulation(map,emit=()=>{}){
 	game.repairQuote=repairQuote
 	game.mechDistance=()=>p.hasMech?Math.hypot(p.x-mechPoint().x,p.z-mechPoint().z):Infinity
 	game.detectionRadius=detectionRadius
+	game.mechInteractRadius=MECH_INTERACT_RADIUS
 
 	// Pour 1 stored Gas can from inventory (cargo first, then Junkyard stash) into the mech's fuel tank (+40 Fuel).
 	// Also called silently by the engine when the tank runs dry, so carried Gas auto-refuels the mech.
@@ -912,7 +915,7 @@ export function simulation(map,emit=()=>{}){
 
 	function interact(){
 		// On foot beside a damaged mech: the context action repairs it (uses whatever resources are available).
-		if(p.onFoot&&p.hasMech&&p.hp<p.max&&Math.hypot(p.x-p.mechX,p.z-p.mechZ)<3.8){repair();return}
+		if(p.onFoot&&p.hasMech&&p.hp<p.max&&Math.hypot(p.x-p.mechX,p.z-p.mechZ)<=MECH_INTERACT_RADIUS){repair();return}
 		const item=game.near
 		if(!item){notify(p.onFoot?(p.hasMech?'Move closer to a wreck to scavenge':'Walk to one of the Junkyard scrap piles to scavenge parts'):'Move closer to a wreck to scavenge');return}
 		if(item===home){
@@ -1286,7 +1289,7 @@ export function simulation(map,emit=()=>{}){
 	}
 	function enterMech(){
 		if(p.dead||!p.onFoot||!p.hasMech)return false
-		if(Math.hypot(p.x-p.mechX,p.z-p.mechZ)>3.8){notify('Move closer to your mech to board it');return false}
+		if(Math.hypot(p.x-p.mechX,p.z-p.mechZ)>MECH_INTERACT_RADIUS){notify('Move closer to your mech to board it');return false}
 		p.x=p.mechX;p.z=p.mechZ;p.heading=p.mechHeading;p.yaw=p.mechYaw
 		p.onFoot=false;p.r=.743
 		p.dash=0;p.cool=0;p.carryX=0;p.carryZ=0;p.gait=0;p.walking=0;p.moving=0
@@ -1364,7 +1367,7 @@ export function simulation(map,emit=()=>{}){
 	function tickRepair(dt,walking){
 		if(!(p.repairDur>0))return
 		const m=mechPoint()
-		if(p.dead||walking>.25||!p.onFoot||!p.hasMech||Math.hypot(p.x-m.x,p.z-m.z)>3.8||p.hp>=p.max){cancelRepair();return}
+		if(p.dead||walking>.25||!p.onFoot||!p.hasMech||Math.hypot(p.x-m.x,p.z-m.z)>MECH_INTERACT_RADIUS||p.hp>=p.max){cancelRepair();return}
 		const prev=Math.floor(p.repairing*7)
 		p.repairing+=dt/p.repairDur
 		if(Math.floor(p.repairing*7)>prev){
@@ -1631,7 +1634,7 @@ export function simulation(map,emit=()=>{}){
 			return false
 		}
 		const m=mechPoint()
-		if(Math.hypot(p.x-m.x,p.z-m.z)>3.8){
+		if(Math.hypot(p.x-m.x,p.z-m.z)>MECH_INTERACT_RADIUS){
 			notify('Stand next to your mech to repair it')
 			emit('sfx',{kind:'full'})
 			return false

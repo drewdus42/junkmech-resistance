@@ -996,6 +996,8 @@ export function render(game,mode,t,dt,preview=0){
 		poseSurvivor(playerModel,walking,walking?(game.bootPhase||0)*PI/10.5:t,false)
 		playerModel.beacon.visible=false
 	}
+	// Survivor pistol: only in the open-world on-foot mode — never in the pre-mech intro or the build screen.
+	if(playerModel.gun)playerModel.gun.visible=!!outerFoot&&!buildMode
 
 	if(hero.leftArm.rotor)hero.leftArm.rotor.rotation.z+=dt*(menu?3.9:kicks[0]*14)
 	if(hero.rightArm.rotor)hero.rightArm.rotor.rotation.z+=dt*(menu?3.9:kicks[1]*14)

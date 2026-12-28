@@ -451,6 +451,7 @@ export function simulation(map,emit=()=>{}){
 		try{
 			const worldState=(map.destructibles||[]).map(o=>o.dead?[0,o.x,o.z]:[o.hp,o.x,o.z])
 			localStorage.setItem(saveKey,JSON.stringify({
+				worldSig:map.worldSig||'',
 				p:{
 					x:p.x,z:p.z,yaw:p.yaw,heading:p.heading,
 					arms:p.arms,gunCounts:p.gunCounts,
@@ -536,8 +537,11 @@ export function simulation(map,emit=()=>{}){
 				if(p.shieldBreak>0&&p.shield>0)p.shieldBreak=0
 			}
 			if(dp.hp!=null)p.hp=Math.min(p.max,dp.hp)
+			// Only apply per-index worldState when the destructible layout matches (older saves with shifted indices
+			// would otherwise move dead props - like trees - into the Junkyard). Mismatches start with a fresh world.
+			const worldState=map.worldSig&&data.worldSig===map.worldSig?data.worldState:null
 			;(map.destructibles||[]).forEach((o,i)=>{
-				const st=data.worldState?.[i]
+				const st=worldState?.[i]
 				if(st){
 					const [hp,ox,oz]=st
 					if(Number.isFinite(ox)&&Number.isFinite(oz)&&(ox!==o.x||oz!==o.z)){
@@ -548,8 +552,12 @@ export function simulation(map,emit=()=>{}){
 					if(o.dead)map.destroyProp?.(o)
 				}
 			})
-			// Old saves (already piloting a mech) never see the new on-foot Junkyard intro piles.
-			if(!p.onFoot)for(const o of map.introPiles||[]){o.dead=true;o.hp=0;o.m.visible=false}
+			// The old randomized yard scrap piles/cars are retired in every session: only the exact intro piles live in the Junkyard.
+			for(const o of map.destructibles||[]){
+				if(o.scavenge&&!o.intro&&inYard(o.x,o.z)){o.dead=true;o.hp=0;o.m.visible=false;map.destroyProp?.(o)}
+			}
+			// Once a mech exists the Junkyard intro piles are gone for good (on foot or driving).
+			if(p.hasMech)for(const o of map.introPiles||[]){o.dead=true;o.hp=0;o.m.visible=false}
 			map.structures.forEach((o,i)=>{
 				o.hp=data.structures?.[i]??o.max;o.dead=o.hp<=0
 			})
@@ -1345,7 +1353,8 @@ export function simulation(map,emit=()=>{}){
 		const w=PLAYER_PISTOL
 		p.pistolCool=w.delay
 		const d=direction(t)
-		const ox=p.x+d.x*.55,oz=p.z+d.z*.55
+		// Rounds leave from the muzzle of the pistol held in the survivor's right hand, not from the body centre.
+		const ox=p.x+d.x*.60+Math.cos(t)*.40,oz=p.z+d.z*.60-Math.sin(t)*.40
 		const life=w.range/w.speed
 		const sh={x:ox,z:oz,angle:t,dx:d.x*w.speed,dz:d.z*w.speed,life,maxLife:life,color:w.color,damage:w.damage,friendly:true,footShot:true,age:0}
 		shots.push(sh)

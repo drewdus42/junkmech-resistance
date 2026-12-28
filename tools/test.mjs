@@ -56,7 +56,7 @@ const result=await build({
 	plugins:[{name:'headless-test',setup(b){
 		b.onLoad({filter:/[\\/]view\.js$/},({path})=>({
 			contents:readFileSync(path,'utf8').replace('new T.WebGLRenderer(', 'fakeRenderer(')+
-				'\nglobalThis.activeRig=()=>hero;globalThis.bayCamera=camera;globalThis.activeFlows=()=>flyingFlows.length;globalThis.viewDebug={scene,headlightBeams,npcModels,flameShotPool,enemies,infusedEnemies};function fakeRenderer(){return {shadowMap:{},setPixelRatio(){},setSize(){},render(scene,camera){scene.updateMatrixWorld();camera.updateMatrixWorld()}}}'
+				'\nglobalThis.activeRig=()=>hero;globalThis.bayCamera=camera;globalThis.activeFlows=()=>flyingFlows.length;globalThis.viewDebug={scene,headlightBeams,npcModels,flameShotPool,enemies,infusedEnemies,playerModel};function fakeRenderer(){return {shadowMap:{},setPixelRatio(){},setSize(){},render(scene,camera){scene.updateMatrixWorld();camera.updateMatrixWorld()}}}'
 		}))
 		b.onLoad({filter:/[\\/]game\.js$/},({path})=>({
 			contents:readFileSync(path,'utf8')+'\nglobalThis.test={game,p,saved,simulation,startNewGame,change,createCoop};'
@@ -164,6 +164,11 @@ for(const pile of introPiles)for(const k of pile.yield)yieldTotals[k]++
 assert.deepEqual(yieldTotals,introCost,'Junkyard intro piles must hold exactly enough parts to build the mech, no more no less')
 const legacyYardScrap=game.map.destructibles.filter(o=>o.scavenge&&!o.intro&&o.x>-28&&o.x<-6&&o.z>6&&o.z<28&&!o.dead)
 assert.equal(legacyYardScrap.length,0,'no extra scavengeable piles left in the Junkyard')
+assert(!game.map.destructibles.some(o=>o.propKind==='tree'&&o.x>-29&&o.x<-5&&o.z>5&&o.z<29),'no trees spawn inside the Junkyard')
+assert(game.map.blocks.filter(o=>o.scavenge&&!o.intro&&o.x>-29&&o.x<-5&&o.z>5&&o.z<29).every(o=>o.m.visible===false),'retired legacy yard debris is hidden, not drawn over the intro piles')
+// The pre-mech intro survivor carries no gun (it is only drawn in the open-world on-foot mode).
+assert(globalThis.viewDebug.playerModel.gun,'player survivor model has a pistol')
+assert.equal(globalThis.viewDebug.playerModel.gun.visible,false,'no player gun during the on-foot intro')
 // Walk to each pile, hold E to scavenge, and collect the exact parts
 for(const pile of introPiles){
 	p.x=pile.x+1.2;p.z=pile.z;p.iframes=999;p.fuel=100
@@ -171,6 +176,8 @@ for(const pile of introPiles){
 	assert.equal(game.near,pile,'near intro pile')
 	key('KeyE');step(100) // >1.4s scavenge timer
 	assert(pile.dead,'intro pile should be fully scavenged')
+	step(2)
+	assert.equal(pile.m.visible,false,'scavenged pile disappears from the yard')
 }
 assert.equal(p.onFoot,true,'still on foot until the mech is built')
 for(const [k,n] of Object.entries(introCost))assert.equal(p.stash[k],n,'stash has exact '+k)
@@ -1320,12 +1327,29 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 		step(40)
 		assert(Math.abs(wrap(p.yaw-(worldYaw+Math.PI/2)))<.14,'gamepad right stick aims the torso (right = +90° of world yaw): yaw='+p.yaw.toFixed(2))
 		assert.equal(game.shots.length,0,'partial right-stick tilt only aims')
+		// Even a FULL right-stick deflection only aims — the right stick never fires; RT is the trigger.
+		fakePad=mkPad([0,0,1,0])
+		step(10)
+		assert.equal(game.shots.length,0,'full right-stick deflection never fires weapons')
 		// Right trigger fires the mounted guns.
 		fakePad=mkPad([0,0,.5,0],{7:1})
 		step(6)
 		assert(game.shots.some(s=>s.friendly),'gamepad RT fires the mounted guns')
-		// A = use: scavenge a wreck beside the mech.
+		// D-pad is digital movement while held (down = +z).
+		fakePad=mkPad([0,0,0,0],{13:1})
+		const dx0=p.x,dz0=p.z
+		step(30)
+		assert(Math.hypot(p.x-dx0,p.z-dz0)>1,'holding D-pad moves the mech')
 		fakePad=mkPad();step(2)
+		// In the workshop the left stick rotates the mech preview.
+		globalThis.test.change('garage');step(2)
+		game.previewYaw=0
+		fakePad=mkPad([.9,0,0,0])
+		step(20)
+		assert(Math.abs(game.previewYaw)>.2,'left stick rotates the mech in the workshop: previewYaw='+game.previewYaw.toFixed(2))
+		fakePad=mkPad();step(2)
+		globalThis.test.change('play');step(2)
+		// A = use: scavenge a wreck beside the mech.
 		const wProp={x:p.x+1.4,z:p.z,r:1,scavenge:true,scavengeTime:.15,propKind:'car',yield:['metal'],m:{visible:true,position:{set(){}},rotation:{set(){}}}}
 		game.map.blocks.push(wProp);game.map.destructibles.push(wProp);wProp.dIdx=game.map.destructibles.length-1
 		step(2)
@@ -1336,8 +1360,17 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 		// X exits and re-enters the mech.
 		fakePad=mkPad([],{2:1});step(2);fakePad=mkPad();step(2)
 		assert.equal(p.onFoot,true,'gamepad X exits the mech')
+		// On foot in the open world the survivor visibly holds the pistol, and rounds leave from the muzzle (right hand).
+		assert.equal(globalThis.viewDebug.playerModel.gun.visible,true,'survivor holds a pistol on foot in the open world')
+		p.pistolCool=0;game.shots.length=0
+		const px=p.x,pz=p.z
+		game.tick(1e-6,{fire:true,aim:0}) // tiny step so the round is still at its spawn point
+		const fs=game.shots.find(s=>s.footShot)
+		assert(fs,'pistol fires on foot')
+		assert(Math.abs(fs.x-(px+.40))<.001&&Math.abs(fs.z-(pz+.60))<.001,'pistol rounds leave from the gun muzzle, not the body centre: shot='+fs.x.toFixed(3)+','+fs.z.toFixed(3)+' p='+px.toFixed(3)+','+pz.toFixed(3))
 		fakePad=mkPad([],{2:1});step(2);fakePad=mkPad();step(2)
 		assert.equal(p.onFoot,false,'gamepad X re-enters the mech when standing beside it')
+		assert.equal(globalThis.viewDebug.playerModel.gun.visible,false,'no pistol shown while driving the mech')
 		// Y repairs the mech on foot when standing beside it with parts.
 		p.hp=30;p.cargo=bag();p.stash={metal:10,wood:10,wires:10,glass:0,battery:0,gas:0};game.refresh();p.hp=30
 		fakePad=mkPad([],{2:1});step(2);fakePad=mkPad();step(2)
@@ -1357,6 +1390,29 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 		game.enemies.push(...parkedEnemies)
 	}
 	console.log('PASS  Mouse cursor always aims the upper torso; full gamepad support (sticks, RT fire, A use, X exit/enter, Y repair, Start pause)')
+}
+
+// 7i. Stale save layouts never relocate props (trees etc.) into the Junkyard: worldState only applies when worldSig matches.
+{
+	const mkMap=()=>{
+		const prop={x:10,z:10,r:1,propKind:'tree',hp:28,max:28,scavenge:false,m:{visible:true,position:{set(){}},rotation:{set(){}}},dIdx:0}
+		return {structures:[],scrap:[],destructibles:[prop],blocks:[prop],bases:[],rescueSites:[],introPiles:[],worldSig:'SIG1',stepFlashes(){},destroyProp(o){o.m.visible=false}}
+	}
+	const pSave={x:homePos.x+30,z:homePos.z+20,onFoot:false,hasMech:true}
+	const baseSave={p:pSave,structures:[],clocks:[],loot:[],enemies:[],npcs:[],worldState:[[0,5,5]]}
+	// Old save with a different (or missing) layout signature: its per-index world state is ignored, so no prop is moved or killed.
+	for(const worldSig of ['OLD',undefined]){
+		const m=mkMap(),s=globalThis.test.simulation(m,()=>{})
+		s.start({...baseSave,...(worldSig?{worldSig}:{})})
+		assert.equal(m.destructibles[0].x,10,'stale-layout save must not move props')
+		assert.equal(m.destructibles[0].z,10)
+		assert(!m.destructibles[0].dead,'stale-layout save must not kill fresh props')
+	}
+	// Matching signature: the saved state applies normally.
+	const m3=mkMap(),s3=globalThis.test.simulation(m3,()=>{})
+	s3.start({...baseSave,worldSig:'SIG1'})
+	assert.equal(m3.destructibles[0].x,5);assert.equal(m3.destructibles[0].z,5);assert.equal(m3.destructibles[0].dead,true)
+	console.log('PASS  Save world-state only applies when the destructible layout signature matches (stale saves cannot spawn trees in the Junkyard)')
 }
 
 // 8. 5x Expanded Map Strongholds (6 bases, 3x pillar/core HP)

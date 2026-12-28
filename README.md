@@ -20,14 +20,17 @@ An open-world Three.js mech survival game for web and Android. Scavenge an alien
 
 | Action | Keyboard + Mouse | Gamepad |
 | --- | --- | --- |
-| Move / Sprint | `WASD` / Arrows + `Shift` | Left Stick + `LT` |
-| Aim / Fire or Punch | Mouse + Left Click | Right Stick + `RT` |
+| Move / Sprint | `WASD` / Arrows + `Shift` | Left Stick / D-pad + `LT` |
+| Aim / Fire or Punch | Move mouse to aim (always tracks cursor) + Left Click to fire | Right Stick aims only + `RT` fires |
 | Scavenge / Interact / Workshop | `E` | `A` |
 | Boost | `Space` | `B` |
 | Exit / Enter Mech | `X` | `X` |
 | Repair (on foot) | `R` | `Y` |
 | Refuel / Recall | `F` / HUD button | `LB` / `RB` |
-| Inventory / Map / Pause | `Tab` / `M` / `Esc` | `L3` / View / Menu |
+| Inventory / Map / Pause | `Tab` / `M` / `Esc` | `L3` / View toggles map / Menu |
+| Menus & Workshop | Click / `Esc` | D-pad or stick jumps to the nearest button in that direction · `LB`/`RB` switch workshop tabs · `A` select · `B` back · left stick rotates the mech in the workshop |
+
+On foot in the open world the survivor visibly holds a pistol in their right hand and rounds leave from its muzzle (no gun is shown during the pre-mech intro or the build screen). On-screen key prompts use PromptFont glyphs for whichever device was used last. Scavenged props never respawn, and saves whose destructible layout no longer matches the current map start with a fresh world instead of relocating props.
 
 ## Development
 

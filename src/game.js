@@ -57,19 +57,20 @@ function setInputMode(m){
 }
 syncInputMode()
 
-const pad={connected:false,id:'',lx:0,ly:0,lmag:0,rx:0,ry:0,rmag:0,lt:0,rt:0,buttons:[],just:[],navX:0,navY:0,edgeX:0,edgeY:0,active:false}
+const pad={connected:false,id:'',lx:0,ly:0,lmag:0,mx:0,my:0,rx:0,ry:0,rmag:0,lt:0,rt:0,buttons:[],just:[],navX:0,navY:0,edgeX:0,edgeY:0,active:false}
 let padFocusEl=null
 
 // Standard-mapping gamepad:
-//   Left stick / D-pad = move (outer ring sprints) · Right stick = aim (outer ring fires) · RT = fire · LT = sprint
-//   A use/scavenge · B boost · X exit/enter mech · Y repair · LB pour Gas · RB recall · View map · Menu pause · L3 inventory
+//   Left stick / D-pad = move (stick outer ring/LT sprints) · Right stick = aim the top half ONLY (never fires) · RT = weapons / punch / pistol
+//   A use/scavenge · B boost · X exit/enter mech · Y repair · LB pour Gas / previous tab · RB recall / next tab · Select toggle map · Start pause · L3 inventory
+// Menus: D-pad / left stick / LB / RB select the nearest button in that direction; LB/RB switch workshop tabs; A activates; B goes back.
 function pollPad(){
 	try{
 		const list=navigator.getGamepads?.()||[]
 		let g=null
 		for(const c of list)if(c&&c.connected!==false&&(c.axes?.length||c.buttons?.length)){g=c;break}
 		if(!g){
-			pad.connected=false;pad.buttons=[];pad.just=[];pad.lmag=pad.rmag=0;pad.active=false;pad.edgeX=pad.edgeY=0
+			pad.connected=false;pad.buttons=[];pad.just=[];pad.lmag=pad.rmag=0;pad.mx=pad.my=0;pad.active=false;pad.edgeX=pad.edgeY=0
 			return pad
 		}
 		const axes=g.axes||[]
@@ -94,52 +95,97 @@ function pollPad(){
 		const L=norm(raw(0),raw(1)),R=norm(raw(2),raw(3))
 		const jst=btns.map((b,i)=>!!b&&!prev[i])
 		// Menu nav edges: fresh D-pad presses + fresh left-stick deflections (never repeats while held).
-		const nX=(jst[15]?1:0)-(jst[14]?1:0),nY=(jst[13]?1:0)-(jst[12]?1:0)
+		const eX=(jst[15]?1:0)-(jst[14]?1:0),eY=(jst[13]?1:0)-(jst[12]?1:0)
 		const sX=raw(0)>.55?1:raw(0)<-.55?-1:0,sY=raw(1)>.55?1:raw(1)<-.55?-1:0
-		pad.edgeX=nX||(sX&&sX!==pad.navX?sX:0)
-		pad.edgeY=nY||(sY&&sY!==pad.navY?sY:0)
+		pad.edgeX=eX||(sX&&sX!==pad.navX?sX:0)
+		pad.edgeY=eY||(sY&&sY!==pad.navY?sY:0)
 		pad.navX=sX;pad.navY=sY
 		pad.connected=true;pad.id=g.id||''
 		pad.lx=L.x;pad.ly=L.y;pad.lmag=L.m
+		pad.mx=L.x;pad.my=L.y
 		pad.rx=R.x;pad.ry=R.y;pad.rmag=R.m
 		pad.lt=lt;pad.rt=rt
 		pad.just=jst
 		pad.buttons=btns
-		// D-pad = digital movement in play mode (right = +x, down = +y, matching the left stick & WASD).
-		if(nX||nY){const m=Math.hypot(nX,nY);pad.lx=nX/m;pad.ly=nY/m;pad.lmag=1}
+		// D-pad = digital movement in play mode while held (right = +x, down = +y, matching the left stick & WASD).
+		const hX=(btns[15]?1:0)-(btns[14]?1:0),hY=(btns[13]?1:0)-(btns[12]?1:0)
+		if(hX||hY){const m=Math.hypot(hX,hY);pad.mx=hX/m;pad.my=hY/m}
 		pad.active=L.m>0||R.m>0||btns.some(Boolean)||lt>.3||rt>.3
 		return pad
 	}catch{
 		pad.connected=false;pad.active=false;return pad
 	}
 }
+const rectOf=el=>{const r=el?.getBoundingClientRect?.();return r&&(r.width||r.height)?{cx:r.left+r.width/2,cy:r.top+r.height/2}:null}
+// Nearest visible button in the pressed direction (spatial neighbour, not DOM order).
+function padNeighbour(items,from,dx,dy){
+	const a=rectOf(from);if(!a)return null
+	let best=null,bestScore=Infinity
+	for(const el of items){
+		if(el===from)continue
+		const b=rectOf(el);if(!b)continue
+		const vx=b.cx-a.cx,vy=b.cy-a.cy
+		const along=vx*dx+vy*dy
+		if(along<=2)continue
+		const perp=Math.abs(vx*dy-vy*dx)
+		if(perp>along*2.2+56)continue // stay roughly in the pressed direction
+		const score=along+perp*2.4
+		if(score<bestScore){bestScore=score;best=el}
+	}
+	return best
+}
 function padMenu(){
 	if(!document.querySelectorAll)return
 	const items=[...document.querySelectorAll('#ui [data-go]')].filter(el=>!el.disabled&&el.getClientRects&&el.getClientRects().length>0)
 	if(!items.length){padFocusEl=null;return}
 	if(padFocusEl&&!items.includes(padFocusEl))padFocusEl=null
-	const dir=pad.edgeY||pad.edgeX||0
 	const focus=el=>{try{el.focus?.({preventScroll:true})}catch{}}
+	const primary=()=>items.find(el=>el.matches?.('.startBtns .big,.resumeBtn,.wreckPanel .big,.invPanel .big,.helpPanel .big,.benchFoot .big'))||items[0]
+	// Select (View/Back) toggles the island map closed from the map screen too.
+	if(mode==='map'&&pad.just[8]){go('map');return}
+	// LB/RB switch workshop tabs when the screen has a tab strip.
+	if(pad.just[4]||pad.just[5]){
+		const tabs=[...(document.querySelectorAll('#ui .tabs > *')||[])].filter(el=>el.getClientRects&&el.getClientRects().length>0)
+		if(tabs.length>1){
+			// The current tab is rendered as a plain <b>; the other tabs are <button data-go="...">.
+			let idx=tabs.findIndex(t=>t.tagName!=='BUTTON'||!t.dataset?.go)
+			if(idx<0)idx=0
+			const next=tabs[(idx+(pad.just[5]?1:-1)+tabs.length)%tabs.length]
+			if(next.dataset?.go){padFocusEl=null;focus(next);next.click?.()}
+			return
+		}
+		// No tabs: bumpers act like left/right navigation.
+		const from=padFocusEl||primary()
+		const target=padNeighbour(items,from,pad.just[5]?1:-1,0)
+		if(target){padFocusEl=target;focus(target)}
+		return
+	}
+	const dx=pad.edgeX,dy=pad.edgeY
 	if(!padFocusEl){
-		const primary=items.find(el=>el.matches?.('.startBtns .big,.resumeBtn,.wreckPanel .big,.invPanel .big,.helpPanel .big,.benchFoot .big'))||items[0]
-		if(pad.just[0]){focus(primary);primary.click?.();return}
+		const start=primary()
+		if(pad.just[0]){focus(start);start.click?.();return}
 		if(pad.just[1]||pad.just[9]){go('back');return}
-		padFocusEl=primary
-		if(dir)padFocusEl=items[(items.indexOf(primary)+dir+items.length)%items.length]
+		if(dx||dy){
+			const next=padNeighbour(items,start,dx,dy)
+			padFocusEl=next||start
+		}else padFocusEl=start
 		focus(padFocusEl)
 		return
 	}
-	if(dir){
-		padFocusEl=items[(items.indexOf(padFocusEl)+dir+items.length)%items.length]
-		focus(padFocusEl)
+	if(dx||dy){
+		const next=padNeighbour(items,padFocusEl,dx,dy)
+		if(next){padFocusEl=next;focus(padFocusEl)}
 		return
 	}
 	if(pad.just[0]){padFocusEl.click?.();return}
 	if(pad.just[1]){go('back');return}
 	if(pad.just[9]&&mode!=='title')go('back')
 }
-function pollPadActions(){
-	if(!pad.connected||!pad.active)return
+function pollPadActions(dt=0){
+	if(!pad.connected)return
+	// Workshop turntable: the left stick rotates the mech preview.
+	if(workshop.includes(mode)&&pad.lx)game.previewYaw=(game.previewYaw||0)-pad.lx*dt*3.6
+	if(!pad.active)return
 	setInputMode('pad')
 	if(mode==='play'){
 		if(pad.just[0])go('use')                 // A — scavenge / rescue / workshop / repair context
@@ -148,8 +194,8 @@ function pollPadActions(){
 		if(pad.just[3])go('repair')              // Y — repair on foot
 		if(pad.just[4])go('refuel')              // LB — pour stored Gas
 		if(pad.just[5])go('recall')              // RB — return beacon
-		if(pad.just[8])go('map')                 // View/Back — island map
-		if(pad.just[9])go('pause')               // Menu/Start — pause
+		if(pad.just[8])go('map')                 // Select/View — toggle island map
+		if(pad.just[9])go('pause')               // Start/Menu — pause
 		if(pad.just[10])go('inventory')          // L3 — parts inventory
 	}else if(mode!=='wrecked'){
 		padMenu()
@@ -434,9 +480,9 @@ function movement(){
 	if(moveStick){
 		if(moveStick.mag>=STICK_DEAD){x=moveStick.nx;y=moveStick.ny}
 		else{x=0;y=0}
-	}else if(pad.connected&&pad.lmag>.01){
+	}else if(pad.connected&&(pad.mx||pad.my)){
 		// Gamepad left stick / D-pad (analog speed: partial tilt walks, full tilt runs).
-		x=pad.lx;y=pad.ly
+		x=pad.mx;y=pad.my
 	}else{
 		x=key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')
 		y=key('KeyS','ArrowDown')-key('KeyW','ArrowUp')
@@ -575,7 +621,7 @@ function frame(now){
 	last=now
 	elapsed+=dt
 	pollPad()
-	pollPadActions()
+	pollPadActions(dt)
 	const liveCoop=coop.isActive()&&started&&mode!=='title'
 	if(mode==='play'||liveCoop){
 		let input={dx:0,dz:0,aim:null,fire:false,sprint:false}
@@ -596,11 +642,12 @@ function frame(now){
 				}else aim=p.yaw
 				if(mag>=STICK_STAGE2)fire=true
 			}else if(padOn){
+				// Right stick ONLY aims the top half of the mech; weapons fire from the right trigger (RT).
 				if(pad.rmag>0){
 					const dir=world(pad.rx,pad.ry)
 					aim=Math.atan2(dir.x,dir.z)
 				}
-				if(pad.rmag>=.85||pad.rt>.35)fire=true
+				if(pad.rt>.4)fire=true
 			}else if(inputMode==='kbm'&&mouse.active){
 				aim=aimAngle(p,mouse)
 			}

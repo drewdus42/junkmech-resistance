@@ -380,7 +380,8 @@ export function island(scene){
 		const rSq=radius*radius
 		for(const o of objects){
 			const dx=o.x-player.x,dz=o.z-player.z
-			o.m.visible=(!o.dead||o.keepModel)&&(o.yard?!menu&&distance(home,player)<radius+14:dx*dx+dz*dz<rSq)
+			// Boolean cast matters: dead props without keepModel must evaluate to false (not undefined), or three.js keeps drawing them.
+			o.m.visible=!!(!o.dead||o.keepModel)&&(o.yard?!menu&&distance(home,player)<radius+14:dx*dx+dz*dz<rSq)
 			if(!o.m.visible)continue
 			if(o.propKind==='lamp')applyLampFlicker(o,t)
 			if(menu){
@@ -445,8 +446,17 @@ export function island(scene){
 		return st
 	})
 
+	// Signature of the destructible layout: saves only apply their per-index worldState when this matches,
+	// so an older save whose indices no longer line up can never relocate props (e.g. trees) into the Junkyard.
+	let worldSig=2166136261>>>0
+	for(const o of destructibles){
+		const s=(o.propKind||'')+':'+Math.round(o.x)+','+Math.round(o.z)+';'
+		for(let i=0;i<s.length;i++){worldSig^=s.charCodeAt(i);worldSig=Math.imul(worldSig,16777619)>>>0}
+	}
+	worldSig=worldSig.toString(36)
+
 	return {
-		objects,blocks,scrap,destructibles,rescueSites,gate,introPiles,gasStations,towns:townCenters,
+		objects,blocks,scrap,destructibles,rescueSites,gate,introPiles,gasStations,towns:townCenters,worldSig,
 		bases:bases.all,structures:bases.structures,
 		update,pad,destroyProp,flashProp,stepFlashes
 	}

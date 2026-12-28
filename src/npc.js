@@ -64,8 +64,22 @@ export function survivor(parent,kind){
 		for(const s of [-1,1])box(body,0x8be6ff,s*.08,1.68,.195,.09,.055,.02,.01)
 	}
 	bake(body)
+	// The player survivor holds a pistol in their right hand (visible only in the open-world on-foot mode).
+	// It is added after bake() so it stays a separate node the view can hide during the intro / build screens.
+	let gun=null
+	if(kind==='player'){
+		gun=group(body,.40,.90,.22)
+		// Grip running through the fist
+		box(gun,0x1c1f25,0,-.05,-.02,.078,.17,.088,.02).rotation.x=-.24
+		// Frame, slide and barrel (pointing forward along +z)
+		box(gun,0x2c313b,0,.005,.055,.072,.06,.21,.014)
+		box(gun,0x596170,0,.062,.06,.085,.085,.30,.016)
+		cyl(gun,0x444b58,0,.064,.255,.03,.17,.03,8).rotation.x=Math.PI/2
+		box(gun,0x14161b,0,.11,.2,.026,.026,.045)
+		box(gun,0x14161b,0,.04,.165,.02,.03,.03)
+	}
 	const beacon=glow(root,c.accent,0,2.3,0,1.7,.72)
-	const model={root,body,beacon,kind,phase:Math.random()*6}
+	const model={root,body,beacon,kind,phase:Math.random()*6,gun}
 	return model
 }
 

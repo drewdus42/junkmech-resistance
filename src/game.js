@@ -197,6 +197,7 @@ function pollPadActions(dt=0){
 		if(pad.just[8])go('map')                 // Select/View — toggle island map
 		if(pad.just[9])go('pause')               // Start/Menu — pause
 		if(pad.just[10])go('inventory')          // L3 — parts inventory
+		if(pad.just[11])go('missiles')           // R3 — missile salvo module
 	}else if(mode!=='wrecked'){
 		padMenu()
 	}
@@ -247,6 +248,14 @@ function deploy(data){
 	change(p.dead?'wrecked':'play')
 }
 
+// Co-op is locked until a base mech has been built (in the current session or in the saved game).
+function coopUnlocked(){
+	if(started)return !!p.hasMech
+	const s=saved()?.p
+	if(!s)return false
+	return s.hasMech??!s.onFoot
+}
+
 function startNewGame(){
 	if(coop.isActive())coop.disconnect(true)
 	clearSave()
@@ -276,6 +285,12 @@ function go(action){
 		else if(mode==='build')change('title')
 		else if(mode!=='wrecked')change('play')
 	}else if(action==='coop'){
+		// Co-op unlocks only once the host has built their base mech (a save / session with hasMech).
+		if(!coopUnlocked()){
+			sfx('full')
+			message('Build your base mech in New Game first to unlock Co-op')
+			return
+		}
 		sfx('ui')
 		if(mode!=='coop')coopFrom=mode
 		change('coop')
@@ -345,6 +360,7 @@ function go(action){
 	else if(action==='mech-exit'&&mode==='play'){game.exitMech()}
 	else if(action==='mech-enter'&&mode==='play'){game.enterMech()}
 	else if(action==='recall'&&mode==='play'){game.recall()}
+	else if(action==='missiles'&&mode==='play'){game.missileSalvo()}
 	else if(action==='inventory'&&['play','inventory'].includes(mode)){
 		sfx('ui')
 		change(mode==='inventory'?'play':'inventory')
@@ -525,6 +541,7 @@ addEventListener('keydown',e=>{
 	if(k==='KeyE')go('use')
 	if(k==='KeyR')go('repair')
 	if(k==='KeyX'){if(p.onFoot)game.enterMech();else game.exitMech()}
+	if(k==='KeyV')go('missiles')
 	if(k==='KeyF')go('refuel')
 	if(k==='KeyQ')message('Swap arm weapons at the Junkyard workshop')
 	if(k==='KeyP')go('pause')

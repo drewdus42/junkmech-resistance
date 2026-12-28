@@ -3,6 +3,16 @@ import {Peer} from 'peerjs'
 const PIN_PREFIX='junkmech-pin-'
 const PEER_COLORS=[0x63fff0,0x7aff7a,0xff9b54,0xff82e6]
 const PeerClass=()=>globalThis.MockPeer||Peer
+// ICE servers passed to every Peer. PeerJS's built-in default TURN hosts (eu-0/us-0.turn.peerjs.com) no longer resolve,
+// which left only a single Google STUN server and made joins fail on stricter NATs / networks that block it.
+const ICE_SERVERS=[
+	{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun2.l.google.com:19302','stun:stun3.l.google.com:19302','stun:stun4.l.google.com:19302']},
+	{urls:'stun:stun.cloudflare.com:3478'},
+	{urls:'stun:stun.nextcloud.com:443'},
+	{urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'},
+]
+const peerOptions=()=>({config:{iceServers:ICE_SERVERS,sdpSemantics:'unified-plan'}})
+const JOIN_ATTEMPT_MS=9000, JOIN_ATTEMPTS=3
 
 function randomPin(){
 	return String(1000+Math.floor(Math.random()*9000))
@@ -13,7 +23,8 @@ function makeSessionId(){
 }
 
 export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}}={}){
-	let peer=null,hostConn=null,joinTimer=null
+	let peer=null,hostConn=null,joinTimer=null,joinRetryTimer=null
+	let joinAttempt=0
 	const guests=new Map() // peerId -> {conn, callsign, color}
 	let nextGuestNum=1
 	let sendAccum=0,worldAccum=0
@@ -29,10 +40,12 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 		myCallsign:'HOST',
 		myColor:0xffcc48,
 		peerCount:0,
+		joinAttempt:0,
 	}
 
 	function clearJoinTimer(){
 		if(joinTimer){clearTimeout(joinTimer);joinTimer=null}
+		if(joinRetryTimer){clearTimeout(joinRetryTimer);joinRetryTimer=null}
 	}
 
 	function cleanupPeer(){
@@ -130,6 +143,9 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 			}else if(msg.t==='pShot'&&Array.isArray(msg.shots)){
 				game.spawnVisualShots(msg.shots)
 				sendToAllGuests({t:'pShot',shots:msg.shots},peerId)
+			}else if(msg.t==='missile'&&Array.isArray(msg.list)){
+				game.spawnRemoteMissiles(msg.list)
+				sendToAllGuests({t:'missile',list:msg.list},peerId)
 			}else if(msg.t==='hit'){
 				game.applyRemoteHit(msg)
 			}else if(msg.t==='scavDone'){
@@ -175,7 +191,7 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 		let instance
 		try{
 			const Cls=PeerClass()
-			instance=new Cls(PIN_PREFIX+pin)
+			instance=new Cls(PIN_PREFIX+pin,peerOptions())
 		}catch(err){
 			state.status='error'
 			state.error='WebRTC unavailable: '+(err?.message||'check connection')
@@ -183,6 +199,9 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 			return
 		}
 		peer=instance
+
+		// If the signaling socket drops, try to re-register the same room id so guests can still join.
+		instance.on('disconnected',()=>{if(peer===instance){try{instance.reconnect()}catch{}}})
 
 		instance.on('open',()=>{
 			if(peer!==instance)return
@@ -224,34 +243,61 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 		state.role='guest'
 		state.status='connecting'
 		state.error=''
+		state.joinAttempt=0
+		joinAttempt=0
 		onUpdate()
+		startJoinAttempt(pin)
+		return true
+	}
 
+	function failJoin(pin,attempt,msg){
+		clearJoinTimer()
+		const instance=peer
+		try{instance?.destroy()}catch{}
+		if(attempt<JOIN_ATTEMPTS){
+			// Retry with a fresh Peer: covers a host whose room is still registering, a dropped signaling socket
+			// or a WebRTC handshake that stalled on the first try.
+			joinRetryTimer=setTimeout(()=>{
+				if(state.role!=='guest'||state.status!=='connecting')return
+				startJoinAttempt(pin)
+			},900)
+			onUpdate()
+			return
+		}
+		cleanupPeer()
+		state.role='none'
+		state.status='error'
+		state.error=msg
+		game.setCoopRole('none',null)
+		onUpdate()
+	}
+
+	function startJoinAttempt(pin){
+		clearJoinTimer()
+		const attempt=++joinAttempt
+		state.joinAttempt=attempt
 		let instance
 		try{
 			const Cls=PeerClass()
-			instance=new Cls()
+			instance=new Cls(undefined,peerOptions())
 		}catch(err){
 			state.status='error'
 			state.error='WebRTC unavailable: '+(err?.message||'check connection')
+			state.role='none'
 			onUpdate()
-			return false
+			return
 		}
 		peer=instance
 
-		clearJoinTimer()
 		joinTimer=setTimeout(()=>{
-			if(peer===instance&&state.status==='connecting'){
-				state.status='error'
-				state.error=`Could not connect to PIN ${pin} · Check code with host`
-				cleanupPeer()
-				state.role='none'
-				game.setCoopRole('none',null)
-				onUpdate()
-			}
-		},12000)
+			if(peer!==instance||state.status!=='connecting')return
+			failJoin(pin,attempt,`Could not connect to PIN ${pin} · Check code with host — both players must be online, the host must stay on the Co-op screen, and some networks need a different Wi-Fi/hotspot`)
+		},JOIN_ATTEMPT_MS)
+
+		instance.on('disconnected',()=>{if(peer===instance){try{instance.reconnect()}catch{}}})
 
 		instance.on('open',()=>{
-			if(peer!==instance)return
+			if(peer!==instance||state.status!=='connecting')return
 			const conn=instance.connect(PIN_PREFIX+pin,{reliable:true})
 			hostConn=conn
 
@@ -292,6 +338,8 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 					game.applyPropPacket(msg)
 				}else if(msg.t==='pShot'&&Array.isArray(msg.shots)){
 					game.spawnVisualShots(msg.shots)
+				}else if(msg.t==='missile'&&Array.isArray(msg.list)){
+					game.spawnRemoteMissiles(msg.list)
 				}else if(msg.t==='eShot'&&msg.shot){
 					game.spawnEnemyShotFromHost(msg.shot)
 				}else if(msg.t==='meleeHurt'&&msg.peerId===state.myId){
@@ -309,33 +357,37 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 
 			const lostHost=()=>{
 				if(hostConn!==conn)return
-				clearJoinTimer()
-				const wasConnected=state.status==='connected'
-				cleanupPeer()
-				state.role='none'
-				state.status=wasConnected?'idle':'error'
-				if(!wasConnected)state.error=`Host closed or PIN ${pin} unreachable`
-				game.setCoopRole('none',null)
-				if(wasConnected)onNotify('Host disconnected from Co-op')
-				onUpdate()
+				if(state.status==='connected'){
+					clearJoinTimer()
+					cleanupPeer()
+					state.role='none'
+					state.status='idle'
+					game.setCoopRole('none',null)
+					onNotify('Host disconnected from Co-op')
+					onUpdate()
+					return
+				}
+				// Still connecting: the data channel failed — clean it up and retry until attempts run out.
+				if(peer!==instance)return
+				try{conn.close()}catch{}
+				failJoin(pin,attempt,`Could not connect to PIN ${pin} · The host was found but the direct link failed (try a different Wi-Fi/hotspot or retry)`)
 			}
 			conn.on('close',lostHost)
-			conn.on('error',lostHost)
+			conn.on('error',err=>{
+				if(err?.type==='peer-unavailable')failJoin(pin,attempt,`No host found at PIN ${pin} · Make sure the host is still hosting on the Co-op screen`)
+				else lostHost()
+			})
 		})
 
 		instance.on('error',err=>{
-			if(peer!==instance)return
-			clearJoinTimer()
-			cleanupPeer()
-			state.role='none'
-			state.status='error'
-			state.error=err?.type==='peer-unavailable'
-				?`No host found at PIN ${pin}`
-				:'Connection failed: '+(err?.type||err?.message||'network error')
-			game.setCoopRole('none',null)
-			onUpdate()
+			if(peer!==instance||state.status!=='connecting')return
+			const type=err?.type||''
+			if(type==='peer-unavailable'){
+				failJoin(pin,attempt,`No host found at PIN ${pin} · Make sure the host is still hosting on the Co-op screen`)
+			}else{
+				failJoin(pin,attempt,'Connection failed: '+(type||err?.message||'network error'))
+			}
 		})
-		return true
 	}
 
 	function inputDigit(d){

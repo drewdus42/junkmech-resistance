@@ -56,7 +56,13 @@ const result=await build({
 	plugins:[{name:'headless-test',setup(b){
 		b.onLoad({filter:/[\\/]view\.js$/},({path})=>({
 			contents:readFileSync(path,'utf8').replace('new T.WebGLRenderer(', 'fakeRenderer(')+
-				'\nglobalThis.activeRig=()=>hero;globalThis.bayCamera=camera;globalThis.activeFlows=()=>flyingFlows.length;globalThis.viewDebug={scene,headlightBeams,npcModels,flameShotPool,enemies,infusedEnemies,playerModel,mechRing,mechZone,mechRingMat,mechZoneMat};function fakeRenderer(){return {shadowMap:{},setPixelRatio(){},setSize(){},render(scene,camera){scene.updateMatrixWorld();camera.updateMatrixWorld()}}}'
+				'\nglobalThis.activeRig=()=>hero;globalThis.bayCamera=camera;globalThis.activeFlows=()=>flyingFlows.length;globalThis.viewDebug={scene,headlightBeams,npcModels,flameShotPool,enemies,infusedEnemies,playerModel,mechRing,mechZone,mechRingMat,mechZoneMat,dustMesh,missilePool};function fakeRenderer(){return {shadowMap:{},setPixelRatio(){},setSize(){},render(scene,camera){scene.updateMatrixWorld();camera.updateMatrixWorld()}}}'
+		}))
+		b.onLoad({filter:/[\\/]rig\.js$/},({path})=>({
+			contents:readFileSync(path,'utf8')+'\nglobalThis.rigDebug={paints,tintedPaint};'
+		}))
+		b.onLoad({filter:/[\\/]mech\.js$/},({path})=>({
+			contents:readFileSync(path,'utf8')+'\nglobalThis.mechDebug={mech};'
 		}))
 		b.onLoad({filter:/[\\/]game\.js$/},({path})=>({
 			contents:readFileSync(path,'utf8')+'\nglobalThis.test={game,p,saved,simulation,startNewGame,change,createCoop};'
@@ -65,7 +71,7 @@ const result=await build({
 			contents:readFileSync(path,'utf8')+'\nglobalThis.survivalDefs={materialKeys,modules,guns,energyGuns,infusions,parts,mechBuildCost};'
 		}))
 		b.onLoad({filter:/[\\/]interface\.js$/},({path})=>({
-			contents:readFileSync(path,'utf8')+'\nglobalThis.mapDebug={drawMap};'
+			contents:readFileSync(path,'utf8')+'\nglobalThis.mapDebug={drawMap,hud,screen};'
 		}))
 	}}]
 })
@@ -84,6 +90,9 @@ const click=go=>{
 // 1. New Game goes straight from the title into the invasion cinematic; briefing screen appears AFTER it.
 screen('title')
 {
+	// Co-op is locked on a fresh title until a base mech has been built in a New Game.
+	assert(!id('ui').innerHTML.includes('data-go="coop"'),'co-op is locked on the title until a base mech has been built')
+	assert(/build your mech first/i.test(id('ui').innerHTML),'the locked title button explains how to unlock co-op')
 	click('settings');screen('settings')
 	assert.match(id('ui').innerHTML,/data-layout="minimap" data-edit/)
 	assert.match(id('ui').innerHTML,/data-layout="map" data-edit/)
@@ -124,6 +133,11 @@ step()
 const introHtml=id('introHud').innerHTML
 assert(introHtml.includes('BUILD YOUR FIRST MECH')&&!introHtml.includes('undefined')&&!introHtml.includes('NaN'),'on-foot intro HUD lists only the real mech build-cost resources')
 assert(!introHtml.includes('Gas'),'Gas is not part of the starter mech build cost')
+// Co-op stays locked in the pause menu until the base mech is built (pre-mech intro).
+key('Escape');step();screen('pause')
+assert(!id('ui').innerHTML.includes('data-go="coop"'),'co-op is locked in the pause menu during the pre-mech intro')
+assert(/Co-op \(locked\)/.test(id('ui').innerHTML),'pause menu shows the locked co-op tile before the mech is built')
+key('Escape');step();screen('play')
 // 1a. On-foot Junkyard intro: only exact-cost scrap piles can be scavenged. Gas is a sixth inventory resource again
 // (scavenging fills the fuel tank first, overflow is stored), and recipes only ever cost real resources.
 const {materialKeys:matKeys,modules:modDefs,guns:gunDefs,energyGuns:energyGunDefs,infusions:infusionDefs,parts:partDefs,mechBuildCost:buildDef}=globalThis.survivalDefs
@@ -193,6 +207,14 @@ const leftovers=game.totalParts()
 for(const k of Object.keys(leftovers))assert.equal(leftovers[k],0,'nothing left in cargo/stash after mech built: '+k)
 assert.equal(game.cargoUsed(),0)
 assert(!game.map.introPiles.some(o=>!o.dead),'nothing left to scavenge in the Junkyard after mech built')
+// Building the base mech unlocks Co-op in the pause menu and on the title (saved game now has hasMech).
+assert.equal(saved().p.hasMech,true,'the mech build is saved with hasMech')
+key('Escape');step();screen('pause')
+assert(id('ui').innerHTML.includes('data-go="coop"'),'co-op unlocks in the pause menu once the base mech is built')
+key('Escape');step();screen('play')
+globalThis.mapDebug.screen('title',game,0,undefined)
+assert(id('ui').innerHTML.includes('data-go="coop"'),'title Co-op button unlocks once the save has a built mech')
+globalThis.test.change('play');step();screen('play')
 const start={x:p.x,z:p.z}
 assert.match(id('ui').innerHTML,/data-layout="minimap"/)
 assert.match(id('ui').innerHTML,/class="minimap" data-go="map"/)
@@ -1315,6 +1337,58 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 		assert.equal(game.shots.length,0,'merely aiming at the cursor never fires')
 		assert.equal(p.aiming,1,'torso aim flag is set while the cursor is tracked')
 		assert.equal(document.body.dataset.input,'kbm','mouse input selects keyboard+mouse prompts')
+		// --- Ambient dust motes are WORLD-anchored: moving the mech/camera must not drag them along ---
+		{
+			const dm=globalThis.viewDebug.dustMesh
+			assert(dm&&dm.isInstancedMesh,'ambient dust is rendered as instanced motes')
+			assert.equal(dm.position.x,0);assert.equal(dm.position.z,0)
+			const readDust=i=>{const arr=dm.instanceMatrix.array;return {x:arr[i*16+12],z:arr[i*16+14]}}
+			const base={x:p.x,z:p.z}
+			step(2)
+			const beforeD=[...Array(10)].map((_,i)=>readDust(i))
+			p.x=base.x+6;p.z=base.z+3.5;step(2)
+			let stayed=0,valid=0
+			for(let i=0;i<10;i++){
+				const a=beforeD[i],b=readDust(i)
+				const dx=b.x-a.x,dz=b.z-a.z
+				// Each axis either keeps its exact world coordinate or wraps by one whole 46 m tile (never shifts by the mech's 6 m move).
+				const okAxis=d=>Math.abs(d)<1.2||Math.abs(Math.abs(d)-46)<1.2
+				if(okAxis(dx)&&okAxis(dz))valid++
+				if(Math.abs(dx)<1.2&&Math.abs(dz)<1.2)stayed++
+			}
+			assert.equal(valid,10,'ambient dust motes stay fixed in world space when the mech/camera moves (world positions unchanged or wrapped a whole tile)')
+			assert(stayed>=6,'most nearby ambient motes keep their exact world position as the camera moves')
+			p.x=base.x;p.z=base.z;step(2)
+		}
+		// --- Co-op partner HUD markers: always point toward other players (off-screen edge arrow / on-screen tag + chevron) ---
+		{
+			const fx=id('fx')
+			const ops=[]
+			const proxy=new Proxy({},{get(t,prop){
+				if(prop==='fillText')return txt=>{ops.push({op:'text',txt:String(txt)})}
+				if(prop==='measureText')return txt=>({width:String(txt).length*7})
+				if(prop==='beginPath')return ()=>{ops.push({op:'path'})}
+				if(prop==='moveTo'||prop==='lineTo')return ()=>{ops.push({op:'line'})}
+				if(prop in t)return t[prop]
+				return ()=>{}
+			},set(t,prop,v){t[prop]=v;return true}})
+			const oldGet=fx.getContext
+			fx.getContext=()=>proxy
+			// Far-off partner → edge-of-screen arrow pointing toward them, with callsign + distance label.
+			game.peers.set('t1',{x:p.x+600,z:p.z-400,rx:p.x+600,rz:p.z-400,callsign:'PARTNER',color:0xff9b54,hp:40,max:50,dead:false})
+			step(1)
+			assert(ops.some(o=>o.op==='text'&&/^PARTNER \d+m$/.test(o.txt)),'off-screen co-op partner gets an edge marker label with distance: '+JSON.stringify(ops.filter(o=>o.op==='text').slice(-3)))
+			assert(ops.filter(o=>o.op==='line').length>=3,'the edge marker draws an arrow pointing toward the partner')
+			// On-screen partner → overhead nametag + downward pointer chevron aimed at their mech.
+			ops.length=0
+			const pr=game.peers.get('t1')
+			pr.x=p.x+2;pr.z=p.z+2;pr.rx=pr.x;pr.rz=pr.z
+			step(1)
+			assert(ops.some(o=>o.op==='text'&&o.txt==='PARTNER'),'on-screen co-op partner gets an overhead nametag')
+			assert(ops.some(o=>o.op==='path')&&ops.filter(o=>o.op==='line').length>=3,'on-screen partner tag includes a pointer chevron aimed at the mech')
+			game.peers.delete('t1');step(1)
+			fx.getContext=oldGet
+		}
 		// --- Gamepad (standard mapping) ---
 		fakePad=mkPad([0,1,0,0]) // left stick pushed down (+z)
 		const gx=p.x,gz=p.z
@@ -1438,6 +1512,84 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 	console.log('PASS  Save world-state only applies when the destructible layout signature matches (stale saves cannot spawn trees in the Junkyard)')
 }
 
+// 7j. Missile salvo module (arc launch + AOE blast + cooldown), mech movement dust and co-op chassis colours.
+{
+	const mods=globalThis.survivalDefs.modules
+	const misIdx=mods.findIndex(m=>m.key==='missiles')
+	assert(misIdx>=0,'Missile salvo module exists')
+	assert(!mods[misIdx].requires,'Missile salvo is a regular parts module')
+	const flat=()=>({structures:[],scrap:[],destructibles:[],blocks:[],bases:[],rescueSites:[],introPiles:[],stepFlashes(){},destroyProp(){}})
+	// --- Missile salvo ---
+	const events=[]
+	const smap=flat()
+	const sim=globalThis.test.simulation(smap,(t,d)=>events.push({t,d}))
+	sim.start(null);sim.debug.completeIntro();sim.enemies.length=0;sim.loot.length=0
+	const sp=sim.p
+	Object.assign(sp,{x:homePos.x+90,z:homePos.z+70,yaw:0,heading:0,fuel:100,equippedMods:[],arms:[-1,-1],iframes:1e9,dead:false})
+	sp.cheats.invincible=true;sp.hp=sp.max
+	assert(!sim.missileSalvo(),'missile salvo needs the Missile salvo module equipped')
+	sp.equippedMods=['missiles'];sim.refresh()
+	const ax=sp.x,az=sp.z+16
+	const mkFoe=(eid,dx,dz)=>({eid,x:ax+dx,z:az+dz,k:3,tier:0,elite:false,baseId:-1,hp:200,max:200,speed:0,r:.52,damage:8,t:0,yaw:0,reload:99,flash:0,stun:99})
+	const nearFoe=mkFoe(9501,0,0),sideFoe=mkFoe(9502,3,0),farFoe=mkFoe(9503,14,0)
+	sim.enemies.push(nearFoe,sideFoe,farFoe)
+	events.length=0
+	assert(sim.missileSalvo(),'missile salvo launches when the module is equipped')
+	assert.equal(sim.missiles.length,4,'launches a salvo of 4 missiles')
+	assert.equal(events.filter(e=>e.t==='sfx'&&e.d.kind==='missile').length,1,'missile launch sound plays')
+	assert(sp.missileCool>10,'missile salvo goes on a ~12s cooldown: '+sp.missileCool)
+	assert(!sim.missileSalvo(),'cannot launch again while the salvo is recharging')
+	for(let i=0;i<8;i++)sim.tick(.05,{})
+	assert(sim.missiles.length>0,'missiles are still airborne while arcing up')
+	assert.equal(nearFoe.hp,200,'no damage before the missiles land')
+	for(let i=0;i<45;i++)sim.tick(.05,{})
+	assert.equal(sim.missiles.length,0,'all missiles have landed')
+	const blasts=events.filter(e=>e.t==='explosion')
+	assert.equal(blasts.length,4,'four area explosions')
+	assert(blasts.some(e=>Math.hypot(e.d.x-ax,e.d.z-az)<4.5),'missiles come down on the aim point 16 m ahead')
+	assert(nearFoe.hp<200&&sideFoe.hp<200,'enemies inside the blast radius take AOE damage')
+	assert(nearFoe.hp<=200-40,'a direct hit from the salvo is a heavy AOE blast: hp='+nearFoe.hp)
+	assert.equal(farFoe.hp,200,'enemies far outside the blast radius are untouched')
+	assert(events.some(e=>e.t==='sfx'&&e.d.kind==='explosion'),'explosion sound plays')
+	const cool0=sp.missileCool
+	sim.tick(.5,{})
+	assert(sp.missileCool<cool0,'missile cooldown counts down')
+	sp.missileCool=0
+	assert(sim.exitMech(),'exit mech')
+	assert(!sim.missileSalvo(),'cannot launch missiles while outside the mech on foot')
+	assert(sim.enterMech(),'board the mech again')
+	Object.assign(sp,{onFoot:false,x:sp.mechX,z:sp.mechZ,heading:Math.PI/2,yaw:Math.PI/2,cool:0,dash:0,carryX:0,carryZ:0,hp:sp.max,fuel:100,dead:false})
+	sp.cheats.infiniteFuel=false
+	// --- Dust events: footsteps (bipedal/crawler) and wheel / track / hover driving ---
+	events.length=0;sp.legs=0;sp.walk=0;sp.dustAcc=0;sp.fuel=100
+	for(let i=0;i<120;i++)sim.tick(.05,{dx:1,dz:0})
+	assert(events.filter(e=>e.t==='dust'&&e.d.kind===0).length>=2,'bipedal mech footfalls kick up dust puffs')
+	for(const k of [1,2,4]){
+		events.length=0;sp.legs=k;sp.walk=0;sp.dustAcc=0;sp.fuel=100;sp.dead=false;sp.hp=sp.max
+		for(let i=0;i<80;i++)sim.tick(.05,{dx:1,dz:0})
+		assert(events.some(e=>e.t==='dust'&&e.d.kind===k),'driving with leg type '+k+' emits wheel/tread/hover dust')
+	}
+	// --- Co-op chassis colours ---
+	const rigD=globalThis.rigDebug
+	assert(rigD&&typeof rigD.tintedPaint==='function','co-op tint helper exists')
+	for(const t of [0x63fff0,0x7aff7a,0xff9b54,0xff82e6])assert.notEqual(rigD.tintedPaint(rigD.paints[0],t),rigD.paints[0],'peer colour '+t.toString(16)+' changes the chassis paint')
+	const SceneCtor=globalThis.viewDebug.scene.constructor
+	const bodyColors=tint=>{
+		const sc=new SceneCtor()
+		const rig=globalThis.mechDebug.mech(sc,[-1,-1],{gun:0,drive:0,armor:0,magnet:0},0,0,{modules:[],tint})
+		// The baked body mesh is the one carrying bake()'s finishID attribute (other children are shared salvage meshes).
+		const mesh=rig.body.children.find(m=>m.isMesh&&m.geometry?.attributes?.finishID&&m.geometry.attributes.color)
+		const arr=Array.from(mesh.geometry.attributes.color.array)
+		rig.root.removeFromParent?.()
+		return arr
+	}
+	const stockC=bodyColors(undefined),cyanC=bodyColors(0x63fff0),greenC=bodyColors(0x7aff7a)
+	const diff=(a,b)=>{let n=0;for(let i=0;i<Math.min(a.length,b.length);i++)if(Math.abs(a[i]-b[i])>1e-4)n++;return n}
+	assert(diff(stockC,cyanC)>12,'co-op peer cyan tint recolours the mech chassis')
+	assert(diff(cyanC,greenC)>12,'different co-op players get different chassis colours')
+	console.log('PASS  Missile salvo module (arc launch → aim point → AOE blast, cooldown), footstep/wheel/tread dust events and co-op chassis colours')
+}
+
 // 8. 5x Expanded Map Strongholds (6 bases, 3x pillar/core HP)
 assert.equal(game.available(),6,'5x expanded island should have 6 strongholds')
 const active=game.map.bases[0]
@@ -1525,4 +1677,10 @@ guestCoop.disconnect();await coopWait(60)
 assert.equal(hostCoop.state.peerCount,0,'disconnect removes guest from host')
 assert.equal(hostGame.peers.size,0,'host clears partner mech')
 hostCoop.disconnect();await coopWait(30)
+// Joining a PIN with no host retries a couple of times, then fails with a clear message (never hangs).
+guestCoop.join('0000')
+await coopWait(2800)
+assert.equal(guestCoop.state.status,'error','joining a missing PIN ends in an error state')
+assert.match(guestCoop.state.error,/No host found at PIN 0000/,'clear error when no host answers the PIN')
+assert.equal(guestCoop.state.joinAttempt,3,'missing-PIN join retries before giving up')
 console.log('PASS  PeerJS 4-PIN host/join, assembled base mechs, independent inventories/upgrades, shared NPC unlocks and shot sync')

@@ -2,7 +2,7 @@ import {logo} from './logo.js'
 import {guns,energyGuns,infusions,modules,materials,materialKeys,saved,parts,survivorRoles,mechBuildCost,mechBuildTime,cinematicTime} from './survival.js'
 import {home,yaw,distance} from './island.js'
 import {outline,roads,extent} from './ground.js'
-import {project} from './view.js'
+import {project,projectDir} from './view.js'
 import {isMuted} from './audio.js'
 
 const ui=document.querySelector('#ui')
@@ -35,6 +35,7 @@ const icons={
 	exit:'<path d="M10 3H4v18h6v-2H6V5h4zm4.6 3.6L13.2 8l2.4 3H9v2h6.6l-2.4 3 1.4 1.4L19.8 12z"/>',
 	enter:'<path d="M4 3h9v18H4zm2 2v14h5V5zm9 3 5 4-5 4v-3h-4v-2h4z"/>',
 	pistol:'<path d="M3 6h15l4 2-1 4h-7l-1 3H8l1-3H6l-1 4H2zm7 2v2h3V8z"/>',
+	missile:'<path d="M12 1.6c2.3 2.2 3.7 5.7 3.7 9.6l2.8 4.3v3.1l-3.2-1.5L12 22l-3.3-2.9-3.2 1.5v-3.1L8.3 11.2c0-3.9 1.4-7.4 3.7-9.6zm0 5.3a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM9.4 19.1 12 20.9l2.6-1.8L12 17.6z"/>',
 	robot:'<path d="M9 2h6v2h2v3h2v7h-2v4h-3v3h-2v-3h-2v3H7v-4H5V7h2V4h2zm1 6v3h1V8zm3 0v3h1V8z"/>',
 }
 
@@ -63,9 +64,10 @@ const help=`<div class="guide">
 	<b>${kp('keyboard-r','xbox-y')}</b><span>Repair the mech on foot (Metal + Wires + Wood)</span>
 	<b>${kp('keyboard-f','xbox-left-shoulder')}</b><span>Pour 1 stored Gas into the fuel tank (+40 Fuel)</span>
 	<b>${inKbm('Recall button')}${inPad(glyph('xbox-right-shoulder'))}</b><span>Return beacon module: teleport you &amp; the mech back to the Junkyard</span>
+	<b>${kp('keyboard-v','analog-r-click')}</b><span>Missile salvo module: arc 4 missiles onto your aim point · area blast · 12 s recharge</span>
 	<b>${kp('keyboard-tab','analog-l-click')}</b><span>Open parts inventory &amp; cargo</span>
 	<b>${kp('keyboard-m','xbox-view')}${kp('keyboard-escape','xbox-menu')}</b><span>Island map / pause</span>
-</div><p class="credit">Gamepad (standard mapping): left stick move · right stick aim · RT fire · LT sprint · A use · B boost · X exit/enter mech · Y repair · LB pour Gas · RB recall · View map · Menu pause.<br>PromptFont by Yukari "Shinmera" Hafner · shinmera.com/promptfont · SIL OFL</p>`
+</div><p class="credit">Gamepad (standard mapping): left stick move · right stick aim · RT fire · LT sprint · A use · B boost · X exit/enter mech · Y repair · LB pour Gas · RB recall · L3 inventory · R3 missile salvo · View map · Menu pause. Menus: D-pad/stick jumps to the nearest button, LB/RB switch workshop tabs, left stick rotates the workshop preview.<br>PromptFont by Yukari "Shinmera" Hafner · shinmera.com/promptfont · SIL OFL</p>`
 const notes=`<p>You start with twin hydraulic <b>Wrecking Fists</b> and no guns. Scavenge cars, fuel tankers and town gas stations for <b>Gas</b>—it fills your mech's fuel tank first, and any overflow is stored as a <b>Gas</b> resource you can pour back with ${keyPrompt('keyboard-f','xbox-left-shoulder')} or use in recipes. Haul salvaged <b>Metal, Wood, Wires, Glass, Batteries &amp; Gas</b> back to the Junkyard pad. Build a <b>Salvage radio</b> module to track rooftop survivors in danger—escort them home to unlock <b>weapons</b>, <b>legs &amp; chassis</b>, and <b>crystal infusing</b> at the workshop. Rescued survivors stay and hang around your Junkyard.</p><p><b>On foot:</b> press <b>Exit Mech</b> (${keyPrompt('keyboard-x','xbox-x')}) anywhere to step out with your unlimited-ammo <b>pistol</b>. Your inventory is shared with the mech, and you can scavenge wrecks on foot. Stand beside a damaged mech and press <b>Repair</b> (${keyPrompt('keyboard-r','xbox-y')}) to patch it over time using Metal, Wires &amp; Wood—the worse the damage, the more it costs and the longer it takes. Without a <b>Command uplink</b> module the mech stays parked where you left it. Crystal modules (Xeno scanner, Command uplink, Return beacon, Roof sentry turret) require the Scientist rescued.</p>`
 
 function armName(p,wId){
@@ -427,7 +429,7 @@ function coopPanel(game,coop){
 	if(active){
 		const isHost=st.role==='host'
 		const statusLabel=st.status==='connecting'
-			?(isHost?'Registering 4-PIN room on PeerJS…':`Connecting to PIN ${st.pin}…`)
+			?(isHost?'Registering 4-PIN room on PeerJS…':`Connecting to PIN ${st.pin}…${(st.joinAttempt||0)>1?` (attempt ${st.joinAttempt}/3)`:''}`)
 			:st.status==='hosting'
 			?'Waiting for co-op partner to enter this 4-PIN code…'
 			:`Connected · ${1+(game.peers?.size||0)} Mechs Online`
@@ -485,13 +487,17 @@ export function screen(mode,game,preview,coop){
 	ui.dataset.mode=mode
 	const panel=(title,inner)=>`<div class="cover"><div class="panel"><h2>${title}</h2>${inner}</div></div>`
 	if(mode==='title'){
-		const snd=isMuted()?'soundOff':'soundOn',hasSave=!!saved()
+		const snd=isMuted()?'soundOff':'soundOn',sv=saved(),hasSave=!!sv
+		// Co-op unlocks only after a base mech has been built in a New Game (saved p.hasMech).
+		const coopLocked=!(sv?.p&&(sv.p.hasMech??!sv.p.onFoot))
 		ui.innerHTML=`<div id="logo">${logo}</div>
 			<div class="topright">${square('sound',snd,'Toggle sound')}${square('full','full','Fullscreen')}</div>
 			<div class="start">
 				<div class="startBtns">${btn(hasSave?'continue':'newgame',hasSave?'Continue':'New Game',hasSave?'play':'tool')}</div>
 				<div class="menuBtns">
-					<button class="textbtn coopMenuBtn" data-go="coop">${icon('coop')}<span>Co-op (4-PIN)</span></button>
+					${coopLocked
+						?`<button class="textbtn lockedBtn" disabled title="Build your base mech in a New Game to unlock Co-op">${icon('coop')}<span>Co-op · build your mech first</span></button>`
+						:`<button class="textbtn coopMenuBtn" data-go="coop">${icon('coop')}<span>Co-op (4-PIN)</span></button>`}
 					<button class="textbtn" data-go="help">${icon('help')}<span>How to play</span></button>
 					<button class="textbtn" data-go="settings">${icon('gear')}<span>Settings</span></button>
 					<button class="textbtn" data-go="debug">${icon('bug')}<span>Debug</span></button>
@@ -524,6 +530,7 @@ export function screen(mode,game,preview,coop){
 			<div class="topright">
 				<button id="coopHud" class="chip coopChip" data-go="coop" hidden></button>
 				<button id="recallBtn" class="chip recallChip" data-go="recall" title="Return beacon: teleport back to the Junkyard (5 minute recharge)" hidden>${icon('crystal')}<span>Recall</span><b id="recallTxt"></b></button>
+				<button id="missileBtn" class="chip missileChip" data-go="missiles" title="Missile salvo module: arc missiles down onto your aim point (V / R3) · 12 s recharge" hidden>${icon('missile')}<span>Missiles</span><b id="missileTxt"></b></button>
 				<div class="hotkeys" data-layout="inventory"><button class="chip bagChip" data-go="inventory" title="Open Parts Inventory (Tab)">${icon('cargo')}<b class="in-kbm">${glyph('keyboard-tab')}</b><b class="in-pad">${glyph('analog-l-click')}</b><span>Cargo</span></button></div>
 				${square('sound',snd,'Toggle sound','sound')}${square('map','map','Island map (M)','map')}${square('pause','pause','Pause (Esc)','pause')}
 			</div>
@@ -565,7 +572,9 @@ export function screen(mode,game,preview,coop){
 			<small>GAME MENU</small><h2>Paused</h2>
 			<button class="big resumeBtn" data-go="back">${icon('play')} Resume</button>
 			<div class="pauseGrid">
-				<button class="menuTile" data-go="coop">${icon('coop')}<b>Co-op (4-PIN)</b><em>Host or join a squad</em></button>
+				${p.hasMech
+					?`<button class="menuTile" data-go="coop">${icon('coop')}<b>Co-op (4-PIN)</b><em>Host or join a squad</em></button>`
+					:`<button class="menuTile lockedTile" disabled title="Build your base mech first to unlock Co-op">${icon('coop')}<b>Co-op (locked)</b><em>Build your base mech first</em></button>`}
 				<button class="menuTile" data-go="settings">${icon('gear')}<b>Settings</b><em>Controls &amp; layout</em></button>
 				<button class="menuTile" data-go="help">${icon('help')}<b>How to play</b><em>Controls &amp; tips</em></button>
 				<button class="menuTile" data-go="debug">${icon('bug')}<b>Debug menu</b><em>Cheats &amp; unlocks</em></button>
@@ -894,6 +903,19 @@ export function hud(game,flash,coop){
 			if(txt)txt.textContent=cd>0?`${m}:${String(sec).padStart(2,'0')}`:'Ready'
 		}
 	}
+	// Missile salvo button (only when the module is equipped; shows the 12 s recharge countdown).
+	const missileBtn=id('missileBtn')
+	if(missileBtn){
+		const show=!!p.hasMech&&!p.dead&&p.equippedMods.includes('missiles')
+		missileBtn.hidden=!show
+		if(show){
+			const cd=Math.max(0,p.missileCool||0)
+			missileBtn.disabled=cd>0
+			missileBtn.classList?.toggle('cooling',cd>0)
+			const txt=id('missileTxt')
+			if(txt)txt.textContent=cd>0?Math.ceil(cd)+'s':'Ready'
+		}
+	}
 	const aimLabel=id('aimStick')?.querySelector?.('span')
 	if(aimLabel)aimLabel.textContent=p.onFoot?'FIRE / PISTOL':((p.arms[0]<0&&p.arms[1]<0)?'PUNCH':'FIRE')
 	id('notice').hidden=messageUntil<s
@@ -977,37 +999,41 @@ export function hud(game,flash,coop){
 		ctx.fillRect(x-w/2,y,w*Math.max(0,o.hp)/o.max,4)
 	}
 
-	// Co-op partner overhead nametag + hull bar, or edge-of-screen directional indicator when off-screen!
+	// Co-op partner HUD markers: on-screen → colored nametag + hull bar + a downward pointer chevron aimed at their
+	// mech; off-screen → an edge-of-screen arrow ALWAYS pointing toward the partner (robust even behind the camera).
 	if(game.peers?.size){
 		const mx=64,my=78,mb=148
 		for(const r of game.peers.values()){
 			const rx=r.rx??r.x,rz=r.rz??r.z
 			const col='#'+(r.color||0x63fff0).toString(16).padStart(6,'0')
 			const [sx,sy]=project(rx,2.85,rz)
-			const onScreen=sx>mx&&sx<innerWidth-mx&&sy>my&&sy<innerHeight-mb
+			const [ndx,ndy,behind]=projectDir(rx,2.85,rz)
+			const onScreen=!behind&&sx>mx&&sx<innerWidth-mx&&sy>my&&sy<innerHeight-mb
 			if(onScreen){
 				const w=56,tag=r.dead?`${r.callsign||'PARTNER'} · WRECKED`:(r.callsign||'PARTNER')
 				ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.textBaseline='alphabetic'
 				const tw=Math.max(w+6,(ctx.measureText(tag)?.width??tag.length*7)+12)
-				ctx.fillStyle='#191422e0';ctx.fillRect(sx-tw/2,sy-21,tw,16)
-				ctx.fillStyle=r.dead?'#ff7b6e':col;ctx.fillText(tag,sx,sy-9)
+				ctx.fillStyle='#191422e0';ctx.fillRect(sx-tw/2,sy-23,tw,16)
+				ctx.fillStyle=r.dead?'#ff7b6e':col;ctx.fillText(tag,sx,sy-11)
 				if(!r.dead){
-					ctx.fillStyle='#211924';ctx.fillRect(sx-w/2-2,sy-3,w+4,8)
-					ctx.fillStyle=col;ctx.fillRect(sx-w/2,sy-1,w*Math.max(0,Math.min(1,(r.hp||0)/Math.max(1,r.max||50))),4)
+					ctx.fillStyle='#211924';ctx.fillRect(sx-w/2-2,sy-5,w+4,8)
+					ctx.fillStyle=col;ctx.fillRect(sx-w/2,sy-3,w*Math.max(0,Math.min(1,(r.hp||0)/Math.max(1,r.max||50))),4)
 				}
+				// Downward pointer chevron below the tag, aimed at the partner's mech.
+				ctx.fillStyle=r.dead?'#ff5b4d':col;ctx.strokeStyle='#1f1722';ctx.lineWidth=2
+				ctx.beginPath();ctx.moveTo(sx,sy+14);ctx.lineTo(sx-7,sy+7);ctx.lineTo(sx-3,sy+7);ctx.lineTo(sx,sy+9.5);ctx.lineTo(sx+3,sy+7);ctx.lineTo(sx+7,sy+7);ctx.closePath();ctx.fill();ctx.stroke()
 			}else{
 				const cx=innerWidth/2,cy=innerHeight/2
-				let dx=sx-cx,dy=sy-cy
-				const len=Math.hypot(dx,dy)||1
-				dx/=len;dy/=len
+				let dx=ndx,dy=ndy
 				const tx=Math.abs(dx)>.001?(dx>0?(innerWidth-mx-cx):(mx-cx))/dx:1e9
 				const ty=Math.abs(dy)>.001?(dy>0?(innerHeight-mb-cy):(my-cy))/dy:1e9
 				const t=Math.min(tx,ty),ax=cx+dx*t,ay=cy+dy*t
+				const pulse=1+.08*Math.sin(s*.006)
 				ctx.save();ctx.translate(ax,ay);ctx.rotate(Math.atan2(dy,dx))
 				ctx.fillStyle=r.dead?'#ff5b4d':col;ctx.strokeStyle='#1f1722';ctx.lineWidth=3
-				ctx.beginPath();ctx.moveTo(20,0);ctx.lineTo(-8,-11);ctx.lineTo(-3,0);ctx.lineTo(-8,11);ctx.closePath();ctx.fill();ctx.stroke()
+				ctx.beginPath();ctx.moveTo(22*pulse,0);ctx.lineTo(-9,-12);ctx.lineTo(-3,0);ctx.lineTo(-9,12);ctx.closePath();ctx.fill();ctx.stroke()
 				ctx.restore()
-				const lx=Math.max(mx+42,Math.min(innerWidth-mx-42,ax-dx*28)),ly=Math.max(my+10,Math.min(innerHeight-mb-10,ay-dy*28))
+				const lx=Math.max(mx+46,Math.min(innerWidth-mx-46,ax-dx*30)),ly=Math.max(my+12,Math.min(innerHeight-mb-12,ay-dy*30))
 				const lbl=`${r.callsign||'PARTNER'} ${Math.round(Math.hypot(rx-p.x,rz-p.z))}m`
 				ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle'
 				const tw=(ctx.measureText(lbl)?.width??lbl.length*6.8)+12

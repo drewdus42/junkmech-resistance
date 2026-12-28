@@ -13,9 +13,11 @@ An open-world Three.js mech survival game for web and Android. Scavenge an alien
 - **Scavenge & Build:** Start on foot, strip wrecks and gas stations for parts and fuel, and assemble your mech at the Junkyard workshop.
 - **Modular Upgrades:** Craft arm weapons, alternate legs and chassis, utility modules, and alien crystal infusions.
 - **Rescue & Expand:** Rescue trapped survivors across the island to unlock new workshop tiers, and destroy alien strongholds.
-- **4-PIN Co-op:** Host or join friends directly in the browser via PeerJS / WebRTC with a shared world and per-player loadouts.
+- **4-PIN Co-op:** Host or join friends directly in the browser via PeerJS / WebRTC with a shared world and per-player loadouts. Co-op unlocks once you have built your base mech in a New Game; each partner's mech gets its own chassis colour, and HUD markers always point toward partners (overhead tag + pointer when on-screen, edge arrow with distance when off-screen). Joining retries a few times before reporting an error, and uses extra STUN servers for stricter networks.
 - **Play Anywhere:** Supports keyboard + mouse, standard gamepads, and mobile touch controls.
 - **On-Foot Interaction Circle:** Step out of the mech and a ring appears on the ground around it — step inside to board or repair the mech (the ring lights up amber when you're in range, teal when you're outside).
+- **Missile Salvo Module:** Equip the Missile salvo module and fire a staggered 4-missile salvo (12 s recharge): the rockets launch upward from shoulder pods, arc down onto your aim point 16 m ahead and explode with an area blast.
+- **Movement Dust & World-Anchored Motes:** Bipedal/crawler footsteps kick up ground dust puffs, wheel-strut quadruped, tank tracks and hover legs throw dust while moving, and the ambient dust specks float in world space instead of following the mech.
 
 ## Controls
 
@@ -28,6 +30,7 @@ An open-world Three.js mech survival game for web and Android. Scavenge an alien
 | Exit / Enter Mech | `X` | `X` |
 | Repair (on foot) | `R` | `Y` |
 | Refuel / Recall | `F` / HUD button | `LB` / `RB` |
+| Missile salvo (module) | `V` / HUD button | `R3` / HUD button |
 | Inventory / Map / Pause | `Tab` / `M` / `Esc` | `L3` / View toggles map / Menu |
 | Menus & Workshop | Click / `Esc` | D-pad or stick jumps to the nearest button in that direction · `LB`/`RB` switch workshop tabs · `A` select · `B` back · left stick rotates the mech in the workshop |
 

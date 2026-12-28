@@ -259,6 +259,16 @@ export function sfx(kind,arg=0,extra=false,event={},player){
 		case 'turret':if(allow('turret',.07)){sound(choose('rivet',3),.21,1.14)}break
 		case 'hatch':sound('clutch',.215,.84);link(.14,1.07,.055);break
 		case 'teleport':sound('discharge',.42,.9);sound('arc',.26,1.32,.05);sound('fall',.18,1.3,.1);break
+		case 'missile':
+			// Staggered whooshes as each rocket leaves its shoulder pod.
+			if(!allow('missile',.7))break
+			sound('jet',.36,.8);sound('discharge',.22,.6,.03)
+			for(let i=1;i<4;i++){sound('jet',.19,.9+i*.06,i*.1);sound('arc',.09,1.1+i*.05,i*.1)}
+			break
+		case 'explosion':
+			if(!allow('explosion',.065))break
+			sound('blast',.62,.86);sound('fall',.34,.72,.03);sound(choose('weight'),.3,.66,.02)
+			break
 		case 'ui':if(allow('ui',.045))tap(.093,1.642);break
 	}
 }

@@ -57,7 +57,8 @@ export const modules=[
 	{key:'follow',name:'Command uplink',desc:'When you exit, the mech follows you on foot and defends you automatically',cost:{metal:18,wires:12,glass:4,battery:6},crystals:10,requires:'scientist'},
 	{key:'recall',name:'Return beacon',desc:'Teleports you and the mech back to the Junkyard · 5 minute recharge',cost:{metal:16,wires:14,glass:6,battery:8},crystals:15,requires:'scientist'},
 	{key:'turret',name:'Roof sentry turret',desc:'Auto-aims and fires 360° around the mech at nearby aliens · pistol-level damage',cost:{metal:20,wires:10,glass:6,battery:8},crystals:14,requires:'scientist'},
-	{key:'radar',name:'Long-range radar',desc:'Extends map & minimap detection radius around the mech by +120 m',cost:{metal:10,wires:8,glass:4,battery:4}}
+	{key:'radar',name:'Long-range radar',desc:'Extends map & minimap detection radius around the mech by +120 m',cost:{metal:10,wires:8,glass:4,battery:4}},
+	{key:'missiles',name:'Missile salvo',desc:'Fires a salvo of 4 missiles that launch upward, curve down onto your aim point and explode in an area · 12 s recharge',cost:{metal:18,wires:10,glass:5,battery:8,gas:4}}
 ]
 
 // Survivors trapped on rooftops around the town. Each unlocks a workshop discipline at the Junkyard.
@@ -206,11 +207,11 @@ export function simulation(map,emit=()=>{}){
 		lastCall.set(e,p.elapsed)
 		emit('sfx',{kind:'alert',arg:e.k,source:e,elite:e.elite})
 	}
-	const enemies=[],shots=[],loot=[],npcs=[]
+	const enemies=[],shots=[],loot=[],npcs=[],missiles=[]
 	const peers=new Map() // peerId -> remote co-op mech state
 	const recentDeadEids=[]
 	let nearby=[],nextSave=0,fullWarnAt=0,gasWarnAt=0
-	let nextEid=1,nextLid=1,hasStarted=false
+	let nextEid=1,nextLid=1,nextMissileId=1,hasStarted=false
 	let coopRole='none',myPeerId='host',guestSessionId='',netSend=()=>{}
 	;(map.structures||[]).forEach((o,i)=>{o.sIdx=i})
 	// Mech base HP halved to 50; starts with NO guns, only twin hydraulic fists: arms = [-1, -1]!
@@ -229,7 +230,7 @@ export function simulation(map,emit=()=>{}){
 		dash:0,cool:0,iframes:0,carryX:0,carryZ:0,
 		onFoot:false,hasMech:false,mechX:home.x,mechZ:home.z,mechHeading:yaw+.41,mechYaw:yaw+.41,mechWalk:0,mechGait:0,
 		playerHp:100,playerMax:100,playerIframes:0,pistolCool:0,
-		recallCool:0,turretCool:0,turretAim:0,mechDefendCool:0,
+		recallCool:0,missileCool:0,turretCool:0,turretAim:0,mechDefendCool:0,
 		repairing:0,repairDur:0,repairHeal:0,repairCost:null,
 		montage:0,montageTick:0,introGreeted:false,cinematic:0,
 		rescued:[],radioSeen:false,cheats:{invincible:false,infiniteFuel:false},
@@ -250,6 +251,8 @@ export function simulation(map,emit=()=>{}){
 	const RECALL_COOLDOWN=300
 	// On-foot interaction circle around the mech: inside this radius you can board the mech or repair it.
 	const MECH_INTERACT_RADIUS=3.8
+	// Missile salvo module: aims where the mech is aiming, arcs up and crashes down with an area blast.
+	const MISSILE={count:4,cooldown:12,aimDist:16,flight:1.15,stagger:.1,radius:4.8,damage:55}
 	// No ranged aliens (Wardens k=0 / Harriers k=1) spawn in the starter city zone around the Junkyard.
 	const STARTER_CITY_RADIUS=140
 	// Map/minimap detection: yellow scrap dots (and scanner alien dots) only show within this radius around the mech.
@@ -311,11 +314,11 @@ export function simulation(map,emit=()=>{}){
 	}
 
 	const game={
-		p,enemies,shots,loot,npcs,peers,map,
+		p,enemies,shots,loot,npcs,peers,map,missiles,
 		start,tick,interact,setScavengeHold,dropCargo,
 		boost,assemble,equipArm,fit,toggleModule,
 		infuse,toggleEnergy,repair,refuel,respawn,save,
-		exitMech,enterMech,recall,
+		exitMech,enterMech,recall,missileSalvo,
 		cargoMax,cargoUsed,totalParts,canAfford,guardCount,
 		unlocked:key=>p.rescued.includes(key),
 		get coopRole(){return coopRole},
@@ -446,7 +449,7 @@ export function simulation(map,emit=()=>{}){
 					infusions:p.infusions,energy:p.energy,
 					shield:p.shield,shieldMax:p.shieldMax,shieldBreak:p.shieldBreak,hp:p.hp,max:p.max,
 					onFoot:p.onFoot,hasMech:p.hasMech,mechX:p.mechX,mechZ:p.mechZ,mechHeading:p.mechHeading,mechYaw:p.mechYaw,
-					playerHp:p.playerHp,playerMax:p.playerMax,recallCool:p.recallCool
+					playerHp:p.playerHp,playerMax:p.playerMax,recallCool:p.recallCool,missileCool:p.missileCool||0
 				}))
 				return true
 			}catch{return false}
@@ -466,7 +469,7 @@ export function simulation(map,emit=()=>{}){
 					shield:p.shield,shieldMax:p.shieldMax,shieldBreak:p.shieldBreak,hp:p.hp,max:p.max,
 					rescued:p.rescued,radioSeen:p.radioSeen,cheats:p.cheats,
 					onFoot:p.onFoot,hasMech:p.hasMech,mechX:p.mechX,mechZ:p.mechZ,mechHeading:p.mechHeading,mechYaw:p.mechYaw,
-					playerHp:p.playerHp,playerMax:p.playerMax,recallCool:p.recallCool,
+					playerHp:p.playerHp,playerMax:p.playerMax,recallCool:p.recallCool,missileCool:p.missileCool||0,
 					introGreeted:p.introGreeted,
 					elapsed:p.elapsed,kills:p.kills,salvaged:p.salvaged,dead:p.dead
 				},
@@ -483,7 +486,7 @@ export function simulation(map,emit=()=>{}){
 
 	function start(data=null){
 		hasStarted=true
-		enemies.length=0;shots.length=0;loot.length=0;npcs.length=0;recentDeadEids.length=0
+		enemies.length=0;shots.length=0;missiles.length=0;loot.length=0;npcs.length=0;recentDeadEids.length=0
 		nextEid=1;nextLid=1
 		if(data&&typeof data==='object'&&data.p){
 			const dp=data.p
@@ -525,7 +528,7 @@ export function simulation(map,emit=()=>{}){
 				mechHeading:dp.mechHeading??dp.heading??dp.yaw??yaw+.41,mechYaw:dp.mechYaw??dp.yaw??dp.heading??yaw+.41,
 				mechWalk:0,mechGait:0,
 				playerHp:dp.playerHp??PLAYER_MAX,playerMax:dp.playerMax??PLAYER_MAX,playerIframes:0,pistolCool:0,
-				recallCool:dp.recallCool||0,turretCool:0,turretAim:0,mechDefendCool:0,
+				recallCool:dp.recallCool||0,missileCool:dp.missileCool||0,turretCool:0,turretAim:0,mechDefendCool:0,
 				repairing:0,repairDur:0,repairHeal:0,repairCost:null,
 				onFoot:!!dp.onFoot,montage:0,montageTick:0,introGreeted:!!dp.introGreeted,cinematic:0,
 				elapsed:dp.elapsed||0,kills:dp.kills||0,salvaged:dp.salvaged||0,dead:!!dp.dead,
@@ -591,7 +594,7 @@ export function simulation(map,emit=()=>{}){
 				hp:50,max:50,fuel:100,
 				onFoot:true,hasMech:false,mechX:home.x,mechZ:home.z,mechHeading:yaw+.41,mechYaw:yaw+.41,mechWalk:0,mechGait:0,
 				playerHp:PLAYER_MAX,playerMax:PLAYER_MAX,playerIframes:0,pistolCool:0,
-				recallCool:0,turretCool:0,turretAim:0,mechDefendCool:0,
+				recallCool:0,missileCool:0,turretCool:0,turretAim:0,mechDefendCool:0,
 				repairing:0,repairDur:0,repairHeal:0,repairCost:null,
 				montage:0,montageTick:0,introGreeted:false,cinematic:.0001,r:.34,
 				rescued:[],radioSeen:false,carryX:0,carryZ:0,
@@ -1040,7 +1043,7 @@ export function simulation(map,emit=()=>{}){
 			p.montage=0;p.montageTick=0;p.onFoot=false;p.hasMech=true;p.r=.743
 			p.x=home.x;p.z=home.z;p.heading=yaw+.41;p.yaw=yaw+.41
 			p.mechX=home.x;p.mechZ=home.z;p.mechHeading=yaw+.41;p.mechYaw=yaw+.41;p.mechWalk=0;p.mechGait=0
-			p.playerHp=p.playerMax;p.playerIframes=0;p.pistolCool=0;p.recallCool=0;p.turretCool=0;p.turretAim=0;p.mechDefendCool=0
+			p.playerHp=p.playerMax;p.playerIframes=0;p.pistolCool=0;p.recallCool=0;p.missileCool=0;p.turretCool=0;p.turretAim=0;p.mechDefendCool=0
 			cancelRepair()
 			p.walk=0;p.gait=0;p.walking=0;p.cool=0;p.dash=0;p.carryX=0;p.carryZ=0;p.iframes=1.5
 			p.fuel=Math.max(p.fuel,100)
@@ -1247,7 +1250,7 @@ export function simulation(map,emit=()=>{}){
 			hp:50,max:50,maxFuel:100,fuel:100,
 			hasMech:true,onFoot:false,mechX:spawnX,mechZ:spawnZ,mechHeading:yaw+.41,mechYaw:yaw+.41,mechWalk:0,mechGait:0,
 			playerHp:PLAYER_MAX,playerMax:PLAYER_MAX,playerIframes:0,pistolCool:0,
-			recallCool:0,turretCool:0,turretAim:0,mechDefendCool:0,
+			recallCool:0,missileCool:0,turretCool:0,turretAim:0,mechDefendCool:0,
 			dead:false,iframes:3,dash:0,cool:0,carryX:0,carryZ:0,
 			armTimers:[0,0],punchAnim:[0,0],kickAnim:[0,0],nextPunchSide:0,
 			walk:0,gait:0,walking:0,moving:0,
@@ -1331,6 +1334,86 @@ export function simulation(map,emit=()=>{}){
 		notify('Returned to the Junkyard · Return beacon recharging (5:00)')
 		updateNear();save()
 		return true
+	}
+	// Missile salvo module: a staggered salvo launches upward from the shoulder pods, curves down onto the aim point
+	// and detonates with an area blast. Cooldown MISSILE.cooldown seconds.
+	function packMissile(m){return {sx:+m.sx.toFixed(2),sz:+m.sz.toFixed(2),tx:+m.tx.toFixed(2),tz:+m.tz.toFixed(2),delay:+m.delay.toFixed(3),flight:+m.flight.toFixed(3),peak:+m.peak.toFixed(2),side:m.side||1}}
+	function missileSalvo(){
+		if(p.dead)return false
+		if(!p.equippedMods.includes('missiles')){
+			notify('Assemble & equip the Missile salvo module')
+			emit('sfx',{kind:'full'})
+			return false
+		}
+		if(p.onFoot){
+			notify('Board the mech to launch missiles')
+			emit('sfx',{kind:'full'})
+			return false
+		}
+		if((p.missileCool||0)>0){
+			notify('Missile salvo recharging · '+Math.ceil(p.missileCool)+'s')
+			emit('sfx',{kind:'full'})
+			return false
+		}
+		p.missileCool=MISSILE.cooldown
+		// Target = the point the mech is aiming at (the torso/cursor/gamepad aim direction), 16 m ahead.
+		const aim=p.yaw??p.heading
+		const d=direction(aim)
+		const rx=Math.cos(aim),rz=-Math.sin(aim)
+		const tx0=p.x+d.x*MISSILE.aimDist,tz0=p.z+d.z*MISSILE.aimDist
+		const offsets=[[0,.9],[2.3,-.6],[-2.3,-.6],[0,-2.5]] // spread around the aim point (right, forward)
+		const list=[]
+		for(let i=0;i<MISSILE.count;i++){
+			const o=offsets[i%offsets.length],side=i%2?1:-1
+			const m={
+				id:'ml'+(++nextMissileId),
+				sx:p.x+rx*side*.66+d.x*.2,sz:p.z+rz*side*.66+d.z*.2,
+				tx:tx0+rx*o[0]+d.x*o[1],tz:tz0+rz*o[0]+d.z*o[1],
+				delay:i*MISSILE.stagger,age:0,flight:MISSILE.flight+(i%2)*.07,
+				peak:9.5+(i%2)*2.4,side,color:0xffb347,visual:false
+			}
+			missiles.push(m);list.push(m)
+		}
+		emit('sfx',{kind:'missile'})
+		emit('shake',{strength:.11})
+		if(coopRole!=='none')netSend('missile',{list:list.map(packMissile)})
+		notify('Missile salvo launched!')
+		return true
+	}
+	game.spawnRemoteMissiles=list=>{
+		for(const s of list||[]){
+			missiles.push({
+				id:'rm'+(++nextMissileId),sx:s.sx,sz:s.sz,tx:s.tx,tz:s.tz,
+				delay:s.delay||0,age:0,flight:s.flight||MISSILE.flight,peak:s.peak||10,
+				side:s.side||1,color:0xffb347,visual:true
+			})
+		}
+	}
+	function explodeMissile(m){
+		const R=MISSILE.radius
+		emit('explosion',{x:m.tx,z:m.tz,radius:R})
+		if(m.visual)return
+		emit('sfx',{kind:'explosion',source:{x:m.tx,z:m.tz}})
+		emit('shake',{strength:.24})
+		for(const e of enemies){
+			if(e.dead)continue
+			const d=Math.hypot(e.x-m.tx,e.z-m.tz)-e.r
+			if(d>R)continue
+			const fall=1-Math.max(0,Math.min(.5,(Math.max(0,d)/R)*.5))
+			damage(e,MISSILE.damage*fall)
+		}
+		for(const o of map.destructibles||[]){
+			if(o.dead||!o.hp||o.base)continue
+			const d=Math.hypot(o.x-m.tx,o.z-m.tz)-o.r
+			if(d>R)continue
+			damage(o,MISSILE.damage*(1-Math.max(0,Math.min(.5,(Math.max(0,d)/R)*.5))))
+		}
+		for(const o of map.structures||[]){
+			if(o.dead||!o.hp||o.base?.shield)continue
+			const d=Math.hypot(o.x-m.tx,o.z-m.tz)-o.r
+			if(d>R)continue
+			damage(o,MISSILE.damage)
+		}
 	}
 	function hurtPlayer(d){
 		if(p.cheats?.invincible||p.playerIframes>0||p.dead||!p.onFoot)return
@@ -1838,6 +1921,7 @@ export function simulation(map,emit=()=>{}){
 			p.playerIframes=Math.max(0,(p.playerIframes||0)-dt)
 			p.pistolCool=Math.max(0,(p.pistolCool||0)-dt)
 			p.turretCool=Math.max(0,(p.turretCool||0)-dt)
+			p.missileCool=Math.max(0,(p.missileCool||0)-dt)
 			p.recallCool=Math.max(0,(p.recallCool||0)-dt)
 			p.mechDefendCool=Math.max(0,(p.mechDefendCool||0)-dt)
 			for(let s=0;s<2;s++){
@@ -1905,7 +1989,25 @@ export function simulation(map,emit=()=>{}){
 				const before=p.walk
 				p.walk+=travelled
 				// Hover legs glide silently instead of stomping footsteps.
-				if(p.legs!==4&&Math.floor(p.walk/stride)>Math.floor(before/stride))emit('sfx',{kind:'step',arg:p.legs,left:Math.floor(p.walk/stride)%2})
+				if(p.legs!==4&&Math.floor(p.walk/stride)>Math.floor(before/stride)){
+					const left=Math.floor(p.walk/stride)%2===0
+					emit('sfx',{kind:'step',arg:p.legs,left})
+					// Bipedal reverse-joint & multi-leg crawler: a dust puff kicks up at the planted foot.
+					if(p.legs===0||p.legs===3){
+						const fw=Math.sin(p.heading),fz=Math.cos(p.heading),rtx=Math.cos(p.heading),rtz=-Math.sin(p.heading),side=left?-1:1
+						const off=p.legs===0?.6:.92
+						emit('dust',{x:p.x+rtx*side*off+fw*.14,z:p.z+rtz*side*off+fz*.14,heading:p.heading,kind:p.legs})
+					}
+				}
+			}
+			// Wheel-strut quadruped, tank tracks and hover legs kick up ground dust continuously while moving.
+			if(travelled>0.0005&&(p.legs===1||p.legs===2||p.legs===4)){
+				p.dustAcc=(p.dustAcc||0)+travelled
+				const gap=p.legs===2?.72:p.legs===1?.95:1.35
+				if(p.dustAcc>=gap){
+					p.dustAcc=0
+					emit('dust',{x:p.x,z:p.z,heading:p.heading,kind:p.legs,sprint:!!(sprinting||boosting)})
+				}
 			}
 			p.walking=walking
 			const stride=sliding?.43:travelled>.00001?1:0
@@ -2199,6 +2301,16 @@ export function simulation(map,emit=()=>{}){
 			if(s.life<=0)shots.splice(i,1)
 		}
 
+		// Missile salvo flight: wait out the launch stagger, then arc down and detonate on the target point.
+		for(let i=missiles.length-1;i>=0;i--){
+			const m=missiles[i]
+			if(m.delay>0){m.delay-=dt;continue}
+			m.age+=dt
+			if(m.age<m.flight)continue
+			missiles.splice(i,1)
+			explodeMissile(m)
+		}
+
 		for(let i=enemies.length-1;i>=0;i--)if(enemies[i].dead)enemies.splice(i,1)
 
 		if(!p.dead){
@@ -2322,7 +2434,7 @@ export function simulation(map,emit=()=>{}){
 		},
 		refill(){
 			p.hp=p.max;p.fuel=p.maxFuel;p.shield=maxShield();p.shieldBreak=0;p.cool=0;p.dash=0;p.carryX=0;p.carryZ=0
-			p.playerHp=p.playerMax;p.recallCool=0;p.turretCool=0;p.mechDefendCool=0;cancelRepair()
+			p.playerHp=p.playerMax;p.recallCool=0;p.missileCool=0;p.turretCool=0;p.mechDefendCool=0;cancelRepair()
 			notify('Debug: hull, fuel, survivor & cooldowns refilled');save()
 		},
 		unlockAllModules(){
@@ -2349,7 +2461,7 @@ export function simulation(map,emit=()=>{}){
 			p.stash=emptyBag();p.cargo=emptyBag();p.montage=0;p.montageTick=0;p.cinematic=0;p.onFoot=false;p.hasMech=true;p.r=.743
 			p.x=home.x;p.z=home.z;p.heading=yaw+.41;p.yaw=yaw+.41;p.moving=0
 			p.mechX=home.x;p.mechZ=home.z;p.mechHeading=yaw+.41;p.mechYaw=yaw+.41
-			p.playerHp=p.playerMax;p.playerIframes=0;pistolCool=0;p.recallCool=0;p.turretCool=0;p.mechDefendCool=0;cancelRepair()
+			p.playerHp=p.playerMax;p.playerIframes=0;pistolCool=0;p.recallCool=0;p.missileCool=0;p.turretCool=0;p.mechDefendCool=0;cancelRepair()
 			updateNear();save()
 		}
 	}
@@ -2434,7 +2546,7 @@ export function simulation(map,emit=()=>{}){
 	game.startGuestSession=(sessionId,snap)=>{
 		hasStarted=true
 		guestSessionId=sessionId||'guest'
-		enemies.length=0;shots.length=0;loot.length=0;npcs.length=0;peers.clear()
+		enemies.length=0;shots.length=0;missiles.length=0;loot.length=0;npcs.length=0;peers.clear()
 		let prevGuest=null
 		try{prevGuest=JSON.parse(localStorage.getItem('junkmech.coop.guest.'+guestSessionId)||'null')}catch{}
 		const cleanBag=src=>{const b=emptyBag();for(const k of materialKeys)b[k]=src?.[k]||0;return b}
@@ -2458,7 +2570,7 @@ export function simulation(map,emit=()=>{}){
 			hp:prevGuest?.hp??50,max:prevGuest?.max??50,
 			hasMech:true,mechX:home.x+2.35,mechZ:home.z+1.65,mechHeading:yaw+.41,mechYaw:yaw+.41,mechWalk:0,mechGait:0,
 			playerHp:prevGuest?.playerHp??PLAYER_MAX,playerMax:prevGuest?.playerMax??PLAYER_MAX,playerIframes:0,pistolCool:0,
-			recallCool:prevGuest?.recallCool||0,turretCool:0,turretAim:0,mechDefendCool:0,
+			recallCool:prevGuest?.recallCool||0,missileCool:prevGuest?.missileCool||0,turretCool:0,turretAim:0,mechDefendCool:0,
 			repairing:0,repairDur:0,repairHeal:0,repairCost:null,
 			onFoot:false,montage:0,montageTick:0,cinematic:0,introGreeted:true,
 			rescued:[...(snap?.rescued||[])],

@@ -413,8 +413,17 @@ function hoverSkirt(parent,paint,strength,drive,infused){
 	}}
 }
 
-export function undercarriage(p,kind,chassis,strength,drive,infused=0){
-	const paint=paints[chassis]
+// Co-op player colouring: blend the stock chassis paint with the player's co-op colour so every partner's mech
+// has its own distinct chassis colour.
+export function tintedPaint(base,tint,amount=.74){
+	const ar=(base>>16)&255,ag=(base>>8)&255,ab=base&255
+	const br=(tint>>16)&255,bg=(tint>>8)&255,bb=tint&255
+	const mix=(a,b)=>Math.max(0,Math.min(255,Math.round(a+(b-a)*amount)))
+	return (mix(ar,br)<<16)|(mix(ag,bg)<<8)|mix(ab,bb)
+}
+
+export function undercarriage(p,kind,chassis,strength,drive,infused=0,paintOverride=null){
+	const paint=paintOverride??paints[chassis]
 	const m=kind===2?crawler(p,paint,strength,drive,infused):kind===4?hoverSkirt(p,paint,strength,drive,infused):walker(p,kind,paint,strength,drive,infused)
 	m.pose(0,0,0)
 	return m

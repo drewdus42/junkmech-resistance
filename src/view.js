@@ -253,19 +253,25 @@ function updateRemotePeers(game,t,dt,show,radius){
 	for(const [id,r] of peers.entries()){
 		const rArms=Array.isArray(r.arms)&&r.arms.length===2?r.arms:[-1,-1]
 		const rLevels=r.levels||{gun:0,drive:0,armor:0,magnet:0}
+		const peerColor=r.color||0x63fff0
 		const rMods={
 			core:r.infusions?.weapon?1:0,
 			weapon:(r.infusions?.weapon&&r.energy)?1:0,
 			drive:r.infusions?.drive?1:0,
 			shield:r.infusions?.shield?1:0,
 			modules:r.equippedMods||[],
+			// Each co-op player's mech gets its own chassis colour, matching their HUD ring/marker.
+			tint:peerColor,
 		}
-		const key=[rArms[0],rArms[1],r.legs||0,r.chassis||0,rLevels.gun||0,rLevels.drive||0,rLevels.armor||0,rLevels.magnet||0,rMods.core,rMods.weapon,rMods.drive,rMods.shield,[...(r.equippedMods||[])].sort().join(',')].join(':')
+		const key=[rArms[0],rArms[1],r.legs||0,r.chassis||0,rLevels.gun||0,rLevels.drive||0,rLevels.armor||0,rLevels.magnet||0,rMods.core,rMods.weapon,rMods.drive,rMods.shield,peerColor,[...(r.equippedMods||[])].sort().join(',')].join(':')
 		let v=remotePeerViews.get(id)
 		if(!v||v.key!==key){
 			if(v)retire(v.rig)
-			const ring=v?v.ring:hoop(scene,bright(r.color||0x63fff0),0,.09,0,1.42,.05,true,32)
+			// Ring tinted to the peer's colour (bright() materials are cached per colour, so this stays shared).
+			const ring=v?v.ring:hoop(scene,bright(peerColor),0,.09,0,1.42,.05,true,32)
+			if(v)ring.material=bright(peerColor)
 			const shield=v?v.shield:new T.Mesh(shieldBubble.geometry,shieldBubble.material.clone())
+			shield.material.color.setHex(peerColor)
 			if(!v)scene.add(shield)
 			const rig=mech(scene,rArms,rLevels,r.legs||0,r.chassis||0,rMods)
 			const mL=glow(rig.leftArm.tip,rig.leftArm.color,0,0,0,1.05)
@@ -334,9 +340,66 @@ const flyingFlows=[]
 const heroCache=new Map([['intro',hero]])
 let lastModel='intro',kicks=[0,0],punchFlashes=[0,0],shake=0,flash=0
 
-const dust=group(scene)
-for(let i=0;i<130;i++)ball(dust,0xffe4a0,Math.random()*44-22,Math.random()*8,Math.random()*44-22,.022,.022,.022,5)
-bake(dust).castShadow=false
+// Ambient dust motes: WORLD-ANCHORED specks (instanced, one draw call). Each mote has a fixed world position
+// (wrapped in a 46 m tile around the camera anchor), so driving past them leaves them floating in world space
+// instead of dragging the whole cloud along with the mech.
+const DUST_TILE=46,DUST_MOTES=150
+const dustData=[]
+for(let i=0;i<DUST_MOTES;i++)dustData.push({bx:Math.random()*DUST_TILE,bz:Math.random()*DUST_TILE,y:.5+Math.random()*7.5,ph:Math.random()*TAU,sw:.22+Math.random()*.42,sz:.016+Math.random()*.012})
+const dustMesh=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshBasicMaterial({color:0xffe4a0}),DUST_MOTES)
+dustMesh.frustumCulled=false
+dustMesh.castShadow=dustMesh.receiveShadow=false
+scene.add(dustMesh)
+const dustDummy=new T.Object3D()
+function updateAmbientDust(t,ax,az){
+	for(let i=0;i<DUST_MOTES;i++){
+		const d=dustData[i]
+		const wx=d.bx+DUST_TILE*Math.round((ax-d.bx)/DUST_TILE)+Math.sin(t*.33+d.ph)*d.sw
+		const wz=d.bz+DUST_TILE*Math.round((az-d.bz)/DUST_TILE)+Math.cos(t*.27+d.ph)*d.sw
+		const wy=d.y+Math.sin(t*.5+d.ph*1.7)*.35
+		dustDummy.position.set(wx,wy,wz)
+		dustDummy.rotation.set(t*.4+d.ph,t*.3+d.ph,0)
+		dustDummy.scale.setScalar(d.sz)
+		dustDummy.updateMatrix()
+		dustMesh.setMatrixAt(i,dustDummy.matrix)
+	}
+	dustMesh.instanceMatrix.needsUpdate=true
+}
+
+// Ground dust puffs kicked up by mech footsteps, wheel-strut quadruped, tank tracks and hover thrusters.
+const dustPuffs=[]
+const frac=(a,b)=>a+Math.random()*(b-a)
+const dustPuffGeo=new T.IcosahedronGeometry(1,0)
+function spawnDustPuff(x,y,z,vx,vy,vz,size,ttl,opacity,tint=0xd8c5a0){
+	let q=dustPuffs.find(d=>d.life<=0)
+	if(!q){
+		if(dustPuffs.length>=110)return
+		const m=new T.Mesh(dustPuffGeo,new T.MeshBasicMaterial({color:tint,transparent:true,opacity:.4,depthWrite:false}))
+		m.visible=false;scene.add(m)
+		q={m,life:0,ttl:1,vx:0,vy:0,vz:0,size:.3,grow:.9,op:0.4,spin:0}
+		dustPuffs.push(q)
+	}
+	q.m.visible=true;q.m.position.set(x,y,z)
+	q.m.material.color.setHex(tint)
+	q.m.rotation.set(Math.random()*3,Math.random()*3,Math.random()*3)
+	q.m.scale.setScalar(size)
+	q.life=q.ttl=ttl;q.size=size;q.grow=.85+Math.random()*.7;q.op=opacity;q.vx=vx;q.vy=vy;q.vz=vz
+	q.spin=(Math.random()-.5)*2.8
+}
+function updateDustPuffs(dt){
+	for(const q of dustPuffs){
+		if(q.life<=0)continue
+		q.life-=dt
+		if(q.life<=0){q.m.visible=false;continue}
+		const u=1-q.life/q.ttl
+		q.m.position.x+=q.vx*dt;q.m.position.y+=q.vy*dt;q.m.position.z+=q.vz*dt
+		const drag=1-Math.min(.96,dt*2.1)
+		q.vx*=drag;q.vz*=drag;q.vy=q.vy*drag+.1*dt
+		q.m.scale.setScalar(q.size*(1+u*q.grow))
+		q.m.material.opacity=q.op*(1-u)*(1-u*.35)
+		q.m.rotation.y+=q.spin*dt
+	}
+}
 
 const shieldBubble=new T.Mesh(
 	new T.IcosahedronGeometry(2.15,1),
@@ -396,6 +459,15 @@ const camForward=new T.Vector3(),camRight=new T.Vector3(),camUp=new T.Vector3()
 export function project(x,y,z){
 	v3.set(x,y,z).project(camera)
 	return [(v3.x*.5+.5)*innerWidth,(.5-v3.y*.5)*innerHeight]
+}
+// Screen-space direction (dx right, dy down, unit length) toward a world point — robust even when the point is
+// behind the camera (where project() would mirror the coordinates). Third value = behind the camera.
+export function projectDir(x,y,z){
+	v3.set(x,y,z).applyMatrix4(camera.matrixWorldInverse)
+	const behind=v3.z>0
+	const dx=v3.x,dy=-v3.y,len=Math.hypot(dx,dy)
+	if(len<1e-3)return [0,behind?1:-1,behind]
+	return [dx/len,dy/len,behind]
 }
 
 export function aimAngle(p,mouse){
@@ -481,6 +553,57 @@ export function effect(type,data){
 			hitLight.color.setHex(data.color)
 			hitLight.position.copy(spark.position)
 			hitLight.intensity=8.5
+		}
+	}
+	if(type==='dust'){
+		// Ground dust kicked up by the mech: footfalls, wheel-strut quadruped, tank tracks, hover skirt.
+		const kind=data.kind,h=data.heading||0
+		const fx=Math.sin(h),fz=Math.cos(h),rx=Math.cos(h),rz=-Math.sin(h)
+		if(kind===2){
+			// Tank tracks: twin rooster-tails of dust rolling out behind both treads.
+			const power=data.sprint?1.5:1
+			for(const s of [-1,1]){
+				const bx=data.x+rx*s*.62-fx*frac(.7,1.15),bz=data.z+rz*s*.62-fz*frac(.7,1.15)
+				spawnDustPuff(bx,frac(.12,.26),bz,(-fx*frac(.5,1.1)+rx*s*.3)*power,frac(.22,.5),(-fz*frac(.5,1.1)+rz*s*.3)*power,frac(.26,.42),frac(.6,1.0),.34)
+			}
+		}else if(kind===1){
+			// Quadruped wheel-struts: small puffs from the wheel contact points.
+			for(const s of [-1,1]){
+				const bx=data.x+rx*s*.66+fx*frac(-.5,-.2),bz=data.z+rz*s*.66+fz*frac(-.5,-.2)
+				spawnDustPuff(bx,frac(.08,.18),bz,rx*s*.25-fx*.35,frac(.18,.4),rz*s*.25-fz*.35,frac(.2,.34),frac(.45,.75),.3)
+			}
+		}else if(kind===4){
+			// Hover skirt: dust blown outward from under the mech.
+			for(let i=0;i<3;i++){
+				const a=Math.random()*TAU,dx=Math.sin(a),dz=Math.cos(a),r=frac(.9,1.5)
+				spawnDustPuff(data.x+dx*r,frac(.08,.2),data.z+dz*r,dx*frac(1.6,2.8),frac(.1,.28),dz*frac(1.6,2.8),frac(.2,.34),frac(.45,.75),.28)
+			}
+		}else{
+			// Bipedal / crawler footfall: one puff at the planted foot, pushed forward/outward a little.
+			spawnDustPuff(data.x+rx*frac(-.14,.14),frac(.08,.2),data.z+rz*frac(-.14,.14),fx*frac(.25,.7)+rx*frac(-.35,.35),frac(.2,.45),fz*frac(.25,.7)+rz*frac(-.35,.35),frac(.22,.36),frac(.5,.8),.33)
+			if(Math.random()<.6)spawnDustPuff(data.x+rx*frac(-.24,.24),frac(.06,.16),data.z+rz*frac(-.24,.24),-fx*frac(.1,.5),frac(.12,.3),-fz*frac(.1,.5),frac(.16,.26),frac(.4,.65),.24)
+		}
+	}
+	if(type==='explosion'){
+		// Missile impact: fireball flash + outward smoke/dust ring + sparks.
+		const R=data.radius||4.6
+		shake=Math.max(shake,.36)
+		spark.material.color.setHex(0xffb347)
+		spark.position.set(data.x,1.1,data.z)
+		hitLight.color.setHex(0xffb347)
+		hitLight.position.copy(spark.position)
+		hitLight.intensity=14
+		for(let i=0;i<14;i++){
+			const a=i/14*TAU+Math.random()*.3,d=R*frac(.12,.85)
+			spawnDustPuff(data.x+Math.sin(a)*d,frac(.15,.5),data.z+Math.cos(a)*d,Math.sin(a)*frac(1.8,4.2),frac(.5,1.8),Math.cos(a)*frac(1.8,4.2),frac(.4,.8),frac(.7,1.25),i%3===0?.5:.36,i%3===0?0xffb347:0xbfae92)
+		}
+		for(let i=0;i<10;i++){
+			let m=particles.find(q=>!q.visible)
+			if(!m){if(particles.length>=120)break;m=box(scene,bright(0xffffff),0,0,0,.1,.1,.1);m.castShadow=false;particles.push(m)}
+			m.visible=true;m.material=bright(i%2?0xffb347:0xff6a2a)
+			m.position.set(data.x,.8+Math.random()*.8,data.z)
+			const a=Math.random()*TAU,vel=3+Math.random()*7
+			m.userData={dx:Math.sin(a)*vel,dz:Math.cos(a)*vel,v:2.5+Math.random()*6,ttl:.35+Math.random()*.45}
 		}
 	}
 }
@@ -571,6 +694,55 @@ function createFlameShot(){
 	g.add(outer,inner);g.visible=false
 	return {g,outer,inner}
 }
+// Missile salvo visuals: launch upward, arc over, then dive onto the target point (matches the simulation flight time).
+const missilePool=[]
+function createMissileVisual(){
+	const g=new T.Group()
+	g.rotation.order='YXZ'
+	const mat=(c)=>new T.MeshStandardMaterial({color:c,roughness:.55,metalness:.15,flatShading:true})
+	const body=new T.Mesh(new T.CylinderGeometry(.075,.075,.56,8),mat(0xc3ccd6));body.rotation.x=Math.PI/2
+	const nose=new T.Mesh(new T.CylinderGeometry(.02,.08,.24,8),mat(0xd8442f));nose.rotation.x=Math.PI/2;nose.position.z=.4
+	const fins=new T.Mesh(new T.CylinderGeometry(.165,.15,.2,4),mat(0x5c6672));fins.rotation.x=Math.PI/2;fins.position.z=-.24
+	g.add(body,nose,fins)
+	const flame=glow(g,0xffb347,0,0,-.44,1.5,.9)
+	g.userData.flame=flame
+	g.visible=false
+	scene.add(g)
+	return g
+}
+function missilePoint(m,u){
+	u=Math.max(0,Math.min(1,u))
+	if(u<.3){
+		const k=u/.3
+		return {x:m.sx,y:2.2+(m.peak-2.2)*(k*k*(3-2*k)),z:m.sz}
+	}
+	if(u<.62){
+		const k=(u-.3)/.32,hu=.06*k
+		return {x:m.sx+(m.tx-m.sx)*hu,y:m.peak+Math.sin(k*Math.PI)*.85,z:m.sz+(m.tz-m.sz)*hu}
+	}
+	const k=(u-.62)/.38,hu=.06+.94*Math.pow(k,1.6)
+	return {x:m.sx+(m.tx-m.sx)*hu,y:Math.max(0,m.peak*(1-k*k)*(1-.15*k)),z:m.sz+(m.tz-m.sz)*hu}
+}
+function updateMissiles(game,show,dt){
+	let n=0
+	if(show)for(const m of (game.missiles||[])){
+		if(m.delay>0)continue
+		const u=Math.max(0,Math.min(1,m.age/m.flight))
+		const g=missilePool[n]??(missilePool[n]=createMissileVisual())
+		n++
+		const a=missilePoint(m,u-.03),b=missilePoint(m,u+.008)
+		g.visible=true
+		g.position.set(b.x,b.y,b.z)
+		const vx=b.x-a.x,vy=b.y-a.y,vz=b.z-a.z
+		g.rotation.y=Math.atan2(vx,vz)
+		g.rotation.x=-Math.atan2(vy,Math.hypot(vx,vz))
+		if(g.userData.flame)g.userData.flame.scale.setScalar(1.15+.35*Math.sin(u*80+m.id.length))
+		// Thin smoke trail behind the diving missile.
+		if(u>.28&&Math.random()<dt*28)spawnDustPuff(b.x,b.y-.05,b.z,frac(-.3,.3),frac(.1,.4),frac(-.3,.3),frac(.14,.22),frac(.35,.6),.26,0xcfc8bc)
+	}
+	for(let i=n;i<missilePool.length;i++)missilePool[i].visible=false
+}
+
 function updateObjects(game,show,t,dt,radius){
 	const {p}=game
 	const counts=[0,0,0,0],infusedCounts=[0,0,0,0]
@@ -1064,10 +1236,11 @@ export function render(game,mode,t,dt,preview=0){
 		mechRingMat.opacity=inside?.95:.55
 		mechZoneMat.opacity=inside?.15+.035*Math.sin(t*6.5):.05
 	}
-	dust.position.set(at.x+Math.sin(t*.33)*2,Math.sin(t)*.36,at.z)
-	dust.rotation.y=t*.026
+	updateAmbientDust(t,at.x,at.z)
+	updateDustPuffs(dt)
 
 	updateUnloadFlows(dt,p)
+	updateMissiles(game,run,dt)
 	updateObjects(game,run,t,dt,Math.max(22,radius-6))
 	updateNpcs(game,t,run)
 	updateRemotePeers(game,t,dt,run&&!cine&&!(montage>0),radius)

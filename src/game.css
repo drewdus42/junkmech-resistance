@@ -707,3 +707,18 @@ body:not([data-input="touch"]) .in-touch{display:none!important}
 body[data-input="pad"] .guide,body[data-input="kbm"] .guide{display:grid}
 body[data-input="pad"] .mobileHelp,body[data-input="kbm"] .mobileHelp{display:none}
 body[data-input="pad"] button:focus{outline:2px solid #ffd052;outline-offset:3px}
+
+/* ==========================================================================
+   Co-op lock, co-op partner markers & Missile salvo HUD
+   ========================================================================== */
+.lockedBtn,.lockedTile{opacity:.55;cursor:not-allowed}
+.lockedBtn{border-style:dashed}
+.lockedTile em{color:#d9a86a}
+#missileBtn{color:#ffe3c4;border-color:#6c4a2a}
+#missileBtn .icon{color:#ffb347}
+#missileBtn b{color:#ffd08a;font-size:.86em}
+#missileBtn.cooling{opacity:.66;border-color:#4a4238}
+#missileBtn.cooling b{color:#d8c7b4}
+@media(max-width:640px){
+	#missileBtn span{display:none}
+}

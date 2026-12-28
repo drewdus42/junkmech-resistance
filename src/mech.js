@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {PI,TAU,group,box,cyl,disc,rod,hoop,pipe,ball,bake,bright,glow,shadow} from './model.js'
-import {undercarriage,black,iron,steel,silver,ochre,rust,ivory,red,paints,sides,plate,chevrons,hub} from './rig.js'
+import {undercarriage,black,iron,steel,silver,ochre,rust,ivory,red,paints,tintedPaint,sides,plate,chevrons,hub} from './rig.js'
 import {cab,cabDriver,fender,washer} from './cab.js'
 import {reactor,plasma,plasmaHot} from './power.js'
 import {salvaged} from './salvage.js'
@@ -155,6 +155,22 @@ function moduleParts(body,chassis,mods){
 		disc(dish,bright(0x8fe8ff),0,.03,.08,.17,.04,10)
 		rod(base,iron,[0,.16,0],[0,.22,-.06],.028)
 		glow(base,0x7fe0ff,0,.26,-.04,.9,.55)
+	}
+	// ROOF SHOULDERS: Missile salvo launcher pods — twin 4-tube racks angled up (missiles module)
+	if(has('missiles')){
+		for(const s of sides){
+			const pod=group(body,s*.66,2.42,-.44)
+			pod.rotation.x=-.42
+			box(pod,0x3c4048,0,0,0,.36,.3,.64,.05)
+			box(pod,0xb5462e,0,.17,.02,.32,.06,.58,.03)
+			for(const tx of [-.09,.09])for(const tz of [-.16,.13]){
+				const tube=cyl(pod,0x1b1e24,tx,.12,tz,.062,.5,.062,8);tube.rotation.x=PI/2
+				disc(pod,bright(0xffb347),tx,.12,tz+.256,.045,.02,8)
+			}
+			box(pod,iron,0,-.13,.12,.22,.14,.38,.03)
+			rod(pod,black,[0,-.14,-.2],[0,-.42,-.34],.04)
+			glow(pod,0xffb347,0,.13,.34,1.0,.5)
+		}
 	}
 }
 
@@ -333,8 +349,10 @@ export function mech(parent,arms=[-1,-1],levels={},legs=0,chassis=0,mods={}){
 	const {gun=0,drive=0,armor=0,magnet=0}=levels
 	const strength=gun+drive+armor+magnet
 	const root=group(parent),body=group(root)
-	const paint=paints[chassis],x=[1.54,1.72,1.65][chassis]
-	const base=undercarriage(root,legs,chassis,strength,drive,mods.drive)
+	// mods.tint = co-op player colour: tints the chassis paint so co-op partners drive distinct-coloured mechs.
+	const paint=mods.tint!=null?tintedPaint(paints[chassis],mods.tint):paints[chassis]
+	const x=[1.54,1.72,1.65][chassis]
+	const base=undercarriage(root,legs,chassis,strength,drive,mods.drive,paint)
 	shadow(root,0,0,legs===3||legs===4?4.9:4.45,legs===3||legs===4?4.2:3.55,.76)
 	body.position.y=base.stance
 	body.scale.set(.92+.02*strength,1,.93+.015*strength)

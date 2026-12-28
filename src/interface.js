@@ -4,6 +4,7 @@ import {home,yaw,distance} from './island.js'
 import {outline,roads,extent} from './ground.js'
 import {project,projectDir} from './view.js'
 import {isMuted} from './audio.js'
+import {slotSummaries,getActiveSlot,slotDetail,SLOT_COUNT} from './saves.js'
 
 const ui=document.querySelector('#ui')
 const id=k=>document.getElementById(k)
@@ -37,6 +38,7 @@ const icons={
 	pistol:'<path d="M3 6h15l4 2-1 4h-7l-1 3H8l1-3H6l-1 4H2zm7 2v2h3V8z"/>',
 	missile:'<path d="M12 1.6c2.3 2.2 3.7 5.7 3.7 9.6l2.8 4.3v3.1l-3.2-1.5L12 22l-3.3-2.9-3.2 1.5v-3.1L8.3 11.2c0-3.9 1.4-7.4 3.7-9.6zm0 5.3a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM9.4 19.1 12 20.9l2.6-1.8L12 17.6z"/>',
 	robot:'<path d="M9 2h6v2h2v3h2v7h-2v4h-3v3h-2v-3h-2v3H7v-4H5V7h2V4h2zm1 6v3h1V8zm3 0v3h1V8z"/>',
+	slots:'<path d="M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z"/>',
 }
 
 const icon=k=>`<svg class="icon mat-${k}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${icons[k]||icons.metal}</svg>`
@@ -146,7 +148,7 @@ function modulesBay(game,preview){
 
 	return `<small>JUNKYARD WORKBENCH</small><h2>Modules</h2>${stashStrip(game)}${tabs('garage',p)}
 		<div class="rows moduleGrid">${rows}</div>
-		<div class="benchFoot"><p class="fitHint">Step 1: Assemble from parts${cry?' + crystals':''}. Step 2: Equip onto your mech.</p>${mainAction}</div>`
+		<div class="benchFoot"><p class="fitHint">Assemble from parts${cry?' + crystals':''} — new modules equip onto your mech automatically.</p>${mainAction}</div>`
 }
 
 function outfitter(game,slot,preview){
@@ -183,7 +185,7 @@ function outfitter(game,slot,preview){
 		?'<p class="lockNote">Rescue the Engineer from a rooftop to unlock alternate '+slot+'.</p>'
 		:slot==='legs'&&!p.infusions.hover
 		?'<p class="fitHint">Hover legs also need the Anti-grav core from the Crystal Infuser.</p>'
-		:'<p class="fitHint">Assemble once from parts, then equip or swap anytime.</p>'
+		:'<p class="fitHint">Assemble from parts — new parts auto-equip onto the mech; swap or equip older ones anytime.</p>'
 
 	return `<small>JUNKYARD WORKBENCH</small><h2>${slot==='legs'?'Legs':'Chassis'}</h2>${stashStrip(game)}${tabs(slot,p)}
 		<div class="rows">${rows}</div>
@@ -462,12 +464,24 @@ function coopPanel(game,coop){
 		<button type="button" class="pinKey subKey" data-go="pin-back">⌫</button>
 	</div>`
 	const readyJoin=st.joinInput.length===4
+	// Host picker: choose which save slot's world to host (only slots with a built base mech are hostable).
+	const hostSlot=Number(game.hostSlot)||getActiveSlot()
+	const hostable=slotSummaries().filter(s=>s&&s.hasMech)
+	const hostInfo=hostable.find(s=>s.slot===hostSlot)||hostable[0]
+	const hostPick=hostable.length
+		?`<div class="hostSlots">
+			<small>HOST FROM SAVE SLOT</small>
+			<div class="hostSlotBtns">${hostable.map(s=>`<button class="slotChip ${s.slot===(hostInfo?.slot??hostSlot)?'on':''}" data-go="coop-slot-${s.slot}" title="Host Slot ${s.slot} — ${slotDetail(s)}"><b>Slot ${s.slot}</b><em>Day ${s.day} · ${s.rescued}/3 saved</em></button>`).join('')}</div>
+		</div>
+		<p class="hostSlotNote">Hosting the world from <b>Slot ${hostInfo?.slot??hostSlot}</b> — ${slotDetail(hostInfo)}.</p>`
+		:'<p class="lockNote">No save slot has a built base mech yet — build your mech in a New Game first.</p>'
 	return `<small>PEERJS WEBRTC MULTIPLAYER</small><h2>Co-op Mode</h2>
 		<div class="coopCols">
 			<section class="coopCard">
 				<h3>${icon('coop')} Host Squad</h3>
 				<p>Generate a <b>4-digit PIN</b> code so a friend can drop into your island. Strongholds &amp; rescued survivors are shared; cargo &amp; mech upgrades stay personal.</p>
-				${btn('coop-host','Host 4-PIN Game','coop')}
+				${hostPick}
+				${hostable.length?btn('coop-host',`Host 4-PIN Game · Slot ${hostInfo?.slot??hostSlot}`,'coop'):`<button class="big" disabled>${icon('coop')} Host 4-PIN Game</button>`}
 			</section>
 			<section class="coopCard">
 				<h3>${icon('play')} Join with 4-PIN</h3>
@@ -488,16 +502,19 @@ export function screen(mode,game,preview,coop){
 	const panel=(title,inner)=>`<div class="cover"><div class="panel"><h2>${title}</h2>${inner}</div></div>`
 	if(mode==='title'){
 		const snd=isMuted()?'soundOff':'soundOn',sv=saved(),hasSave=!!sv
-		// Co-op unlocks only after a base mech has been built in a New Game (saved p.hasMech).
-		const coopLocked=!(sv?.p&&(sv.p.hasMech??!sv.p.onFoot))
+		const slots=slotSummaries(),used=slots.filter(Boolean).length
+		// Co-op unlocks only after a base mech has been built in a New Game (any save slot with hasMech).
+		const coopLocked=!slots.some(s=>s&&s.hasMech)
+		const activeSlot=getActiveSlot()
 		ui.innerHTML=`<div id="logo">${logo}</div>
 			<div class="topright">${square('sound',snd,'Toggle sound')}${square('full','full','Fullscreen')}</div>
 			<div class="start">
-				<div class="startBtns">${btn(hasSave?'continue':'newgame',hasSave?'Continue':'New Game',hasSave?'play':'tool')}</div>
+				<div class="startBtns">${btn(hasSave?'continue':'newgame',hasSave?`Continue · Slot ${activeSlot}`:'New Game',hasSave?'play':'tool')}</div>
 				<div class="menuBtns">
 					${coopLocked
 						?`<button class="textbtn lockedBtn" disabled title="Build your base mech in a New Game to unlock Co-op">${icon('coop')}<span>Co-op · build your mech first</span></button>`
 						:`<button class="textbtn coopMenuBtn" data-go="coop">${icon('coop')}<span>Co-op (4-PIN)</span></button>`}
+					<button class="textbtn" data-go="saves">${icon('slots')}<span>Save Slots (${used}/${SLOT_COUNT})</span></button>
 					<button class="textbtn" data-go="help">${icon('help')}<span>How to play</span></button>
 					<button class="textbtn" data-go="settings">${icon('gear')}<span>Settings</span></button>
 					<button class="textbtn" data-go="debug">${icon('bug')}<span>Debug</span></button>
@@ -506,6 +523,32 @@ export function screen(mode,game,preview,coop){
 			</div>`
 	}else if(mode==='coop'){
 		ui.innerHTML=`<div class="cover"><div class="panel coopPanel">${close}${coopPanel(game,coop)}</div></div>`
+	}else if(mode==='saves'){
+		const active=getActiveSlot(),slots=slotSummaries()
+		const rows=slots.map((s,i)=>{
+			const n=i+1
+			if(!s){
+				return `<div class="slotRow empty">
+					<div class="slotInfo"><b>SLOT ${n}</b><em>Empty slot</em></div>
+					<div class="slotBtns"><button class="miniAct slotGo" data-go="slot-new-${n}">New Game</button></div>
+				</div>`
+			}
+			return `<div class="slotRow ${n===active?'activeSlot':''}">
+				<div class="slotInfo"><b>SLOT ${n}${n===active?' · ACTIVE':''}</b><em>${slotDetail(s)}</em></div>
+				<div class="slotBtns">
+					<button class="miniAct slotGo" data-go="slot-load-${n}">Load</button>
+					${s.hasMech?`<button class="miniAct slotCoop" data-go="slot-host-${n}" title="Host a 4-PIN co-op room from this save">Host Co-op</button>`:''}
+					<button class="miniAct" data-go="slot-new-${n}" title="Overwrite this slot with a New Game">New Game</button>
+					<button class="miniAct dangerAct" data-go="slot-del-${n}" title="Delete this save">Delete</button>
+				</div>
+			</div>`
+		}).join('')
+		ui.innerHTML=`<div class="cover"><div class="panel savesPanel">${close}
+			<small>SAVE SLOTS</small><h2>Save Slots</h2>
+			<p class="fitHint">Load a save, start a New Game in any slot, or host Co-op from a slot with a built base mech.</p>
+			<div class="slotList">${rows}</div>
+			${btn('back','Done','play')}
+		</div></div>`
 	}else if(mode==='debug'){
 		ui.innerHTML=`<div class="cover"><div class="panel debugPanel">${close}${debugPanel(game)}</div></div>`
 	}else if(mode==='settings'){

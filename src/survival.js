@@ -3,6 +3,7 @@ import {radius as fieldRadius,syncBase} from './strongholds.js'
 import {inYard} from './yard.js'
 import {inland} from './ground.js'
 import {clamp,random,TAU} from './model.js'
+import {getActiveSlot,slotKey} from './saves.js'
 
 export const materialKeys=['metal','wood','wires','glass','battery','gas']
 export const materials={
@@ -119,12 +120,12 @@ export const yardRepairCost={metal:2}
 const stats=[ // hull, speed, radius, damage
 	[129,2.49,.63,10],[93,3.59,.54,9],[321,2.24,.838,17],[66,4.08,.52,8]
 ]
-const saveKey='junkmech.island.v4'
-export function clearSave(){try{localStorage.removeItem(saveKey)}catch{}}
+// Saves live in slots (see saves.js); these helpers read/write the active slot unless another slot is passed.
+export function clearSave(slot=getActiveSlot()){try{localStorage.removeItem(slotKey(slot))}catch{}}
 
-export function saved(){
+export function saved(slot=getActiveSlot()){
 	try{
-		const data=JSON.parse(localStorage.getItem(saveKey))
+		const data=JSON.parse(localStorage.getItem(slotKey(slot)))
 		if(data?.p&&Number.isFinite(data.p.x)&&Number.isFinite(data.p.z))return data
 	}catch{}
 }
@@ -315,6 +316,8 @@ export function simulation(map,emit=()=>{}){
 
 	const game={
 		p,enemies,shots,loot,npcs,peers,map,missiles,
+		// Co-op colour of the LOCAL player's mech (0xRRGGBB while in co-op, null in single-player) — view.js tints the hero with it.
+		coopTint:null,hostSlot:1,
 		start,tick,interact,setScavengeHold,dropCargo,
 		boost,assemble,equipArm,fit,toggleModule,
 		infuse,toggleEnergy,repair,refuel,respawn,save,
@@ -456,7 +459,9 @@ export function simulation(map,emit=()=>{}){
 		}
 		try{
 			const worldState=(map.destructibles||[]).map(o=>o.dead?[0,o.x,o.z]:[o.hp,o.x,o.z])
-			localStorage.setItem(saveKey,JSON.stringify({
+			const slot=getActiveSlot()
+			localStorage.setItem(slotKey(slot),JSON.stringify({
+				slot,savedAt:Date.now(),
 				worldSig:map.worldSig||'',
 				p:{
 					x:p.x,z:p.z,yaw:p.yaw,heading:p.heading,
@@ -1621,7 +1626,20 @@ export function simulation(map,emit=()=>{}){
 		if(!item||list.includes(id)||!spendParts(item.cost,false))return false
 		if(item.crystals)p.crystals-=item.crystals
 		list.push(id)
+		// Auto-equip freshly assembled modules and frame parts straight onto the mech (swap/unequip later anytime).
+		let equipped=false
+		if(category==='legs'||category==='chassis'){
+			if(p[category]!==id){p[category]=id;equipped=true}
+		}else if(category==='modules'&&!p.equippedMods.includes(id)){
+			p.equippedMods.push(id);equipped=true
+		}
+		if(equipped){
+			syncStats()
+			// Same as equipping the shield emitter manually: it starts charged.
+			if(id==='shield'&&p.equippedMods.includes('shield')){p.shield=p.shieldMax;p.shieldBreak=0;p.shieldDelay=0}
+		}
 		emit('sfx',{kind:'assemble'})
+		if(equipped)emit('sfx',{kind:'fit'})
 		save()
 		return true
 	}

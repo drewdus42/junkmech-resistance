@@ -981,8 +981,10 @@ export function render(game,mode,t,dt,preview=0){
 		// Shield reactor visuals now come from the equipped Flux shield emitter module (or its preview/infusion unlock preview).
 		shield:(shownMods.includes('shield')||previewKey==='shield')?1:0,
 		modules:shownMods,
+		// In co-op the LOCAL player's own mech is tinted with the same colour every peer sees for them.
+		tint:run&&game.coopTint!=null?game.coopTint:undefined,
 	}
-	const modelKey=menu?'intro':[arms[0],arms[1],legs,chassis,...Object.values(levels),mods.core,mods.weapon,mods.drive,mods.shield,[...shownMods].sort().join(',')].join(':')
+	const modelKey=menu?'intro':[arms[0],arms[1],legs,chassis,...Object.values(levels),mods.core,mods.weapon,mods.drive,mods.shield,[...shownMods].sort().join(','),mods.tint??''].join(':')
 	switchModel(modelKey,arms,levels,legs,chassis,mods)
 
 	if(innerWidth!==W||innerHeight!==H){

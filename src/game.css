@@ -722,3 +722,29 @@ body[data-input="pad"] button:focus{outline:2px solid #ffd052;outline-offset:3px
 @media(max-width:640px){
 	#missileBtn span{display:none}
 }
+
+/* ==========================================================================
+   Save slots & co-op host slot picker
+   ========================================================================== */
+.savesPanel{width:min(640px,95vw);text-align:left}
+.savesPanel h2{text-align:center}
+.slotList{display:flex;flex-direction:column;gap:6px;margin:8px 0;max-height:min(58vh,360px);overflow:auto;padding-right:3px;scrollbar-width:thin}
+.slotRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 9px;border-radius:11px;background:#1a1622;border:1px solid #3d3149}
+.slotRow.activeSlot{border-color:#ffbf3c;box-shadow:inset 0 0 0 1px #ffbf3c55}
+.slotRow.empty{opacity:.85;border-style:dashed}
+.slotInfo{flex:1 1 200px;min-width:150px;display:flex;flex-direction:column;gap:1px}
+.slotInfo b{font:800 clamp(11px,2.2vh,13px)/1.1 var(--title);letter-spacing:.5px;color:#ffd166}
+.slotRow.empty .slotInfo b{color:#b9acb8}
+.slotInfo em{font-style:normal;font-size:clamp(10px,1.9vh,12px);color:#cfc2d0;font-weight:500;line-height:1.25}
+.slotBtns{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}
+.slotBtns .miniAct{padding:.34em .6em;font-size:clamp(10px,1.9vh,12px)}
+.slotBtns .slotGo{background:linear-gradient(180deg,#ffd76a,#f0a52e);color:#2b1a08;border-color:#2a1608}
+.slotBtns .slotCoop{background:#1f3d3c;border-color:#3e8b86;color:#bff6ee}
+.hostSlots{margin:6px 0;display:flex;flex-direction:column;gap:4px}
+.hostSlots small{font-size:10px;letter-spacing:1px;color:#9fe8dd;font-weight:700}
+.hostSlotBtns{display:flex;flex-wrap:wrap;gap:5px}
+.slotChip{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:5px 9px;border-radius:9px;background:#18222a;border:1px solid #35566a;color:#d6eef7;text-align:left}
+.slotChip b{font:800 clamp(11px,2.1vh,13px)/1 var(--title);letter-spacing:.4px}
+.slotChip em{font-style:normal;font-size:10.5px;color:#a9c6d2}
+.slotChip.on{border-color:#ffbf3c;background:#392c1c;color:#ffe6b0;box-shadow:0 0 0 1px #ffbf3c66}
+.hostSlotNote{font-size:clamp(10px,1.9vh,12px);font-weight:500;color:#e2d6c4;background:#161a20;border:1px solid #34404e;border-radius:9px;padding:5px 8px;margin:2px 0 6px}

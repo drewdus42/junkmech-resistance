@@ -56,13 +56,16 @@ const result=await build({
 	plugins:[{name:'headless-test',setup(b){
 		b.onLoad({filter:/[\\/]view\.js$/},({path})=>({
 			contents:readFileSync(path,'utf8').replace('new T.WebGLRenderer(', 'fakeRenderer(')+
-				'\nglobalThis.activeRig=()=>hero;globalThis.bayCamera=camera;globalThis.activeFlows=()=>flyingFlows.length;globalThis.viewDebug={scene,headlightBeams,npcModels,flameShotPool,enemies,infusedEnemies,playerModel,mechRing,mechZone,mechRingMat,mechZoneMat,dustMesh,missilePool};function fakeRenderer(){return {shadowMap:{},setPixelRatio(){},setSize(){},render(scene,camera){scene.updateMatrixWorld();camera.updateMatrixWorld()}}}'
+				'\nglobalThis.activeRig=()=>hero;globalThis.bayCamera=camera;globalThis.activeFlows=()=>flyingFlows.length;globalThis.viewDebug={scene,headlightBeams,npcModels,flameShotPool,enemies,infusedEnemies,playerModel,mechRing,mechZone,mechRingMat,mechZoneMat,dustMesh,missilePool};globalThis.viewDebug.modelKey=()=>lastModel;function fakeRenderer(){return {shadowMap:{},setPixelRatio(){},setSize(){},render(scene,camera){scene.updateMatrixWorld();camera.updateMatrixWorld()}}}'
 		}))
 		b.onLoad({filter:/[\\/]rig\.js$/},({path})=>({
 			contents:readFileSync(path,'utf8')+'\nglobalThis.rigDebug={paints,tintedPaint};'
 		}))
 		b.onLoad({filter:/[\\/]mech\.js$/},({path})=>({
 			contents:readFileSync(path,'utf8')+'\nglobalThis.mechDebug={mech};'
+		}))
+		b.onLoad({filter:/[\\/]saves\.js$/},({path})=>({
+			contents:readFileSync(path,'utf8')+'\nglobalThis.savesDebug={migrateLegacySave,getActiveSlot,setActiveSlot,slotSummary,slotSummaries,firstEmptySlot,anyCoopSlot,clearSlot,slotKey,slotLabel,slotDetail,SLOT_COUNT};'
 		}))
 		b.onLoad({filter:/[\\/]game\.js$/},({path})=>({
 			contents:readFileSync(path,'utf8')+'\nglobalThis.test={game,p,saved,simulation,startNewGame,change,createCoop};'
@@ -452,14 +455,15 @@ key('KeyE');step();screen('garage')
 	assert.equal(afterPreview.scrollTop,185,'clicking a module to preview must keep list scrollTop still instead of snapping to top')
 	click('assemble-modules')
 	assert.equal(id('ui').querySelectorAll('.rows,.panel').find(e=>e.kind==='rows').scrollTop,185,'assembling a module must preserve list scrollTop')
-	click('mod-toggle')
-	assert.equal(p.maxFuel,160,'Aux fuel drum equips without needing any gas to build')
+	assert.equal(p.maxFuel,160,'newly assembled Aux fuel drum auto-equips without needing any gas to build')
+	click('mod-toggle');assert.equal(p.maxFuel,100,'mod-toggle can still unequip a module')
+	click('mod-toggle');assert.equal(p.maxFuel,160,'mod-toggle equips it again')
 	assert.equal(id('ui').querySelectorAll('.rows,.panel').find(e=>e.kind==='rows').scrollTop,185,'equipping a module must preserve list scrollTop')
 }
-// Assemble & equip modules (Timber & door armor +25 HP -> max 75)
-click('select7');click('assemble-modules');assert.equal(p.max,50)
-click('mod-toggle');assert.equal(p.max,75)
-for(const idx of [0,1,2,3,4,5,6,9,10]){click('select'+idx);click('assemble-modules');click('mod-toggle')}
+// Assemble modules: each new module auto-equips (Timber & door armor +25 HP -> max 75)
+click('select7');click('assemble-modules');assert.equal(p.max,75,'Timber & door armor auto-equips when assembled (+25 HP)')
+for(const idx of [0,1,2,3,4,5,6,9,10]){click('select'+idx);click('assemble-modules')}
+for(const idx of [0,1,2,3,5,6,7,9,10]){assert(p.equippedMods.includes(modDefs[idx].key),'assembled module auto-equips: '+modDefs[idx].name)}
 assert.equal(p.max,75,'Timber & door armor module raises max hull to 75')
 
 // Dual-Arm Weapons Bay: mount Rivet gun (0) on Right Arm, then assemble & mount a 2nd Rivet gun (0) on Left Arm!
@@ -501,8 +505,8 @@ for(const slot of ['legs','chassis']){
 	if(slot==='chassis')click('chassis')
 	const indices=slot==='legs'?[1,2,3]:[1,2]
 	for(const n of indices){
-		click('select'+n);click('assemble-'+slot);click('fit')
-		assert.equal(p[slot],n)
+		click('select'+n);click('assemble-'+slot)
+		assert.equal(p[slot],n,'newly assembled '+slot+' auto-equips part '+n)
 	}
 }
 p.crystals=18
@@ -516,13 +520,13 @@ click('upgrades')
 click('select'+shieldModIdx)
 assert(id('ui').innerHTML.includes('data-go="assemble-modules"'),'unlocked shield module can be assembled')
 click('assemble-modules');assert(p.assembled.modules.includes('shield'),'Flux shield emitter assembled')
-click('mod-toggle');assert.equal(p.shieldMax,40,'equipping Flux shield emitter gives 40 shield HP');assert.equal(p.shield,40)
-// Hover legs: crystals + Infuser + Engineer (Engineer is rescued here) unlock the Anti-grav core, then assemble & fit at Legs bench.
+assert.equal(p.shieldMax,40,'assembling the Flux shield emitter auto-equips it, giving 40 shield HP');assert.equal(p.shield,40)
+// Hover legs: crystals + Infuser + Engineer (Engineer is rescued here) unlock the Anti-grav core, then assemble at the Legs bench.
 p.crystals=10
 click('infuse');click('select'+hoverInfIdx);click('fuse')
 assert.equal(p.infusions.hover,1,'crystals + Infuser + Engineer unlock hover legs')
-click('legs');click('select'+hoverLegIdx);click('assemble-legs');click('fit')
-assert.equal(p.legs,hoverLegIdx,'hover legs assembled and fitted')
+click('legs');click('select'+hoverLegIdx);click('assemble-legs')
+assert.equal(p.legs,hoverLegIdx,'hover legs assembled and auto-equipped')
 step()
 assert.equal(globalThis.activeRig().base.legs.length,0,'hover legs render as an anti-grav skirt without walking legs')
 assert.equal(globalThis.activeRig().base.stance,1.34,'hover legs float at hover stance')
@@ -843,8 +847,8 @@ rp.rescued.push('engineer')
 assert(resSim.infuse(hoverInfIdx),'crystals + Infuser + Engineer unlock hover legs')
 assert.equal(rp.crystals,20,'Anti-grav core infusion spends 10 crystals')
 assert(resSim.assemble('legs',hoverLegIdx),'hover legs assemble once the Anti-grav core is infused')
-assert(resSim.fit('legs',hoverLegIdx),'hover legs can be fitted at the Legs bench')
-assert.equal(rp.legs,hoverLegIdx)
+assert.equal(rp.legs,hoverLegIdx,'newly assembled hover legs auto-equip at the Legs bench')
+assert(!resSim.fit('legs',hoverLegIdx),'already-equipped hover legs do not need a second equip click')
 // Radio first-equip alert dialog
 const radioNpc=resSim.npcs[0];radioNpc.state='stranded'
 rp.radioSeen=false;rp.equippedMods=['radio'];rp.rescued=rp.rescued.filter(k=>k!=='weapons')
@@ -867,7 +871,7 @@ rp.cheats={invincible:false,infiniteFuel:false}
 // goes offline for a 10s cooldown before restarting at full HP.
 rp.equippedMods=['shield'];resSim.refresh()
 rp.x=start.x+80;rp.z=start.z+80;resSim.enemies.length=0;resSim.shots.length=0
-Object.assign(rp,{hp:100,max:100,iframes:0,dash:0,dead:false,legs:0,shield:40,shieldDelay:0,shieldBreak:0})
+Object.assign(rp,{hp:100,max:100,iframes:0,dash:0,dead:false,legs:0,chassis:0,shield:40,shieldDelay:0,shieldBreak:0})
 const hitByShot=dmg=>{rp.iframes=0;rp.dash=0;resSim.shots.push({x:rp.x,z:rp.z,dx:0,dz:0,life:1,damage:dmg,friendly:false,age:0,color:0xff0000});resSim.tick(.016,{})}
 hitByShot(12)
 assert.equal(rp.shield,28,'shield HP absorbs damage first')
@@ -1097,12 +1101,15 @@ console.log('PASS  Crystal-dropping aliens (Tier 2+ elites & Crushers) render pu
 	assert(!msim.assemble('modules',turretModIdx),'Sentry turret cannot be built before rescuing the Scientist')
 	assert(!msim.assemble('modules',scannerModIdx),'Xeno scanner cannot be built before rescuing the Scientist')
 	assert(msim.assemble('modules',radarModIdx),'Long-range radar (detection radius upgrade) can be built without the Scientist')
+	assert(mp.equippedMods.includes('radar'),'Long-range radar auto-equips when assembled')
+	assert.equal(msim.detectionRadius(),220,'base 100 m detection + auto-equipped Long-range radar (+120 m) = 220 m')
+	assert(msim.toggleModule(radarModIdx),'radar can still be unequipped manually')
 	assert.equal(msim.detectionRadius(),100,'base map detection radius around the mech is 100 m')
 	mp.rescued.push('scientist');msim.tick(.02,{})
 	const cryBefore=mp.crystals
 	assert(msim.assemble('modules',followModIdx),'Command uplink assembles once the Scientist is rescued')
 	assert.equal(mp.crystals,cryBefore-modDefs[followModIdx].crystals,'assembling a crystal module spends Alien Crystals')
-	assert(msim.toggleModule(followModIdx),'Command uplink can be equipped')
+	assert(mp.equippedMods.includes('follow'),'Command uplink auto-equips when assembled')
 	mp.arms=[0,-1];mp.gunCounts=[1,0,0,0];mp.energy=false;mp.iframes=1e9;mp.hp=mp.max
 	Object.assign(mp,{x:homePos.x+60,z:homePos.z+45,heading:0,yaw:0})
 	const followStart={x:mp.x,z:mp.z}
@@ -1122,7 +1129,7 @@ console.log('PASS  Crystal-dropping aliens (Tier 2+ elites & Crushers) render pu
 	mp.crystals=200
 	msim.tick(.02,{})
 	assert(msim.assemble('modules',recallModIdx),'Return beacon assembles')
-	assert(msim.toggleModule(recallModIdx),'Return beacon equips')
+	assert(mp.equippedMods.includes('recall'),'Return beacon auto-equips')
 	Object.assign(mp,{x:420,z:-310,heading:1,yaw:1});mp.mechX=420;mp.mechZ=-310
 	assert(msim.recall(),'Return beacon teleports the mech back to the Junkyard')
 	assert(Math.hypot(mp.x-homePos.x,mp.z-homePos.z)<.01,'recall lands on the Junkyard pad')
@@ -1138,7 +1145,7 @@ console.log('PASS  Crystal-dropping aliens (Tier 2+ elites & Crushers) render pu
 	Object.assign(mp,{x:homePos.x,z:homePos.z,dead:false,iframes:1e9,onFoot:false});mp.mechX=homePos.x;mp.mechZ=homePos.z
 	msim.tick(.02,{})
 	assert(msim.assemble('modules',turretModIdx),'Roof sentry turret assembles')
-	assert(msim.toggleModule(turretModIdx),'Roof sentry turret equips')
+	assert(mp.equippedMods.includes('turret'),'Roof sentry turret auto-equips')
 	Object.assign(mp,{x:400,z:400,heading:0,yaw:0});mp.mechX=400;mp.mechZ=400
 	const turretFoe={eid:9200,x:400,z:392,k:3,tier:0,elite:false,baseId:-1,hp:500,max:500,speed:0,r:.52,damage:8,t:0,yaw:0,reload:99,flash:0,stun:99}
 	msim.enemies.push(turretFoe)
@@ -1158,8 +1165,7 @@ console.log('PASS  Crystal-dropping aliens (Tier 2+ elites & Crushers) render pu
 	Object.assign(mp,{x:homePos.x,z:homePos.z,onFoot:false,dead:false});mp.mechX=homePos.x;mp.mechZ=homePos.z
 	msim.tick(.02,{})
 	assert(msim.assemble('modules',scannerModIdx),'Xeno scanner assembles')
-	assert(msim.toggleModule(scannerModIdx),'Xeno scanner equips')
-	assert(mp.equippedMods.includes('scanner'))
+	assert(mp.equippedMods.includes('scanner'),'Xeno scanner auto-equips when assembled')
 	msim.npcs.length=0
 	msim.npcs.push({key:'engineer',x:10,z:20,state:'stranded',heading:0})
 	msim.map.bases.push({name:'Test Base',x:20,z:-15,active:true,shield:true,pillars:[],guns:[]})
@@ -1359,6 +1365,17 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 			assert.equal(valid,10,'ambient dust motes stay fixed in world space when the mech/camera moves (world positions unchanged or wrapped a whole tile)')
 			assert(stayed>=6,'most nearby ambient motes keep their exact world position as the camera moves')
 			p.x=base.x;p.z=base.z;step(2)
+		}
+		// --- Co-op tint: the local hero mech is rebuilt with the local player's co-op colour, and returns to stock paint outside co-op ---
+		{
+			game.coopTint=null;step(2)
+			const stockKey=globalThis.viewDebug.modelKey()
+			game.coopTint=0x63fff0;step(2)
+			const tintKey=globalThis.viewDebug.modelKey()
+			assert.notEqual(tintKey,stockKey,'local mech is rebuilt with the co-op tint')
+			assert(tintKey.includes(String(0x63fff0)),'local model key carries the local player co-op colour: '+tintKey)
+			game.coopTint=null;step(2)
+			assert.equal(globalThis.viewDebug.modelKey(),stockKey,'leaving co-op restores the stock-paint model')
 		}
 		// --- Co-op partner HUD markers: always point toward other players (off-screen edge arrow / on-screen tag + chevron) ---
 		{
@@ -1639,11 +1656,13 @@ const guestGame=globalThis.test.simulation(coopMap(),()=>{})
 let guestJoined=0
 const hostCoop=globalThis.test.createCoop(hostGame,{})
 const guestCoop=globalThis.test.createCoop(guestGame,{onJoined:()=>guestJoined++})
-localStorage.removeItem('junkmech.island.v4')
+for(let n=1;n<=globalThis.savesDebug.SLOT_COUNT;n++)globalThis.savesDebug.clearSlot(n)
+globalThis.savesDebug.setActiveSlot(1)
 hostCoop.host('2468');await coopWait(70)
 assert.equal(hostCoop.state.status,'hosting','host registers 4-PIN room')
 assert.equal(hostCoop.state.pin,'2468')
 assert.equal(hostGame.p.onFoot,false,'host deploys with assembled base mech')
+assert.equal(hostGame.coopTint,0xffcc48,'host mech gets the host co-op colour locally (same colour everyone sees for the host)')
 guestCoop.setPinInput('24');guestCoop.inputDigit('6');guestCoop.inputDigit('8')
 assert.equal(guestCoop.state.joinInput,'2468','PIN keypad input')
 guestCoop.join();await coopWait(140)
@@ -1655,11 +1674,16 @@ assert.deepEqual(guestGame.p.assembled.legs,[0])
 assert.equal(hostCoop.state.peerCount,1)
 assert.equal(hostGame.peers.size,1,'host sees partner mech')
 assert(guestGame.peers.has('host'),'guest sees host mech')
+// Every player sees the same co-op colour for a given player — including their own mech locally.
+const guestPeerOnHost=hostGame.peers.get('p1')
+assert.equal(guestGame.coopTint,guestCoop.state.myColor,'guest locally tints their mech with their assigned co-op colour')
+assert.equal(guestPeerOnHost.color,guestGame.coopTint,'host sees the guest in exactly the colour the guest sees on their own mech')
+assert.equal(guestGame.peers.get('host').color,hostGame.coopTint,'guest sees the host in the host colour the host sees for themselves')
 // Independent inventory & upgrades
 const boostIdx=globalThis.survivalDefs.modules.findIndex(m=>m.key==='boost')
 guestGame.p.stash.metal=5;guestGame.p.stash.wires=3;guestGame.p.stash.battery=2
 assert(guestGame.assemble('modules',boostIdx),'guest assembles own module')
-assert(guestGame.toggleModule(boostIdx),'guest equips own module')
+assert(guestGame.p.equippedMods.includes('boost'),'guest module auto-equips when assembled')
 guestGame.p.cargo.wood=4
 hostGame.p.stash.metal=77
 hostGame.p.rescued.push('weapons')
@@ -1676,7 +1700,9 @@ assert(hostGame.shots.some(s=>s.visual),'host receives guest projectile visuals'
 guestCoop.disconnect();await coopWait(60)
 assert.equal(hostCoop.state.peerCount,0,'disconnect removes guest from host')
 assert.equal(hostGame.peers.size,0,'host clears partner mech')
+assert.equal(guestGame.coopTint,null,'leaving co-op removes the guest mech tint')
 hostCoop.disconnect();await coopWait(30)
+assert.equal(hostGame.coopTint,null,'leaving co-op removes the host mech tint')
 // Joining a PIN with no host retries a couple of times, then fails with a clear message (never hangs).
 guestCoop.join('0000')
 await coopWait(2800)
@@ -1684,3 +1710,69 @@ assert.equal(guestCoop.state.status,'error','joining a missing PIN ends in an er
 assert.match(guestCoop.state.error,/No host found at PIN 0000/,'clear error when no host answers the PIN')
 assert.equal(guestCoop.state.joinAttempt,3,'missing-PIN join retries before giving up')
 console.log('PASS  PeerJS 4-PIN host/join, assembled base mechs, independent inventories/upgrades, shared NPC unlocks and shot sync')
+
+// 10. Save slots: multiple independent saves, slot summaries, legacy migration, save-slot screen and co-op host slot picker.
+{
+	const S=globalThis.savesDebug
+	const uiScreen=globalThis.mapDebug.screen
+	for(let n=1;n<=S.SLOT_COUNT;n++)S.clearSlot(n)
+	S.setActiveSlot(1)
+	assert.equal(S.getActiveSlot(),1,'default active slot is 1')
+	// Legacy single-save migration moves junkmech.island.v4 into slot 1.
+	localStorage.setItem('junkmech.island.v4',JSON.stringify({p:{x:5,z:6,onFoot:false,hasMech:true,elapsed:410,crystals:7}}))
+	assert.equal(S.firstEmptySlot(),1)
+	S.migrateLegacySave()
+	assert.equal(localStorage.getItem('junkmech.island.v4'),null,'legacy save key is removed after migration')
+	assert.equal(S.slotSummary(1)?.hasMech,true,'legacy save migrated into slot 1')
+	assert.equal(S.slotSummary(1)?.crystals,7)
+	assert.equal(S.slotSummary(1)?.day,3,'slot summary reports the in-game day (elapsed / 205)')
+	assert.equal(S.firstEmptySlot(),2,'next new game goes to the first empty slot')
+	assert(S.anyCoopSlot(),'a slot with a built mech unlocks co-op')
+	// Two independent slots: saving while slot 2 is active never touches slot 1.
+	const flat=()=>({structures:[],scrap:[],destructibles:[],blocks:[],bases:[],rescueSites:[],introPiles:[],stepFlashes(){},destroyProp(){}})
+	S.setActiveSlot(2)
+	const sim=globalThis.test.simulation(flat(),()=>{})
+	sim.start(null);sim.debug.completeIntro()
+	sim.p.x=222;sim.p.z=333;sim.save()
+	assert.equal(saved(1).p.x,5,'saving slot 2 leaves slot 1 untouched')
+	assert.equal(saved(2).p.x,222,'slot 2 holds its own world')
+	assert.equal(S.slotSummaries().filter(Boolean).length,2,'two slots now hold saves')
+	assert.equal(S.slotSummary(2)?.hasMech,true)
+	assert(S.slotSummary(2)?.savedAt>0,'saves record a timestamp for the slot list')
+	// Deleting a slot clears only that slot.
+	S.clearSlot(2)
+	assert.equal(S.slotSummary(2),null,'deleted slot is empty')
+	assert(S.slotSummary(1),'other slots survive a delete')
+	// Save-slot screen: Load / Host Co-op / New Game / Delete for a mech save; New Game for empty slots.
+	uiScreen('saves',game,0,undefined)
+	let html=id('ui').innerHTML
+	assert(html.includes('data-go="slot-load-1"')&&html.includes('data-go="slot-host-1"')&&html.includes('data-go="slot-del-1"'),'filled slot shows Load / Host Co-op / Delete')
+	assert(html.includes('data-go="slot-new-1"')&&html.includes('data-go="slot-new-2"'),'New Game is offered for filled and empty slots')
+	assert(html.includes('Save Slots')&&html.includes('SLOT 1'),'save-slot screen lists the slots')
+	// An intro-only save (no mech yet) cannot host co-op.
+	S.setActiveSlot(2)
+	localStorage.setItem(S.slotKey(2),JSON.stringify({p:{x:1,z:2,onFoot:true,hasMech:false,elapsed:10}}))
+	uiScreen('saves',game,0,undefined)
+	html=id('ui').innerHTML
+	assert(html.includes('data-go="slot-load-2"')&&!html.includes('data-go="slot-host-2"'),'slot without a built mech has no Host Co-op button')
+	// Co-op host picker lists only hostable slots and shows which slot is being hosted.
+	S.setActiveSlot(1);game.hostSlot=1
+	uiScreen('coop',game,0,undefined)
+	html=id('ui').innerHTML
+	assert(html.includes('Host 4-PIN Game · Slot 1'),'host button names the slot being hosted: '+html.slice(html.indexOf('coop-host')-60,html.indexOf('coop-host')+120))
+	assert(html.includes('data-go="coop-slot-1"')&&!html.includes('data-go="coop-slot-2"'),'host picker lists only slots with a built base mech')
+	assert(html.includes('class="slotChip on" data-go="coop-slot-1"'),'the selected host slot is highlighted')
+	assert(html.includes('Hosting the world from <b>Slot 1</b>'),'host card explains which save slot will be hosted')
+	// Title reflects the populated slot list.
+	S.clearSlot(2);S.setActiveSlot(1)
+	uiScreen('title',game,0,undefined)
+	html=id('ui').innerHTML
+	assert(html.includes('data-go="saves"')&&html.includes('Save Slots (1/4)'),'title shows the Save Slots entry with used/total count')
+	assert(html.includes('Continue · Slot 1'),'title Continue names the active slot')
+	assert(html.includes('data-go="coop"'),'co-op is unlocked on the title because slot 1 has a built mech')
+	// Clean up slots for any later test.
+	for(let n=1;n<=S.SLOT_COUNT;n++)S.clearSlot(n)
+	S.setActiveSlot(1);game.hostSlot=1
+	globalThis.test.change('play');step();screen('play')
+	console.log('PASS  Save slots: 4 independent saves, legacy migration, summaries, save-slot screen and co-op host slot picker')
+}

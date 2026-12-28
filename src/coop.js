@@ -64,6 +64,8 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 		}
 		game.peers.clear()
 		state.peerCount=0
+		// Leave co-op → the local mech returns to its stock chassis paint (see view.js render).
+		game.coopTint=null
 	}
 
 	function disconnect(silent=false){
@@ -183,6 +185,8 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 		state.myId='host'
 		state.myCallsign='HOST'
 		state.myColor=0xffcc48
+		// The host's own mech is tinted with the same host colour every guest sees for it.
+		game.coopTint=state.myColor
 		if(!state.sessionId)state.sessionId=makeSessionId()
 		game.prepareHostSession()
 		game.setCoopRole('host','host')
@@ -312,6 +316,8 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 					state.status='connected'
 					state.error=''
 					game.setCoopRole('guest',state.myId)
+					// The guest's own mech uses the exact colour the host assigned (and that every peer sees for them).
+					game.coopTint=state.myColor
 					game.startGuestSession(state.sessionId,msg.snapshot)
 					if(msg.hostMech)game.upsertRemotePeer('host',msg.hostMech)
 					if(Array.isArray(msg.otherPeers)){

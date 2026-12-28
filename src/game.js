@@ -5,8 +5,11 @@ import {screen,message,hud,dialog,hideDialog} from './interface.js'
 import {sfx,unlockAudio,toggleSound,updateAudio,backgroundAudio} from './audio.js'
 import {applyLayout,setLayoutPos,clearLayout,placeControl} from './layout.js'
 import {createCoop} from './coop.js'
+import {slotSummaries,slotSummary,getActiveSlot,setActiveSlot,clearSlot,firstEmptySlot,anyCoopSlot,SLOT_COUNT} from './saves.js'
 
 let mode='title',preview=0,started=false,debugFrom='pause',settingsFrom='title',coopFrom='title',helpFrom='title',layoutDrag=null
+// Which save slot is loaded in the running world (Continue / autosave / Save & exit write here).
+let loadedSlot=getActiveSlot()
 
 const game=simulation(map,(type,data)=>{
 	if(type==='garage'){sfx('ui');change('garage')}
@@ -239,31 +242,49 @@ function change(next){
 	applyLayout(document)
 }
 
-function deploy(data){
-	if(!started){
+function deploy(data,slot=loadedSlot){
+	// Loads (or reloads) the world from `data` into the given save slot. Launching from the build screen (data=null, already started)
+	// keeps the running world instead of restarting it.
+	if(!started||slot!==loadedSlot){
 		started=true
+		loadedSlot=slot
+		setActiveSlot(slot)
 		game.start(data)
 	}
 	sfx('ui')
 	change(p.dead?'wrecked':'play')
 }
 
-// Co-op is locked until a base mech has been built (in the current session or in the saved game).
+// Co-op is locked until a base mech has been built (in the current session or in any save slot).
 function coopUnlocked(){
-	if(started)return !!p.hasMech
-	const s=saved()?.p
-	if(!s)return false
-	return s.hasMech??!s.onFoot
+	if(started&&p.hasMech)return true
+	return anyCoopSlot()
 }
 
 function startNewGame(){
 	if(coop.isActive())coop.disconnect(true)
 	clearSave()
 	started=true
+	loadedSlot=getActiveSlot()
+	game.hostSlot=loadedSlot
 	preview=0
 	game.selectedArm=1
 	game.start(null)
 	change('play')
+}
+
+// Start a New Game in a specific slot: clear that slot, remember it across the reload and reload for a pristine world.
+function startNewInSlot(n){
+	const slot=Math.max(1,Math.min(SLOT_COUNT,Number(n)||1))
+	setActiveSlot(slot)
+	clearSlot(slot)
+	game.hostSlot=slot
+	started=false
+	try{
+		sessionStorage.setItem('junkmech.startNew','1')
+		sessionStorage.setItem('junkmech.startNewSlot',String(slot))
+	}catch{}
+	location.reload()
 }
 
 function go(action){
@@ -281,9 +302,13 @@ function go(action){
 		else if(mode==='debug')change(debugFrom)
 		else if(mode==='settings')change(settingsFrom)
 		else if(mode==='coop')change(coopFrom==='coop'?'title':coopFrom)
+		else if(mode==='saves')change('title')
 		else if(mode==='help')change(helpFrom==='pause'&&started?'pause':'title')
 		else if(mode==='build')change('title')
 		else if(mode!=='wrecked')change('play')
+	}else if(action==='saves'){
+		sfx('ui')
+		change('saves')
 	}else if(action==='coop'){
 		// Co-op unlocks only once the host has built their base mech (a save / session with hasMech).
 		if(!coopUnlocked()){
@@ -292,11 +317,36 @@ function go(action){
 			return
 		}
 		sfx('ui')
+		if(started&&!coop.isActive())game.save() // keep the active slot fresh before hosting from it
+		// Default host slot: the current/active slot when it has a mech, otherwise the first slot that does.
+		const cur=slotSummary(game.hostSlot)
+		if(!cur||!cur.hasMech){
+			const act=slotSummary(getActiveSlot())
+			game.hostSlot=act?.hasMech?getActiveSlot():(slotSummaries().find(s=>s&&s.hasMech)?.slot||1)
+		}
 		if(mode!=='coop')coopFrom=mode
 		change('coop')
+	}else if(action.startsWith('coop-slot-')&&mode==='coop'){
+		const n=Number(action.slice(10))
+		if(slotSummary(n)?.hasMech){sfx('ui');game.hostSlot=n;screen(mode,game,preview,coop)}
 	}else if(action==='coop-host'&&mode==='coop'){
+		// Host the selected save slot: switch to it (loading its world) and register the 4-PIN room.
+		let slot=Number(game.hostSlot)||getActiveSlot()
+		if(!slotSummary(slot)?.hasMech)slot=slotSummaries().find(s=>s&&s.hasMech)?.slot||0
+		if(!slot){
+			sfx('full')
+			message('Build your base mech in a save slot first to host Co-op')
+			return
+		}
+		game.hostSlot=slot
 		sfx('ui')
-		started=true
+		if(started&&!coop.isActive())game.save() // persist the current slot before switching
+		setActiveSlot(slot)
+		if(!started||slot!==loadedSlot){
+			loadedSlot=slot
+			started=true
+			game.start(saved(slot)||null)
+		}
 		coop.host()
 	}else if(action==='coop-join'&&mode==='coop'){
 		sfx('ui')
@@ -328,14 +378,37 @@ function go(action){
 		else coop.inputDigit(sub)
 	}else if(action==='settings'){sfx('ui');settingsFrom=mode==='settings'?'pause':mode;change('settings')}
 	else if(action==='layout-reset'){sfx('ui');clearLayout();screen(mode,game,preview,coop);applyLayout(document)}else if(action==='launch')deploy(null)
-	else if(action==='continue')deploy(saved())
+	else if(action==='continue')deploy(saved(),getActiveSlot())
 	else if(action==='newgame'){
-		// Reload into a clean world and go straight into the new-game cinematic.
-		try{sessionStorage.setItem('junkmech.startNew','1')}catch{}
-		started=false
-		clearSave()
-		location.reload()
+		// New Game uses the first empty save slot (or overwrites the active slot when every slot is full).
+		startNewInSlot(firstEmptySlot()||getActiveSlot())
 		return
+	}
+	else if(action.startsWith('slot-load-')){
+		const n=Number(action.slice(10)),data=saved(n)
+		if(!data){sfx('full');message('That save slot is empty');return}
+		if(started&&!coop.isActive())game.save()
+		setActiveSlot(n);game.hostSlot=n
+		started=false
+		deploy(data,n)
+	}
+	else if(action.startsWith('slot-new-')){
+		startNewInSlot(Number(action.slice(9)))
+		return
+	}
+	else if(action.startsWith('slot-del-')){
+		const n=Number(action.slice(9))
+		clearSlot(n)
+		if(game.hostSlot===n)game.hostSlot=getActiveSlot()
+		sfx('ui');screen(mode,game,preview,coop)
+	}
+	else if(action.startsWith('slot-host-')){
+		const n=Number(action.slice(10))
+		if(!slotSummary(n)?.hasMech){sfx('full');message('Build your base mech in that save first');return}
+		sfx('ui')
+		game.hostSlot=n
+		coopFrom='saves'
+		change('coop')
 	}
 	else if(action==='debug'){sfx('ui');debugFrom=mode==='title'?'title':mode==='debug'?'pause':mode;change('debug')}
 	else if(action.startsWith('debug-')&&mode==='debug'){
@@ -689,8 +762,14 @@ function frame(now){
 let autoNew=false
 try{
 	autoNew=sessionStorage.getItem('junkmech.startNew')==='1'
-	if(autoNew)sessionStorage.removeItem('junkmech.startNew')
+	if(autoNew){
+		sessionStorage.removeItem('junkmech.startNew')
+		const n=Number(sessionStorage.getItem('junkmech.startNewSlot'))
+		sessionStorage.removeItem('junkmech.startNewSlot')
+		if(Number.isInteger(n)&&n>=1&&n<=SLOT_COUNT)setActiveSlot(n)
+	}
 }catch{}
+game.hostSlot=getActiveSlot()
 if(autoNew)startNewGame()
 else change('title')
 frame(last)

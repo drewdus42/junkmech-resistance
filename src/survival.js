@@ -2550,14 +2550,21 @@ export function simulation(map,emit=()=>{}){
 		emit('briefing')
 	}
 	function tickCinematic(dt){
-		const stop=[2.4,6,9.2,10.6,13.4].find(t=>p.cinematic<t&&p.cinematic+dt>=t)
+		const cur=p.cinematic
+		const inTransition=(cur>=2.4&&cur<3.9)||(cur>=6.0&&cur<7.3)||(cur>=9.2&&cur<10.6)
+		const stepDt=inTransition?dt*.30:dt
+		const stop=[2.4,6,9.2,10.6,13.4].find(t=>p.cinematic<t&&p.cinematic+stepDt>=t)
 		if(!p.cineHold){
-			p.cinematic=stop??p.cinematic+dt
+			p.cinematic=stop??p.cinematic+stepDt
 			p.cineHold=!!stop
 		}
 		if(!p.cineHold)p.elapsed+=dt
 		const t=p.cinematic
 		const homeSite=rescueSites[0]
+		if(homeSite){
+			const sn=npcs.find(n=>n.key===homeSite.key)
+			if(sn&&sn.state==='stranded')sn.heading=-Math.PI/2
+		}
 		for(const e of enemies){
 			if(e.dead)continue
 			if(homeSite&&e.site===homeSite.key){

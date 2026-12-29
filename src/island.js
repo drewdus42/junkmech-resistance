@@ -124,7 +124,7 @@ export function* island(scene){
 
 	// Rooftop rescue sites: Weapons Specialist at Sunset Beach, Engineer on a Shipping Port container, Scientist in Foundry City.
 	const rescueSites=[
-		{key:'weapons',x:176,z:412,r:3.87,roofX:176,roofZ:412,roofY:4.65,facing:.6,rescue:true,place:'Sunset Beach Roof'},
+		{key:'weapons',x:176,z:412,r:3.87,roofX:176,roofZ:412,roofY:4.65,facing:-PI/2,rescue:true,place:'Sunset Beach Roof'},
 		{key:'engineer',x:493,z:59,r:3.1,roofX:493,roofZ:59,roofY:5.05,facing:2.4,rescue:true,place:'Shipping Port Container'},
 		{key:'scientist',x:10.97,z:-10.97,r:3.78,roofX:10.97,roofZ:-10.97,roofY:7.65,facing:3.8,rescue:true,place:'Foundry City Cafe Roof'}
 	]

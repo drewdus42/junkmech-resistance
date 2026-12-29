@@ -711,8 +711,8 @@ function cineSample(t,p){
 		{t:2.4, pos:{x:2,y:4.7,z:14},               target:{x:0,y:3.42,z:0}},
 		{t:3.9, pos:{x:base0.x+22,y:13,z:base0.z+25}, target:{x:base0.x,y:2.6,z:base0.z}},
 		{t:6.0, pos:{x:base0.x+10,y:7.4,z:base0.z+16}, target:{x:base0.x,y:2.8,z:base0.z}},
-		{t:7.3, pos:{x:site.x+14,y:9.4,z:site.z+16},   target:{x:sx,y:sy,z:sz}},
-		{t:9.2, pos:{x:site.x+4.2,y:7.3,z:site.z+7.9}, target:{x:sx,y:sy+.15,z:sz}},
+		{t:7.3, pos:{x:sx-16,y:sy+4.2,z:sz},   target:{x:sx,y:sy,z:sz}},
+		{t:9.2, pos:{x:sx-7.5,y:sy+2.2,z:sz},  target:{x:sx,y:sy+.15,z:sz}},
 		{t:10.6,pos:{x:home.x+17,y:19,z:home.z+24}, target:{x:home.x,y:1.2,z:home.z}},
 		{t:13.4,pos:fp, target:{x:p.x,y:.85,z:p.z}},
 		{t:cinematicTime,pos:fp,target:{x:p.x,y:.85,z:p.z}}
@@ -1050,11 +1050,12 @@ function updateMissiles(game,show,dt){
 	for(let i=n;i<missilePool.length;i++)missilePool[i].visible=false
 }
 
-function updateObjects(game,show,t,dt,radius){
+function updateObjects(game,show,t,dt,radius,focus){
 	const {p}=game
+	const ref=focus||p
 	const counts=[0,0,0,0],infusedCounts=[0,0,0,0]
 	if(show)for(const e of game.enemies){
-		if(e.dead||distance(p,e)>radius)continue
+		if(e.dead||distance(ref,e)>radius)continue
 		const crystal=dropsCrystal(e)
 		const pool=crystal?infusedEnemies:enemies
 		const count=crystal?infusedCounts:counts
@@ -1557,7 +1558,7 @@ export function render(game,mode,t,dt,preview=0){
 	updateDefenses(game,run,t)
 	updateDropships(game,run,t)
 	updateMissiles(game,run,dt)
-	updateObjects(game,run,t,dt,Math.max(22,radius-6))
+	updateObjects(game,run,t,dt,Math.max(22,radius-6),at)
 	updateNpcs(game,t,run)
 	updateRemotePeers(game,t,dt,run&&!cine&&!(montage>0),radius)
 	renderer.render(scene,camera)

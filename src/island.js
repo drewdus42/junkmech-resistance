@@ -124,12 +124,11 @@ export function island(scene){
 	}
 	const {workshop,pad,gate,updateGate,yardWalls}=createYard(scene,add,blocks,cars,(x,z,isCar,a)=>debris(x,z,isCar,a))
 
-	// Rooftop rescue sites spread across the island in unlock order:
-	// Weapons Specialist (west diner hub, ~158m) -> Engineer (NE town, ~278m) -> Scientist (east diner hub, ~431m).
+	// Rooftop rescue sites: Weapons Specialist at Sunset Beach, Engineer on a Shipping Port container, Scientist in Foundry City.
 	const rescueSites=[
-		{key:'weapons',x:-172,z:15,r:3.95,roofX:-174,roofZ:15.6,roofY:3.87,facing:.8,rescue:true,place:'West Diner Roof'},
-		{key:'engineer',x:198,z:198,r:3.78,roofX:196.6,roofZ:196.6,roofY:6.52,facing:2.4,rescue:true,place:'Northeast Cafe Roof'},
-		{key:'scientist',x:416,z:-16,r:3.95,roofX:418,roofZ:-16.6,roofY:3.87,facing:3.9,rescue:true,place:'East Diner Roof'}
+		{key:'weapons',x:176,z:412,r:3.87,roofX:176,roofZ:412,roofY:4.65,facing:.6,rescue:true,place:'Sunset Beach Roof'},
+		{key:'engineer',x:493,z:59,r:3.1,roofX:493,roofZ:59,roofY:5.05,facing:2.4,rescue:true,place:'Shipping Port Container'},
+		{key:'scientist',x:10.97,z:-10.97,r:3.78,roofX:10.97,roofZ:-10.97,roofY:7.65,facing:3.8,rescue:true,place:'Foundry City Cafe Roof'}
 	]
 
 	// Buildings across downtown and outer highway districts — INDESTRUCTIBLE solid cover!

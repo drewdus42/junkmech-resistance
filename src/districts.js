@@ -257,7 +257,8 @@ export function settlements(scene,add,valid,makeDestructible,towns){
 		const o=add(g,x,z,3,0,true,layers*2.51)
 		o.rz=1.31
 		o.district='port'
-		makeDestructible(o,'container',105,{scavenge:true,label:'Cargo container',time:3.6,top:layers*2.51+.25})
+		// Keep the Engineer's rescue container at (493, 59) indestructible so Gus stays supported.
+		if(!(x===493&&z===59))makeDestructible(o,'container',105,{scavenge:true,label:'Cargo container',time:3.6,top:layers*2.51+.25})
 	}
 	for(const [x,z] of [[-339,3],[-285,3],[529,6],[529,76],[489,32],[489,48]]){
 		makeDestructible(add(lamp(scene,0,0),x,z,.42,PI,false,4.2),'lamp',20,{top:3.8})

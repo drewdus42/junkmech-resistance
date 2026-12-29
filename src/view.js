@@ -1264,10 +1264,11 @@ export function render(game,mode,t,dt,preview=0){
 		camera.position.set(at.x+s*(Math.random()-.5),targetY+s*(Math.random()-.5),at.z+s*(Math.random()-.5))
 			.addScaledVector(camForward,-dist)
 	}
-	// Mech-building montage: camera stays locked on the Junkyard pad while the rig snaps together.
+	// Mech-building montage: camera stays locked on the Junkyard pad (relative to ground elevation) while the rig snaps together.
 	if(montage>0){
-		camera.position.set(home.x+3.5,4.9,home.z+9.3)
-		camera.lookAt(home.x,1.42,home.z)
+		const gy=elevation(home.x,home.z)
+		camera.position.set(home.x+3.5,gy+4.9,home.z+9.3)
+		camera.lookAt(home.x,gy+1.42,home.z)
 	}
 	// New-game cinematic fly-through.
 	if(cine){

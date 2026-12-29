@@ -587,7 +587,7 @@ export function simulation(map,emit=()=>{}){
 		}
 		if(!data?.p){
 			for(const o of map.structures||[]){o.dead=false;o.hp=o.max}
-			for(const b of map.bases){syncBase(b);b.clock=4}
+			for(const b of map.bases){syncBase(b,map.bases);b.clock=4}
 		}
 		if(data&&typeof data==='object'&&data.p){
 			const dp=data.p
@@ -991,7 +991,7 @@ export function simulation(map,emit=()=>{}){
 			}
 		}
 		for(const b of map.bases)if(b.shield){
-			const dx=u.x-b.x,dz=u.z-b.z,min=fieldRadius+u.r+.033
+			const dx=u.x-b.x,dz=u.z-b.z,min=(b.boss?fieldRadius*1.12:fieldRadius)+u.r+.033
 			if(dx*dx+dz*dz<min*min){
 				const f=min/(Math.hypot(dx,dz)||1)
 				u.x=b.x+dx*f;u.z=b.z+dz*f
@@ -1326,7 +1326,7 @@ export function simulation(map,emit=()=>{}){
 			}
 			hit(o,0xf287ff,o.type==='core'?39:17)
 			emit('shake',{strength:.264})
-			syncBase(b)
+			syncBase(b,map.bases)
 			if(!b.active){
 				for(const part of b.parts)hit(part,0xe663ff,10)
 				for(const e of enemies)if(e.baseId===b.id){
@@ -1334,7 +1334,14 @@ export function simulation(map,emit=()=>{}){
 					if(e.eid)recentDeadEids.push(e.eid)
 				}
 				for(const q of shots)if(q.baseId===b.id)q.life=0
-				sharedNotify(game.available()?b.name+' liberated':'Island secured  ·  All bases destroyed')
+				if(b.boss){
+					sharedNotify('VICTORY · Overlord Nexus destroyed — Island liberated!')
+					emit('victory')
+				}else{
+					const subsLeft=map.bases.filter(x=>!x.boss&&x.active).length
+					if(subsLeft===0)sharedNotify('All 6 sub-bases destroyed · Overlord Nexus dome shield is DOWN!')
+					else sharedNotify(`${b.name} liberated · ${subsLeft} sub-base${subsLeft===1?'':'s'} powering the dome`)
+				}
 			}else if(o.type==='pillar'){
 				const n=b.pillars.filter(x=>!x.dead).length
 				sharedNotify(n?n+' shield pillar'+(n>1?'s':'')+' left':'Shield down  ·  Destroy the core')
@@ -2770,7 +2777,7 @@ export function simulation(map,emit=()=>{}){
 				if(s.y===s.endY)s.dy=0
 			}
 			if(s.life<=0||s.y!=null&&s.y<elevation(s.x,s.z)){shots.splice(i,1);continue}
-			const shield=map.bases.find(b=>b.shield&&distance(s,b)<fieldRadius+.035)
+			const shield=map.bases.find(b=>b.shield&&distance(s,b)<(b.boss?fieldRadius*1.12:fieldRadius)+.035)
 			if(shield){
 				const post=shield.pillars.find(o=>!o.dead&&overlap(o,s,.14))
 				if(post&&s.friendly){
@@ -3284,7 +3291,7 @@ export function simulation(map,emit=()=>{}){
 					changed=true
 				}
 			})
-			if(changed)for(const b of map.bases)syncBase(b)
+			if(changed)for(const b of map.bases)syncBase(b,map.bases)
 		}
 		if(Array.isArray(pkt.npcs)){
 			for(const row of pkt.npcs){

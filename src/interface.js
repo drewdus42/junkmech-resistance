@@ -750,6 +750,8 @@ export function screen(mode,game,preview,coop){
 		ui.innerHTML=`<div class="cover"><div class="panel wreckPanel">${close}<small>WRECKED</small><h2>Mech destroyed</h2><p>Your mech is lost. Its cargo hold and <b>about half</b> of the resources spent on the base mech, its weapons and its upgrades — plus half the crystals spent on infusions — are scattered at the wreck site. Drive back to recover them.</p><p class="wreckNote">You rebuild at the Junkyard in a fresh <b>base mech with no upgrades</b>. Junkyard storage, crystals and rescued survivors are safe.</p>${btn('respawn','Rebuild at Junkyard','tool')}</div></div>`
 	}else if(mode==='gameover'){
 		ui.innerHTML=`<div class="cover"><div class="panel wreckPanel"><small>DEFEAT</small><h2>Junkyard Destroyed</h2><p>The alien swarm tore down your Junkyard headquarters. Without the workshop, the resistance cannot rebuild.</p><div class="menuBtns">${btn('continue','Load Last Save','play')}${btn('newgame','New Game','tool')}</div></div></div>`
+	}else if(mode==='victory'){
+		ui.innerHTML=`<div class="cover"><div class="panel wreckPanel"><small>VICTORY</small><h2>Island Liberated!</h2><p>You powered down all six alien sub-bases, dropped the dome shield, and destroyed the Overlord Nexus. The island is free!</p><div class="menuBtns">${btn('back','Keep Exploring','play')}${btn('newgame','New Game','tool')}</div></div></div>`
 	}
 	if(savedScroll?.length){
 		const nextEls=ui.querySelectorAll?.('.rows,.panel')||[]
@@ -918,9 +920,12 @@ export function drawMap(canvas,game,full){
 		c.fillStyle='rgba(255,216,74,.07)';c.fill()
 		c.strokeStyle='rgba(255,222,120,.4)';c.lineWidth=6;c.stroke()
 	}
+	// Constant screen-space marker scale regardless of full-map zoom level.
+	const inv=full?1/mapView.zoom:1
 	const dot=(o,col,r)=>{
-		c.beginPath();c.arc(o.x,o.z,r,0,Math.PI*2);c.fillStyle=col;c.fill()
-		c.strokeStyle='#292237';c.lineWidth=full?2.6:.72;c.stroke()
+		const rr=r*inv
+		c.beginPath();c.arc(o.x,o.z,rr,0,Math.PI*2);c.fillStyle=col;c.fill()
+		c.strokeStyle='#292237';c.lineWidth=(full?2.6:.72)*inv;c.stroke()
 	}
 	// Scavengeable piles & cars: yellow dots within detection radius of the mech.
 	for(const o of game.map.scrap)if(!o.dead&&inDetect(o)){
@@ -929,23 +934,24 @@ export function drawMap(canvas,game,full){
 	if(full)for(const [name,x,z] of districtsOnMap){
 		c.save();c.translate(x,z);c.rotate(-yaw)
 		c.textAlign='center';c.textBaseline='middle'
-		c.font='bold 23px Arial, sans-serif'
-		c.lineWidth=7;c.strokeStyle='#233031';c.strokeText(name,0,0)
+		c.font=`bold ${(23*inv).toFixed(1)}px Arial, sans-serif`
+		c.lineWidth=7*inv;c.strokeStyle='#233031';c.strokeText(name,0,0)
 		c.fillStyle='#ffedc8';c.fillText(name,0,0)
 		c.restore()
 	}
-	// Survivors to rescue: question-mark badges.
-	for(const n of game.npcs||[]){
+	// Survivors to rescue: question-mark badges ONLY once the Salvage Radio module is unlocked.
+	const radioUnlocked=!!(p.equippedMods?.includes('radio')||p.assembled?.modules?.includes('radio'))
+	if(radioUnlocked)for(const n of game.npcs||[]){
 		if(n.state==='saved')continue
 		if(!full&&distance(p,n)>58)continue
-		const r=full?24:5.2
+		const r=(full?24:5.2)*inv
 		const down=n.state==='down'
 		c.beginPath();c.arc(n.x,n.z,r,0,Math.PI*2)
 		c.fillStyle=down?'#571b18':'#3b2a12';c.fill()
-		c.strokeStyle=down?'#ff6b5e':'#ffd24a';c.lineWidth=full?7:1.1;c.stroke()
+		c.strokeStyle=down?'#ff6b5e':'#ffd24a';c.lineWidth=(full?7:1.1)*inv;c.stroke()
 		c.save();c.translate(n.x,n.z);c.rotate(-yaw)
-		c.fillStyle=down?'#ffb0a8':'#ffe27a';c.font=`900 ${full?38:10.4}px Impact, sans-serif`;c.textAlign='center';c.textBaseline='middle'
-		c.fillText('?',0,full?5:1)
+		c.fillStyle=down?'#ffb0a8':'#ffe27a';c.font=`900 ${((full?38:10.4)*inv).toFixed(1)}px Impact, sans-serif`;c.textAlign='center';c.textBaseline='middle'
+		c.fillText('?',0,(full?5:1)*inv)
 		c.restore()
 	}
 	// Xeno scanner module: aliens within the mech's detection radius are revealed as purple dots.
@@ -956,17 +962,22 @@ export function drawMap(canvas,game,full){
 			dot(o,'#b85cff',full?6:2.0)
 		}
 	}
-	// Large alien base icons + names on the full map (always visible, drawn above the dot markers).
+	// Large alien base icons + names on the full map (always visible, constant screen scale).
 	if(full){
+		const activeSubs=activeBases.filter(b=>!b.boss).length
 		for(const b of activeBases){
-			c.beginPath();c.arc(b.x,b.z,32,0,Math.PI*2)
-			c.fillStyle='#7b1fa2';c.fill();c.strokeStyle='#f0b3ff';c.lineWidth=7;c.stroke()
-			c.beginPath();c.arc(b.x,b.z,13,0,Math.PI*2)
-			c.fillStyle='#ff7af5';c.fill()
+			const br=(b.boss?38:30)*inv
+			c.beginPath();c.arc(b.x,b.z,br,0,Math.PI*2)
+			c.fillStyle=b.boss?'#a31545':'#7b1fa2';c.fill()
+			c.strokeStyle=b.boss?'#ffd25a':'#f0b3ff';c.lineWidth=7*inv;c.stroke()
+			c.beginPath();c.arc(b.x,b.z,(b.boss?16:12)*inv,0,Math.PI*2)
+			c.fillStyle=b.boss?'#ffdf78':'#ff7af5';c.fill()
 			c.save();c.translate(b.x,b.z);c.rotate(-yaw)
-			c.font='bold 29px Arial, sans-serif';c.textAlign='center';c.textBaseline='middle'
-			c.lineWidth=8;c.strokeStyle='rgba(18,8,28,.92)';c.strokeText(b.name,0,-57)
-			c.fillStyle='#ffe6ff';c.fillText(b.name,0,-57)
+			c.font=`bold ${(28*inv).toFixed(1)}px Arial, sans-serif`;c.textAlign='center';c.textBaseline='middle'
+			c.lineWidth=8*inv;c.strokeStyle='rgba(18,8,28,.92)'
+			const bLbl=b.boss?(activeSubs>0?`${b.name} (${activeSubs}/6)`:`${b.name} · SHIELD DOWN`):b.name
+			c.strokeText(bLbl,0,-54*inv)
+			c.fillStyle=b.boss?'#ffe28a':'#ffe6ff';c.fillText(bLbl,0,-54*inv)
 			c.restore()
 		}
 	}
@@ -975,8 +986,8 @@ export function drawMap(canvas,game,full){
 		const mx=p.mechX,mz=p.mechZ
 		if(full||Math.hypot(p.x-mx,p.z-mz)<58){
 			c.save();c.translate(mx,mz);c.rotate(-(p.mechHeading||0))
-			c.fillStyle='#ffb02e';c.strokeStyle='#1d2430';c.lineWidth=full?9:1
-			const r=full?24:3.5
+			c.fillStyle='#ffb02e';c.strokeStyle='#1d2430';c.lineWidth=(full?9:1)*inv
+			const r=(full?24:3.5)*inv
 			c.beginPath();c.moveTo(0,-r);c.lineTo(r,0);c.lineTo(0,r);c.lineTo(-r,0);c.closePath();c.fill();c.stroke()
 			c.restore()
 		}
@@ -988,8 +999,8 @@ export function drawMap(canvas,game,full){
 			const col='#'+(r.color||0x7aff7a).toString(16).padStart(6,'0')
 			const rx=r.rx??r.x,rz=r.rz??r.z
 			c.save();c.translate(rx,rz);c.rotate(-(r.rYaw??r.yaw??0))
-			c.fillStyle=r.dead?'#ff5b4d':col;c.strokeStyle='#1d2430';c.lineWidth=full?8:.9
-			const rr=full?23:3.0
+			c.fillStyle=r.dead?'#ff5b4d':col;c.strokeStyle='#1d2430';c.lineWidth=(full?8:.9)*inv
+			const rr=(full?23:3.0)*inv
 			c.beginPath();c.moveTo(0,rr*1.35);c.lineTo(-rr*.85,-rr*.9);c.lineTo(rr*.85,-rr*.9);c.closePath()
 			c.fill();c.stroke()
 			c.restore()
@@ -997,28 +1008,28 @@ export function drawMap(canvas,game,full){
 	}
 	// Player & co-op waypoints (diamond beacons).
 	if(game.waypoints?.size){
-		for(const [owner,wp] of game.waypoints.entries()){
+		for(const [,wp] of game.waypoints.entries()){
 			if(!full&&distance(p,wp)>58)continue
 			const col='#'+(wp.color??0x63fff0).toString(16).padStart(6,'0')
-			const r=full?22:4.2
+			const r=(full?22:4.2)*inv
 			c.save();c.translate(wp.x,wp.z);c.rotate(-yaw)
 			c.beginPath();c.arc(0,0,r*1.45,0,Math.PI*2)
-			c.strokeStyle=col;c.lineWidth=full?5:1;c.stroke()
-			c.fillStyle=col;c.strokeStyle='#1d2430';c.lineWidth=full?6:1.1
+			c.strokeStyle=col;c.lineWidth=(full?5:1)*inv;c.stroke()
+			c.fillStyle=col;c.strokeStyle='#1d2430';c.lineWidth=(full?6:1.1)*inv
 			c.beginPath();c.moveTo(0,-r);c.lineTo(r*.75,0);c.lineTo(0,r);c.lineTo(-r*.75,0);c.closePath();c.fill();c.stroke()
 			if(full){
 				const lbl='MARKER'
-				c.font='bold 24px Arial, sans-serif';c.textAlign='center';c.textBaseline='middle'
-				c.lineWidth=7;c.strokeStyle='rgba(18,12,28,.92)';c.strokeText(lbl,0,-r-20)
-				c.fillStyle=col;c.fillText(lbl,0,-r-20)
+				c.font=`bold ${(24*inv).toFixed(1)}px Arial, sans-serif`;c.textAlign='center';c.textBaseline='middle'
+				c.lineWidth=7*inv;c.strokeStyle='rgba(18,12,28,.92)';c.strokeText(lbl,0,-r-20*inv)
+				c.fillStyle=col;c.fillText(lbl,0,-r-20*inv)
 			}
 			c.restore()
 		}
 	}
 	// Player position + facing arrow (teal). While driving, the player arrow IS the mech.
 	c.save();c.translate(p.x,p.z);c.rotate(-p.yaw)
-	c.fillStyle='#63fff0';c.strokeStyle='#1d2430';c.lineWidth=full?9:.9
-	const pr=full?27:3.5
+	c.fillStyle='#63fff0';c.strokeStyle='#1d2430';c.lineWidth=(full?9:.9)*inv
+	const pr=(full?27:3.5)*inv
 	c.beginPath();c.moveTo(0,pr*1.35);c.lineTo(-pr*.85,-pr*.9);c.lineTo(pr*.85,-pr*.9);c.closePath()
 	c.fill();c.stroke()
 	c.restore()

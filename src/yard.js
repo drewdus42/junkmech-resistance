@@ -3,8 +3,8 @@ import {garage,drum,tire} from './props.js'
 import {salvaged} from './salvage.js'
 import {elevation} from './geography.js'
 
-// Junkyard sits on the south side of the highway halfway between Glenview and Sycamore.
-export const YARD_DX=123, YARD_DZ=157
+// Junkyard sits on the north side of the highway between Glenview and Sycamore (shifted 20 m left), with a driveway to the gate.
+export const YARD_DX=81, YARD_DZ=119
 export const home={x:-14+YARD_DX,z:17.5+YARD_DZ}
 // Open-top salvage storage container right next to the yellow workshop pad where unloaded resources fly in!
 export const storageBin={x:-18.4+YARD_DX,y:1.55,z:16.2+YARD_DZ}

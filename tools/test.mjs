@@ -1923,8 +1923,10 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 	console.log('PASS  Terrain grades, curved road clearance, level strongholds, settlements and walkable docks')
 }
 
-// 8. Island Strongholds (6 bases, 3x pillar/core HP)
-assert.equal(game.available(),6,'island should have 6 strongholds')
+// 8. Island Strongholds (6 sub-bases + 1 Final Boss Base)
+assert.equal(game.available(),7,'island should have 6 sub-bases + 1 Final Boss Base')
+assert.equal(game.map.bases.filter(b=>!b.boss).length,6,'6 sub-bases power the Final Boss dome')
+assert.equal(game.map.bases.filter(b=>b.boss).length,1,'1 Final Boss Base (Overlord Nexus)')
 const active=game.map.bases[0]
 assert.equal(active.pillars[0].max,155+65*active.tier,'shield pillar scaling')
 assert.equal(active.core.max,740+320*active.tier,'power core scaling')

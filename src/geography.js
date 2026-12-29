@@ -1,12 +1,13 @@
 import * as T from 'three'
-// Six alien strongholds spread across the island, from mid-island outposts to deep wasteland citadels!
+// Six alien sub-bases + Final Boss Base (Overlord Nexus) near Power Station!
 export const sites=[
-	['Breakwater',-155,165,1],
-	['Dusty Crossing',175,-150,1],
+	['Highfield Outpost',-62,468,1],
+	['North Pass Citadel',72,-395,1],
 	['Ironwood',-340,-315,2],
 	['Red Mesa',345,320,2],
 	['Black Refinery',-418,254,3],
-	['Crown Point',377,-371,3]
+	['Crown Point',377,-371,3],
+	['Overlord Nexus',245,-110,4,true]
 ]
 
 
@@ -32,7 +33,7 @@ export const districts=[
 	[0,430,47,8],[0,-430,46,13],[-312,22,43,0],[495,42,66,0],
 	[-361,354,21,21],[297,-105,36,8],
 	...estates.map(([x,z,h])=>[x,z,46,h]),
-	...sites.map(([,x,z,tier])=>[x,z,30,tier===1?9:tier===2?10:3])
+	...sites.map(([,x,z,tier,isBoss])=>[x,z,isBoss?34:30,isBoss?8:z<-380?13:z>400?8:tier===1?9:tier===2?10:3])
 ]
 // Clockwise shore. The two arms around the terminal and western headlands
 // double back, so this cannot be represented by a single radius per angle.
@@ -130,9 +131,9 @@ function rawHeight(x,z){
 		if(Math.abs(x-a)>36||Math.abs(z-b)>36)continue
 		h=mix(level,h,smooth((Math.hypot(x-a,z-b)-12)/24))
 	}
-	// Level pad for the Junkyard compound along the south side of the road between Glenview and Sycamore.
-	if(Math.abs(x-106)<=38&&Math.abs(z-174)<=38){
-		const yd=Math.hypot(x-106,z-174)
+	// Level pad for the Junkyard compound on the north side of the highway between Glenview and Sycamore.
+	if(Math.abs(x-64)<=38&&Math.abs(z-136)<=38){
+		const yd=Math.hypot(x-64,z-136)
 		if(yd<=20)return 10
 		h=mix(10,h,smooth((yd-20)/18))
 	}
@@ -263,6 +264,8 @@ for(const [x,z] of districts.slice(2,14)){
 lane([[-452,305],[-478,374],[-454,430],[-416,475],[-390,470],[-413,450],[-446,421],[-409,380],[-353,381],[-347,419],[-362,448],[-333,468],[-290,454],[-259,403],[-201,394]])
 lane([[-353,381],[-355,366]])
 lane([[292,-155],[282,-128],[282,-83],[296,-39]])
+// Short driveway connecting the Junkyard gate (75, 136) to the Glenview-Sycamore highway.
+lane([[75,136],[84,146],[93,155]])
 lane([[0,430],[49,444],[104,445],[165,445],[221,445],[273,439],[312,400],[320,353]])
 lane([[49,444],[55,403],[111,398],[165,400],[230,398],[273,439]])
 for(const x of [104,165,221])lane([[x,445],[x,x===221?396:400]])

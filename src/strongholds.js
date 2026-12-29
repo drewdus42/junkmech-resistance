@@ -93,23 +93,54 @@ function barrier(groupNode){
 	for(const h of [.19,3.372])hoop(g,energy,0,h,0,radius,.059,true,96)
 	return {g,m}
 }
+function domeBarrier(groupNode){
+	const g=group(groupNode)
+	const R=radius*1.12
+	const m=new T.Mesh(new T.SphereGeometry(R,48,24,0,TAU,0,PI/2),new T.MeshBasicMaterial({
+		color:0xffb8ff,map:cells,transparent:true,opacity:.48,depthWrite:false,side:T.DoubleSide
+	}))
+	g.add(m);m.position.y=.12
+	hoop(g,energy,0,.22,0,R,.11,true,96)
+	hoop(g,bright(0xffd25a),0,.38,0,R*.99,.06,true,96)
+	return {g,m}
+}
+const dimMat=new T.MeshLambertMaterial({color:0x332b3e})
+function bossLinkPillar(parent,x,z,angle){
+	const g=group(parent,x,0,z)
+	g.rotation.y=angle
+	foot(g,1.15,6)
+	cyl(g,black,0,1.8,0,.78,2.6,.45,6)
+	const coreBeam=cyl(g,energy,0,2.3,0,.48,1.85,.45,6)
+	const tip=cyl(g,crystal,0,3.65,0,.46,.98,.02,5)
+	const halo=glow(g,crystal,0,3.35,0,2.9)
+	const origCore=coreBeam.material,origTip=tip.material
+	return {
+		g,
+		setLit(on){
+			coreBeam.material=on?origCore:dimMat
+			tip.material=on?origTip:dimMat
+			halo.visible=!!on
+		}
+	}
+}
 export function makeBases(scene,add){
 	const all=[],structures=[]
-	for(const [name,x,z,tier] of sites){
-		const base={id:all.length,name,x,z,tier,parts:[],pillars:[],guns:[],active:true,shield:true,clock:4}
+	for(const [name,x,z,tier,isBoss] of sites){
+		const base={id:all.length,name,x,z,tier,boss:!!isBoss,parts:[],pillars:[],bossPillars:[],guns:[],active:true,shield:true,clock:4}
 		all.push(base)
 		const ground=group(scene,x,elevation(x,z),z)
-		cyl(ground,0x514263,0,.041,0,radius+.548,.072,radius+.548,48)
-		cyl(ground,0x665876,0,.08,0,radius-.493,.045,radius-.493,48)
+		const R=isBoss?radius*1.12:radius
+		cyl(ground,0x514263,0,.041,0,R+.548,.072,R+.548,48)
+		cyl(ground,0x665876,0,.08,0,R-.493,.045,R-.493,48)
 		for(let i=0;i<12;i++){
 			const g=group(ground);g.rotation.y=i*TAU/12
 			box(g,0x443750,0,.106,6.95,.182,.024,10.43)
-			box(g,purple,0,.128,10.9,2.291,.038,.485)
+			box(g,isBoss?0xffaa33:purple,0,.128,10.9,2.291,.038,.485)
 		}
 		bake(ground)
-		hoop(ground,bright(0xd980ff),0,.17,0,4.32,.042,true,48)
+		hoop(ground,bright(isBoss?0xffcc52:0xd980ff),0,.17,0,4.32,.042,true,48)
 		base.floor=ground
-		base.field=barrier(ground)
+		base.field=isBoss?domeBarrier(ground):barrier(ground)
 		function part(type,fn,angle,offset,r,hp,height){
 			const g=group(scene)
 			fn(g);bake(g)
@@ -119,29 +150,60 @@ export function makeBases(scene,add){
 			structures.push(o);base.parts.push(o)
 			return o
 		}
-		// Shorter first siege, then scale toward the deep-island garrisons.
-		base.core=part('core',core,0,0,2.18,740+320*tier,5.02)
-		for(let i=0;i<4;i++){
-			const a=i*PI*.5+.21
-			base.pillars.push(part('pillar',pillar,a,radius,1.031,155+65*tier,4.21))
-			if(i%2===0||tier===3&&i===3)base.guns.push(part('turret',turret,a+.6,7.47,1.476,185+65*tier,3.53))
-			else part('hatchery',nursery,a+.642,7.25,1.906,245+75*tier,3.87)
+		if(isBoss){
+			// Final Boss Base: spherical dome shield powered by 6 interior pillars (1 per sub-base).
+			base.core=part('core',core,0,0,2.35,2400,5.4)
+			for(let i=0;i<6;i++){
+				const a=i*TAU/6+.26
+				const bp=bossLinkPillar(ground,Math.sin(a)*radius*.74,Math.cos(a)*radius*.74,a)
+				base.bossPillars.push(bp)
+			}
+			for(let i=0;i<4;i++){
+				const a=i*PI*.5+.52
+				base.guns.push(part('turret',turret,a,6.5,1.476,340,3.53))
+				if(i%2===0)part('hatchery',nursery,a+.52,6.8,1.906,420,3.87)
+			}
+		}else{
+			// Shorter first siege, then scale toward the deep-island garrisons.
+			base.core=part('core',core,0,0,2.18,740+320*tier,5.02)
+			for(let i=0;i<4;i++){
+				const a=i*PI*.5+.21
+				base.pillars.push(part('pillar',pillar,a,radius,1.031,155+65*tier,4.21))
+				if(i%2===0||tier===3&&i===3)base.guns.push(part('turret',turret,a+.6,7.47,1.476,185+65*tier,3.53))
+				else part('hatchery',nursery,a+.642,7.25,1.906,245+75*tier,3.87)
+			}
 		}
 	}
 	function update(player,t,max){
 		cells.offset.y=t*.058
 		for(const b of all){
-			b.floor.visible=b.active&&Math.hypot(player.x-b.x,player.z-b.z)<max+radius
+			b.floor.visible=b.active&&Math.hypot(player.x-b.x,player.z-b.z)<max+radius*1.2
 			b.field.g.visible=b.shield
-			b.field.m.material.opacity=.48+Math.sin(t*2)*.065+(b.flash>0?.32:0)
+			b.field.m.material.opacity=(b.boss?.42:.48)+Math.sin(t*2)*.065+(b.flash>0?.32:0)
 		}
 	}
 	return {all,structures,update}
 }
-export function syncBase(b){
+export function syncBase(b,allBases){
 	b.active=!b.core.dead
-	b.shield=b.active&&b.pillars.some(o=>!o.dead)
+	if(b.boss){
+		const subs=(allBases||[]).filter(x=>!x.boss)
+		b.shield=b.active&&(subs.length?subs.some(x=>x.active):true)
+		b.bossPillars?.forEach((bp,i)=>bp.setLit(subs[i]?subs[i].active:true))
+	}else{
+		b.shield=b.active&&b.pillars.some(o=>!o.dead)
+	}
 	if(!b.active)for(const o of b.parts){o.hp=0;o.dead=true}
 	b.floor.visible=b.active
 	b.field.g.visible=b.shield
+	// Whenever a sub-base changes state, also update the Final Boss dome & linked interior pillars!
+	if(!b.boss&&allBases){
+		const boss=allBases.find(x=>x.boss)
+		if(boss){
+			const subs=allBases.filter(x=>!x.boss)
+			boss.bossPillars?.forEach((bp,i)=>bp.setLit(subs[i]?subs[i].active:false))
+			boss.shield=boss.active&&subs.some(x=>x.active)
+			boss.field.g.visible=boss.shield
+		}
+	}
 }

@@ -18,6 +18,7 @@ const game=simulation(map,(type,data)=>{
 	if(type==='garage'){sfx('ui');change('garage')}
 	else if(type==='wrecked')change('wrecked')
 	else if(type==='gameover')change('gameover')
+	else if(type==='victory'){sfx('rescue');change('victory')}
 	else if(type==='message')message(data.title)
 	else if(type==='picked'){
 		sfx(data.type==='crystal'?'crystal':data.type==='gas'?'refuel':'scrap',data.type)

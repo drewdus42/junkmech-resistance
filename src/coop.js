@@ -3,19 +3,34 @@ import {Peer} from 'peerjs'
 const PIN_PREFIX='junkmech-pin-'
 const PEER_COLORS=[0x63fff0,0x7aff7a,0xff9b54,0xff82e6]
 const PeerClass=()=>globalThis.MockPeer||Peer
-// ICE servers passed to every Peer, including Metered TURN/TURNS (UDP, TCP, and TLS on 443)
-// so cross-internet co-op works behind symmetric NATs, CGNAT, and mobile carrier firewalls.
-const TURN_USER='ba3daae1f38508f304eb5c7c'
-const TURN_CRED='4S9H9LL3amzRu+cW'
-const ICE_SERVERS=[
-	{urls:'stun:stun.relay.metered.ca:80'},
-	{urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']},
-	{urls:'turn:us-east.relay.metered.ca:80',username:TURN_USER,credential:TURN_CRED},
-	{urls:'turn:us-east.relay.metered.ca:80?transport=tcp',username:TURN_USER,credential:TURN_CRED},
-	{urls:'turn:us-east.relay.metered.ca:443',username:TURN_USER,credential:TURN_CRED},
-	{urls:'turns:us-east.relay.metered.ca:443?transport=tcp',username:TURN_USER,credential:TURN_CRED},
+// Dynamic Cloudflare Realtime TURN/TURNS credentials fetched via our Worker (1 TB/month free, UDP/TCP/TLS on 80/443/3478/5349).
+// Cached in memory for 1 hour; falls back to public STUN if the Worker is unreachable.
+const TURN_WORKER_URL='https://junkmech.mute-recipe-079d.workers.dev/'
+const STUN_FALLBACK=[
+	{urls:['stun:stun.cloudflare.com:3478','stun:stun.cloudflare.com:443']},
+	{urls:'stun:stun.l.google.com:19302'},
 ]
-const peerOptions=()=>({config:{iceServers:ICE_SERVERS,iceCandidatePoolSize:2,sdpSemantics:'unified-plan'}})
+let cachedIce=null,cachedIceAt=0
+async function loadIceServers(){
+	if(globalThis.MockPeer||typeof fetch!=='function')return STUN_FALLBACK
+	if(cachedIce&&Date.now()-cachedIceAt<3600_000)return cachedIce
+	try{
+		const ctrl=typeof AbortController==='function'?new AbortController():null
+		const timer=ctrl?setTimeout(()=>ctrl.abort(),4000):null
+		const res=await fetch(TURN_WORKER_URL,{signal:ctrl?.signal})
+		if(timer)clearTimeout(timer)
+		if(res.ok){
+			const data=await res.json()
+			if(Array.isArray(data?.iceServers)&&data.iceServers.length){
+				cachedIce=[...data.iceServers,{urls:'stun:stun.l.google.com:19302'}]
+				cachedIceAt=Date.now()
+				return cachedIce
+			}
+		}
+	}catch{}
+	return STUN_FALLBACK
+}
+const peerOptions=(iceServers=STUN_FALLBACK)=>({config:{iceServers,iceCandidatePoolSize:2,sdpSemantics:'unified-plan'}})
 const JOIN_ATTEMPT_MS=18000, JOIN_ATTEMPTS=3
 
 function randomPin(){
@@ -28,7 +43,7 @@ function makeSessionId(){
 
 export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}}={}){
 	let peer=null,hostConn=null,joinTimer=null,joinRetryTimer=null
-	let joinAttempt=0
+	let joinAttempt=0,sessionGen=0
 	const guests=new Map() // peerId -> {conn, callsign, color}
 	let nextGuestNum=1
 	let sendAccum=0,worldAccum=0,worldIdleAccum=0
@@ -53,6 +68,7 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 	}
 
 	function cleanupPeer(){
+		sessionGen++
 		clearJoinTimer()
 		for(const g of guests.values()){
 			try{g.conn.close()}catch{}
@@ -197,46 +213,52 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 		game.setCoopRole('host','host')
 		onUpdate()
 
-		let instance
-		try{
-			const Cls=PeerClass()
-			instance=new Cls(PIN_PREFIX+pin,peerOptions())
-		}catch(err){
-			state.status='error'
-			state.error='WebRTC unavailable: '+(err?.message||'check connection')
-			onUpdate()
-			return
-		}
-		peer=instance
-
-		// If the signaling socket drops, try to re-register the same room id so guests can still join.
-		instance.on('disconnected',()=>{if(peer===instance){try{instance.reconnect()}catch{}}})
-
-		instance.on('open',()=>{
-			if(peer!==instance)return
-			state.status=guests.size>0?'connected':'hosting'
-			state.error=''
-			onNotify(`Hosting Co-op · 4-PIN Code: ${pin}`)
-			onUpdate()
-		})
-
-		instance.on('connection',conn=>{
-			if(peer!==instance)return
-			attachGuestConnection(conn)
-		})
-
-		instance.on('error',err=>{
-			if(peer!==instance)return
-			if(err?.type==='unavailable-id'&&attempt<6&&!requestedPin){
-				host('',attempt+1)
+		const gen=sessionGen
+		const bootHost=iceServers=>{
+			if(gen!==sessionGen||state.role!=='host')return
+			let instance
+			try{
+				const Cls=PeerClass()
+				instance=new Cls(PIN_PREFIX+pin,peerOptions(iceServers))
+			}catch(err){
+				state.status='error'
+				state.error='WebRTC unavailable: '+(err?.message||'check connection')
+				onUpdate()
 				return
 			}
-			state.status='error'
-			state.error=err?.type==='unavailable-id'
-				?'PIN '+pin+' is already in use · Try hosting again'
-				:'PeerJS error: '+(err?.type||err?.message||'network unavailable')
-			onUpdate()
-		})
+			peer=instance
+
+			// If the signaling socket drops, try to re-register the same room id so guests can still join.
+			instance.on('disconnected',()=>{if(peer===instance){try{instance.reconnect()}catch{}}})
+
+			instance.on('open',()=>{
+				if(peer!==instance)return
+				state.status=guests.size>0?'connected':'hosting'
+				state.error=''
+				onNotify(`Hosting Co-op · 4-PIN Code: ${pin}`)
+				onUpdate()
+			})
+
+			instance.on('connection',conn=>{
+				if(peer!==instance)return
+				attachGuestConnection(conn)
+			})
+
+			instance.on('error',err=>{
+				if(peer!==instance)return
+				if(err?.type==='unavailable-id'&&attempt<6&&!requestedPin){
+					host('',attempt+1)
+					return
+				}
+				state.status='error'
+				state.error=err?.type==='unavailable-id'
+					?'PIN '+pin+' is already in use · Try hosting again'
+					:'PeerJS error: '+(err?.type||err?.message||'network unavailable')
+				onUpdate()
+			})
+		}
+		if(globalThis.MockPeer)bootHost(STUN_FALLBACK)
+		else loadIceServers().then(bootHost)
 	}
 
 	function join(pinInput=state.joinInput){
@@ -285,123 +307,129 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 		clearJoinTimer()
 		const attempt=++joinAttempt
 		state.joinAttempt=attempt
-		let instance
-		try{
-			const Cls=PeerClass()
-			instance=new Cls(undefined,peerOptions())
-		}catch(err){
-			state.status='error'
-			state.error='WebRTC unavailable: '+(err?.message||'check connection')
-			state.role='none'
-			onUpdate()
-			return
-		}
-		peer=instance
+		const gen=sessionGen
+		const bootGuest=iceServers=>{
+			if(gen!==sessionGen||state.role!=='guest'||state.status!=='connecting')return
+			let instance
+			try{
+				const Cls=PeerClass()
+				instance=new Cls(undefined,peerOptions(iceServers))
+			}catch(err){
+				state.status='error'
+				state.error='WebRTC unavailable: '+(err?.message||'check connection')
+				state.role='none'
+				onUpdate()
+				return
+			}
+			peer=instance
 
-		joinTimer=setTimeout(()=>{
-			if(peer!==instance||state.status!=='connecting')return
-			failJoin(pin,attempt,`Could not connect to PIN ${pin} · Check code with host — both players must be online, the host must stay on the Co-op screen, and some networks need a different Wi-Fi/hotspot`)
-		},JOIN_ATTEMPT_MS)
+			joinTimer=setTimeout(()=>{
+				if(peer!==instance||state.status!=='connecting')return
+				failJoin(pin,attempt,`Could not connect to PIN ${pin} · Check code with host — both players must be online, the host must stay on the Co-op screen, and some networks need a different Wi-Fi/hotspot`)
+			},JOIN_ATTEMPT_MS)
 
-		instance.on('disconnected',()=>{if(peer===instance){try{instance.reconnect()}catch{}}})
+			instance.on('disconnected',()=>{if(peer===instance){try{instance.reconnect()}catch{}}})
 
-		instance.on('open',()=>{
-			if(peer!==instance||state.status!=='connecting')return
-			const conn=instance.connect(PIN_PREFIX+pin,{reliable:true})
-			hostConn=conn
+			instance.on('open',()=>{
+				if(peer!==instance||state.status!=='connecting')return
+				const conn=instance.connect(PIN_PREFIX+pin,{reliable:true})
+				hostConn=conn
 
-			conn.on('data',msg=>{
-				if(!msg||typeof msg!=='object')return
-				if(msg.t==='welcome'){
-					clearJoinTimer()
-					state.myId=msg.peerId||'p1'
-					state.myCallsign=msg.callsign||'PARTNER'
-					state.myColor=msg.color||0x63fff0
-					state.sessionId=msg.sessionId||pin
-					state.status='connected'
-					state.error=''
-					game.setCoopRole('guest',state.myId)
-					// The guest's own mech uses the exact colour the host assigned (and that every peer sees for them).
-					game.coopTint=state.myColor
-					game.startGuestSession(state.sessionId,msg.snapshot)
-					if(msg.hostMech)game.upsertRemotePeer('host',msg.hostMech)
-					if(Array.isArray(msg.otherPeers)){
-						for(const op of msg.otherPeers)if(op?.id&&op.id!==state.myId)game.upsertRemotePeer(op.id,op)
+				conn.on('data',msg=>{
+					if(!msg||typeof msg!=='object')return
+					if(msg.t==='welcome'){
+						clearJoinTimer()
+						state.myId=msg.peerId||'p1'
+						state.myCallsign=msg.callsign||'PARTNER'
+						state.myColor=msg.color||0x63fff0
+						state.sessionId=msg.sessionId||pin
+						state.status='connected'
+						state.error=''
+						game.setCoopRole('guest',state.myId)
+						// The guest's own mech uses the exact colour the host assigned (and that every peer sees for them).
+						game.coopTint=state.myColor
+						game.startGuestSession(state.sessionId,msg.snapshot)
+						if(msg.hostMech)game.upsertRemotePeer('host',msg.hostMech)
+						if(Array.isArray(msg.otherPeers)){
+							for(const op of msg.otherPeers)if(op?.id&&op.id!==state.myId)game.upsertRemotePeer(op.id,op)
+						}
+						state.peerCount=game.peers.size
+						game.resetNetDelta?.()
+						try{
+							conn.send({t:'mech',m:game.exportLocalMech(state.myCallsign,state.myColor,state.myId,false)})
+						}catch{}
+						onNotify(`Connected to PIN ${pin}! Base mech ready.`)
+						onUpdate()
+						onJoined()
+					}else if(msg.t==='world'){
+						game.applyWorldPacket(msg,state.myId)
+						state.peerCount=game.peers.size
+					}else if(msg.t==='peerMech'&&msg.peerId!==state.myId&&msg.m){
+						game.upsertRemotePeer(msg.peerId,msg.m)
+						state.peerCount=game.peers.size
+					}else if(msg.t==='peerLeft'){
+						game.peers.delete(msg.peerId)
+						state.peerCount=game.peers.size
+						onUpdate()
+					}else if(msg.t==='vein'){
+						game.awardVein(msg.idx)
+					}else if(msg.t==='prop'){
+						game.applyPropPacket(msg)
+					}else if(msg.t==='pShot'&&Array.isArray(msg.shots)){
+						game.spawnVisualShots(msg.shots)
+					}else if(msg.t==='missile'&&Array.isArray(msg.list)){
+						game.spawnRemoteMissiles(msg.list)
+					}else if(msg.t==='eShot'&&msg.shot){
+						game.spawnEnemyShotFromHost(msg.shot)
+					}else if(msg.t==='meleeHurt'&&msg.peerId===state.myId){
+						game.applyHostMeleeHurt(msg.dmg)
+					}else if(msg.t==='lootAdd'&&Array.isArray(msg.items)){
+						game.applyLootAdd(msg.items)
+					}else if(msg.t==='lootRem'){
+						game.applyRemoteLootTake(msg.lid)
+					}else if(msg.t==='dialog'&&msg.dialog){
+						game.emitSharedDialog(msg.dialog)
+					}else if(msg.t==='notice'&&msg.title){
+						game.emitSharedNotice(msg.title)
 					}
-					state.peerCount=game.peers.size
-					game.resetNetDelta?.()
-					try{
-						conn.send({t:'mech',m:game.exportLocalMech(state.myCallsign,state.myColor,state.myId,false)})
-					}catch{}
-					onNotify(`Connected to PIN ${pin}! Base mech ready.`)
-					onUpdate()
-					onJoined()
-				}else if(msg.t==='world'){
-					game.applyWorldPacket(msg,state.myId)
-					state.peerCount=game.peers.size
-				}else if(msg.t==='peerMech'&&msg.peerId!==state.myId&&msg.m){
-					game.upsertRemotePeer(msg.peerId,msg.m)
-					state.peerCount=game.peers.size
-				}else if(msg.t==='peerLeft'){
-					game.peers.delete(msg.peerId)
-					state.peerCount=game.peers.size
-					onUpdate()
-				}else if(msg.t==='vein'){
-					game.awardVein(msg.idx)
-				}else if(msg.t==='prop'){
-					game.applyPropPacket(msg)
-				}else if(msg.t==='pShot'&&Array.isArray(msg.shots)){
-					game.spawnVisualShots(msg.shots)
-				}else if(msg.t==='missile'&&Array.isArray(msg.list)){
-					game.spawnRemoteMissiles(msg.list)
-				}else if(msg.t==='eShot'&&msg.shot){
-					game.spawnEnemyShotFromHost(msg.shot)
-				}else if(msg.t==='meleeHurt'&&msg.peerId===state.myId){
-					game.applyHostMeleeHurt(msg.dmg)
-				}else if(msg.t==='lootAdd'&&Array.isArray(msg.items)){
-					game.applyLootAdd(msg.items)
-				}else if(msg.t==='lootRem'){
-					game.applyRemoteLootTake(msg.lid)
-				}else if(msg.t==='dialog'&&msg.dialog){
-					game.emitSharedDialog(msg.dialog)
-				}else if(msg.t==='notice'&&msg.title){
-					game.emitSharedNotice(msg.title)
+				})
+
+				const lostHost=()=>{
+					if(hostConn!==conn)return
+					if(state.status==='connected'){
+						clearJoinTimer()
+						cleanupPeer()
+						state.role='none'
+						state.status='idle'
+						game.setCoopRole('none',null)
+						onNotify('Host disconnected from Co-op')
+						onUpdate()
+						return
+					}
+					// Still connecting: the data channel failed — clean it up and retry until attempts run out.
+					if(peer!==instance)return
+					try{conn.close()}catch{}
+					failJoin(pin,attempt,`Could not connect to PIN ${pin} · The host was found but the direct link failed (try a different Wi-Fi/hotspot or retry)`)
 				}
+				conn.on('close',lostHost)
+				conn.on('error',err=>{
+					if(err?.type==='peer-unavailable')failJoin(pin,attempt,`No host found at PIN ${pin} · Make sure the host is still hosting on the Co-op screen`)
+					else lostHost()
+				})
 			})
 
-			const lostHost=()=>{
-				if(hostConn!==conn)return
-				if(state.status==='connected'){
-					clearJoinTimer()
-					cleanupPeer()
-					state.role='none'
-					state.status='idle'
-					game.setCoopRole('none',null)
-					onNotify('Host disconnected from Co-op')
-					onUpdate()
-					return
+			instance.on('error',err=>{
+				if(peer!==instance||state.status!=='connecting')return
+				const type=err?.type||''
+				if(type==='peer-unavailable'){
+					failJoin(pin,attempt,`No host found at PIN ${pin} · Make sure the host is still hosting on the Co-op screen`)
+				}else{
+					failJoin(pin,attempt,'Connection failed: '+(type||err?.message||'network error'))
 				}
-				// Still connecting: the data channel failed — clean it up and retry until attempts run out.
-				if(peer!==instance)return
-				try{conn.close()}catch{}
-				failJoin(pin,attempt,`Could not connect to PIN ${pin} · The host was found but the direct link failed (try a different Wi-Fi/hotspot or retry)`)
-			}
-			conn.on('close',lostHost)
-			conn.on('error',err=>{
-				if(err?.type==='peer-unavailable')failJoin(pin,attempt,`No host found at PIN ${pin} · Make sure the host is still hosting on the Co-op screen`)
-				else lostHost()
 			})
-		})
-
-		instance.on('error',err=>{
-			if(peer!==instance||state.status!=='connecting')return
-			const type=err?.type||''
-			if(type==='peer-unavailable'){
-				failJoin(pin,attempt,`No host found at PIN ${pin} · Make sure the host is still hosting on the Co-op screen`)
-			}else{
-				failJoin(pin,attempt,'Connection failed: '+(type||err?.message||'network error'))
-			}
-		})
+		}
+		if(globalThis.MockPeer)bootGuest(STUN_FALLBACK)
+		else loadIceServers().then(bootGuest)
 	}
 
 	function inputDigit(d){

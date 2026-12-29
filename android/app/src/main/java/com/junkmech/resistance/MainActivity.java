@@ -110,9 +110,12 @@ public class MainActivity extends Activity {
                             new ByteArrayInputStream(new byte[0])
                     );
                 }
-                if (uri != null && uri.getHost() != null
-                        && uri.getHost().toLowerCase().endsWith("peerjs.com")) {
-                    return null;
+                if (uri != null && uri.getHost() != null) {
+                    String host = uri.getHost().toLowerCase();
+                    if (host.endsWith("peerjs.com")
+                            || host.equals("junkmech.mute-recipe-079d.workers.dev")) {
+                        return null;
+                    }
                 }
                 return new WebResourceResponse(
                         "text/plain",

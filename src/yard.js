@@ -33,43 +33,43 @@ export function createYard(scene,add,blocks,cars,junkHeaps,makeDestructible){
 		blocks.push(w)
 		yardWalls.push(w)
 	}
-	// Expanded perimeter (+5 m in all directions: x in [-33, -1], z in [1, 33]), keeping the main workshop & pad centered!
+	// Expanded perimeter (+5 m in all directions: x in [-33, -1], z in [1, 33]), aligned flush along the highway on the south wall (z = 33).
 	fence(-17,1.03,32)
 	fence(-33,17,32,true)
-	fence(-27,33,12);fence(-16,33,10);fence(-6,33,10)
-	fence(-1,7.5,13,true);fence(-1,26.5,13,true)
+	fence(-1,17,32,true)
+	fence(-25,33,16);fence(-6,33,10)
 
-	// Sliding gate with hazard chevrons and wide clearance for any mech frame (on the expanded east wall x = -1).
-	for(const z of [14,20]){
-		box(yard,0x463d3c,-1,1.99,z,.36,4.17,.36)
-		for(let i=0;i<6;i++)box(yard,0xf5b52e,-1,1.38+i*.43,z,.37,.19,.37).rotation.x=-.22
-		cyl(yard,bright(0xffb434),-1,4.29,z,.15,.34)
+	// Sliding gate on the south wall (z = 33, centered at x = -14 right in front of the pad & flush against the highway!).
+	for(const x of [-17,-11]){
+		box(yard,0x463d3c,x,1.99,33,.36,4.17,.36)
+		for(let i=0;i<6;i++)box(yard,0xf5b52e,x,1.38+i*.43,33,.37,.19,.37).rotation.z=-.22
+		cyl(yard,bright(0xffb434),x,4.29,33,.15,.34)
 	}
-	const sign=group(yard,-1,3.72,17);sign.rotation.y=PI/2
+	const sign=group(yard,-14,3.72,33)
 	box(sign,0x352e3b,0,0,0,6.85,.97,.28)
 	label(sign,'JUNKYARD',0,0,.17,6.57,.87,'#2c3338','#ffcc58')
 	label(sign,'EXIT',0,0,-.17,3.01,.87,'#2c3338','#ffcc58').rotation.y=PI
 
-	// Auto-sliding double gate leaves (closed they meet at gateZ, open they slide onto the fence line).
-	const gateX=-1+YARD_DX,gateZ=17+YARD_DZ
-	const gateGroup=group(yard,-1,0,0)
+	// Auto-sliding double gate leaves (closed they meet at gateX, open they slide outward along the south fence line).
+	const gateX=-14+YARD_DX,gateZ=33+YARD_DZ
+	const gateGroup=group(yard,0,0,33)
 	const gateLeaves=[-1,1].map(side=>{
-		const leaf=group(gateGroup,0,0,17+side*1.5)
-		box(leaf,0x5e6a6c,0,2.56,0,.09,.12,3.0)
-		box(leaf,0x9e5d3c,0,.35,0,.09,.12,3.0)
-		for(let i=-2;i<=2;i++)box(leaf,i%2?0x7b878a:0x6a7678,0,1.46,i*.56,.07,2.3,.14)
-		for(const z of [-1.44,1.44])box(leaf,0x3b3538,0,1.46,z,.13,2.86,.16)
-		for(let i=-2;i<=2;i++)box(leaf,0xf5b52e,0,2.15,i*.56,.095,.16,.28).rotation.x=.55
+		const leaf=group(gateGroup,-14+side*1.5,0,0)
+		box(leaf,0x5e6a6c,0,2.56,0,3.0,.12,.09)
+		box(leaf,0x9e5d3c,0,.35,0,3.0,.12,.09)
+		for(let i=-2;i<=2;i++)box(leaf,i%2?0x7b878a:0x6a7678,i*.56,1.46,0,.14,2.3,.07)
+		for(const x of [-1.44,1.44])box(leaf,0x3b3538,x,1.46,0,.16,2.86,.13)
+		for(let i=-2;i<=2;i++)box(leaf,0xf5b52e,i*.56,2.15,0,.28,.16,.095).rotation.z=.55
 		bake(leaf)
 		return leaf
 	})
-	const gateBlock={x:gateX,z:gateZ,r:.26,rz:3.02,rect:true,gate:true,dead:false}
+	const gateBlock={x:gateX,z:gateZ,r:3.02,rz:.26,rect:true,gate:true,dead:false}
 	blocks.push(gateBlock)
 	const gate={open:0,leaves:gateLeaves,collider:gateBlock}
 	function updateGate(player,dt,npcs,peers){
 		const canOpen=o=>o&&(!o.onFoot||!!o.hasMech||!!o.hasBuiltMech)
 		const nearGate=o=>canOpen(o)&&Math.hypot(o.x-gateX,o.z-gateZ)<4.9
-		const inDoor=o=>o&&Math.abs(o.x-gateX)<1.7&&Math.abs(o.z-gateZ)<3.95
+		const inDoor=o=>o&&Math.abs(o.x-gateX)<3.95&&Math.abs(o.z-gateZ)<1.7
 		let want=nearGate(player)
 		if(!want&&peers)for(const r of peers.values())if(nearGate(r)||inDoor(r)){want=true;break}
 		const allowed=canOpen(player)||(peers&&peers.size>0)
@@ -80,8 +80,8 @@ export function createYard(scene,add,blocks,cars,junkHeaps,makeDestructible){
 		const speed=want?5.5:3.2
 		gate.open+=clamp((want?1:0)-gate.open,-speed*dt,speed*dt)
 		const slide=gate.open*2.72
-		gateLeaves[0].position.z=15.5-slide
-		gateLeaves[1].position.z=18.5+slide
+		gateLeaves[0].position.x=-15.5-slide
+		gateLeaves[1].position.x=-12.5+slide
 		gateBlock.dead=gate.open>.42
 	}
 
@@ -139,7 +139,7 @@ export function createYard(scene,add,blocks,cars,junkHeaps,makeDestructible){
 		wreck(barrels,-7.6,22.72+i*2.1,.77,0,'Oil drums')
 	}
 	for(const [i,[x,z]] of [[-30,10],[-29.7,13.1],[-30,18.1],[-30,21],[-26.9,27.8],[-24.2,29.3],
-		[-18.5,29.6],[-15.6,29.4],[-11.3,4],[-8.1,4.1],[-4.3,10],[-4.5,22.4],[-8.7,28.9]].entries()){
+		[-21.2,29.5],[-8.2,29.5],[-11.3,4],[-8.1,4.1],[-4.3,10],[-4.5,22.4],[-5.5,28.9]].entries()){
 		const heap=wreck(junkHeaps[i%junkHeaps.length].clone(),x,z,1.12,i*2.38,'Scrap heap')
 		// Picked-over yard heaps contain one common part. Starter piles have their own recipe.
 		heap.yield=[['metal','wires','metal','wood'][i%4]]

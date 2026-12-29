@@ -788,3 +788,4 @@ body[data-input="pad"] button:focus{outline:2px solid #ffd052;outline-offset:3px
 .bbPick.on{background:#e8a93c;color:#1a130c;border-color:#ffe08a}
 .bbPick.on small{color:#2d2010}
 .bbAct.place{background:#34b88a;color:#0f2019;border-color:#7affd4}
+.verBadge{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));font:700 12px/1 var(--ui,sans-serif);letter-spacing:.06em;color:#d6cbb9b8;background:#14101db0;border:1px solid #3c344d;border-radius:7px;padding:4px 8px;pointer-events:none}

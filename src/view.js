@@ -309,25 +309,20 @@ function makeDefenseMesh(key,holo=false){
 		cyl(head,0x333940,.22,.02,.78,.08,.95,.08,8).rotation.x=PI/2
 		box(head,bright(0x7affd4),0,.16,.46,.32,.14,.1)
 	}else if(key==='floodlight'){
-		// Tall spotlight tower shining a wide cone outward along +Z (rotated by piece.rot)
+		// Tall spotlight tower shining a wide bright SpotLight angled ~20° downward into the yard (no visible cone mesh).
 		cyl(root,0x4b444a,0,.35,0,.85,.7,.72,8)
 		cyl(root,0x7a858a,0,2.75,0,.16,4.8,.12,8)
 		for(const s of [-1,1])rod(root,0x5a6266,[s*.65,.35,0],[s*.12,2.4,0],.07,.06,5)
-		box(root,0x3b353c,0,5.2,0,1.65,.58,.46)
-		box(root,bright(0xfff5d4),0,5.18,.26,1.45,.42,.08)
-		// Subtle translucent light cone showing beam direction + real SpotLight for night illumination!
-		const coneMat=new T.MeshBasicMaterial({color:0xfff1c4,transparent:true,opacity:holo?.28:.14,depthWrite:false,side:T.DoubleSide})
-		const cone=new T.Mesh(new T.ConeGeometry(8.5,24,20,1,true),coneMat)
-		cone.rotation.x=-PI/2+.16
-		cone.position.set(0,3.1,11.6)
-		root.add(cone)
+		const lampHead=group(root,0,5.2,0)
+		lampHead.rotation.x=.35 // ~20° downward tilt
+		box(lampHead,0x3b353c,0,0,0,1.65,.58,.46)
+		box(lampHead,bright(0xfff5d4),0,-.02,.26,1.45,.42,.08)
 		if(!holo){
-			const spot=new T.SpotLight(0xfff1cc,0,42,.72,.58,1.1)
+			const spot=new T.SpotLight(0xfff1cc,0,48,.96,.65,1.05)
 			spot.position.set(0,5.2,.35)
-			spot.target.position.set(0,0,16)
+			spot.target.position.set(0,0,14.3) // atan2(5.2, 14.3) ≈ 20° downward
 			root.add(spot);root.add(spot.target)
 			root.userData.floodSpot=spot
-			root.userData.floodCone=cone
 		}
 	}
 	if(holo){
@@ -358,8 +353,7 @@ function updateDefenses(game,show,t){
 		}
 		if(v.root.userData.floodSpot){
 			const nGlow=Math.max(0,(game.night||0)-.15)/.85
-			v.root.userData.floodSpot.intensity=show?nGlow*58:0
-			if(v.root.userData.floodCone)v.root.userData.floodCone.visible=show&&nGlow>.05
+			v.root.userData.floodSpot.intensity=show?nGlow*68:0
 		}
 	}
 	for(const [id,v] of defenseViews.entries()){

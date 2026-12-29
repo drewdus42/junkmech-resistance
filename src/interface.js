@@ -8,6 +8,7 @@ import {isMuted,getAudioSettings} from './audio.js'
 import {HOTKEY_DEFS,getKey,keyLabel,keyGlyphName} from './hotkeys.js'
 import {slotSummaries,getActiveSlot,slotDetail,SLOT_COUNT} from './saves.js'
 
+export const GAME_VERSION='v0.5.0'
 const ui=document.querySelector('#ui')
 const id=k=>document.getElementById(k)
 
@@ -618,7 +619,8 @@ export function screen(mode,game,preview,coop){
 					<button class="textbtn" data-go="debug">${icon('bug')}<span>Debug</span></button>
 					${hasSave?`<button class="textbtn" data-go="newgame">${icon('play')}<span>New Game</span></button>`:''}
 				</div>
-			</div>`
+			</div>
+			<div class="verBadge">${GAME_VERSION}</div>`
 	}else if(mode==='coop'){
 		ui.innerHTML=`<div class="cover"><div class="panel coopPanel">${close}${coopPanel(game,coop)}</div></div>`
 	}else if(mode==='saves'){

@@ -308,6 +308,27 @@ function makeDefenseMesh(key,holo=false){
 		cyl(head,0x333940,-.22,.02,.78,.08,.95,.08,8).rotation.x=PI/2
 		cyl(head,0x333940,.22,.02,.78,.08,.95,.08,8).rotation.x=PI/2
 		box(head,bright(0x7affd4),0,.16,.46,.32,.14,.1)
+	}else if(key==='floodlight'){
+		// Tall spotlight tower shining a wide cone outward along +Z (rotated by piece.rot)
+		cyl(root,0x4b444a,0,.35,0,.85,.7,.72,8)
+		cyl(root,0x7a858a,0,2.75,0,.16,4.8,.12,8)
+		for(const s of [-1,1])rod(root,0x5a6266,[s*.65,.35,0],[s*.12,2.4,0],.07,.06,5)
+		box(root,0x3b353c,0,5.2,0,1.65,.58,.46)
+		box(root,bright(0xfff5d4),0,5.18,.26,1.45,.42,.08)
+		// Subtle translucent light cone showing beam direction + real SpotLight for night illumination!
+		const coneMat=new T.MeshBasicMaterial({color:0xfff1c4,transparent:true,opacity:holo?.28:.14,depthWrite:false,side:T.DoubleSide})
+		const cone=new T.Mesh(new T.ConeGeometry(8.5,24,20,1,true),coneMat)
+		cone.rotation.x=-PI/2+.16
+		cone.position.set(0,3.1,11.6)
+		root.add(cone)
+		if(!holo){
+			const spot=new T.SpotLight(0xfff1cc,0,42,.72,.58,1.1)
+			spot.position.set(0,5.2,.35)
+			spot.target.position.set(0,0,16)
+			root.add(spot);root.add(spot.target)
+			root.userData.floodSpot=spot
+			root.userData.floodCone=cone
+		}
 	}
 	if(holo){
 		root.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;o.material=holoMatOk}})
@@ -334,6 +355,11 @@ function updateDefenses(game,show,t){
 			const slide=(d.open||0)*2.08
 			v.leaves[0].position.x=-1.22-slide
 			v.leaves[1].position.x=1.22+slide
+		}
+		if(v.root.userData.floodSpot){
+			const nGlow=Math.max(0,(game.night||0)-.15)/.85
+			v.root.userData.floodSpot.intensity=show?nGlow*58:0
+			if(v.root.userData.floodCone)v.root.userData.floodCone.visible=show&&nGlow>.05
 		}
 	}
 	for(const [id,v] of defenseViews.entries()){
@@ -736,14 +762,14 @@ export function effect(type,data){
 		}
 	}
 	if(type==='explosion'){
-		// Missile impact: fireball flash + outward smoke/dust ring + sparks.
-		const R=data.radius||4.6
-		shake=Math.max(shake,.36)
-		spark.material.color.setHex(0xffb347)
+		// Missile impact: fireball flash + outward smoke/dust ring + sparks (violet lightning if Arc warheads!).
+		const R=data.radius||4.6,arc=!!data.arc
+		shake=Math.max(shake,arc?.42:.36)
+		spark.material.color.setHex(arc?0xd87aff:0xffb347)
 		spark.position.set(data.x,elevation(data.x,data.z)+1.1,data.z)
-		hitLight.color.setHex(0xffb347)
+		hitLight.color.setHex(arc?0xcf6bff:0xffb347)
 		hitLight.position.copy(spark.position)
-		hitLight.intensity=14
+		hitLight.intensity=arc?18:14
 		for(let i=0;i<14;i++){
 			const a=i/14*TAU+Math.random()*.3,d=R*frac(.12,.85)
 			spawnDustPuff(data.x+Math.sin(a)*d,frac(.15,.5),data.z+Math.cos(a)*d,Math.sin(a)*frac(1.8,4.2),frac(.5,1.8),Math.cos(a)*frac(1.8,4.2),frac(.4,.8),frac(.7,1.25),i%3===0?.5:.36,i%3===0?0xffb347:0xbfae92)

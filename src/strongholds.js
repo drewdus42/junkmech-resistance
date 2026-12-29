@@ -5,6 +5,7 @@ import {crystalCluster} from './power.js'
 import {sites,elevation} from './geography.js'
 export {sites}
 export const radius=12.6
+export const baseRadius=b=>b?.boss?radius*3:radius
 const black=0x261c40,alloy=0x5b4b79,shell=0xb28ad3,purple=0x8b39ca,crystal=0xff5cf8,energy=bright(0xff99fa),hot=bright(0xff485f)
 
 function foot(g,r,n=8){
@@ -95,24 +96,25 @@ function barrier(groupNode){
 }
 function domeBarrier(groupNode){
 	const g=group(groupNode)
-	const R=radius*1.12
-	const m=new T.Mesh(new T.SphereGeometry(R,48,24,0,TAU,0,PI/2),new T.MeshBasicMaterial({
-		color:0xffb8ff,map:cells,transparent:true,opacity:.48,depthWrite:false,side:T.DoubleSide
+	const R=radius*3
+	const m=new T.Mesh(new T.SphereGeometry(R,56,28,0,TAU,0,PI/2),new T.MeshBasicMaterial({
+		color:0xffb8ff,map:cells,transparent:true,opacity:.44,depthWrite:false,side:T.DoubleSide
 	}))
 	g.add(m);m.position.y=.12
-	hoop(g,energy,0,.22,0,R,.11,true,96)
-	hoop(g,bright(0xffd25a),0,.38,0,R*.99,.06,true,96)
+	hoop(g,energy,0,.28,0,R,.22,true,96)
+	hoop(g,bright(0xffd25a),0,.55,0,R*.99,.14,true,96)
 	return {g,m}
 }
 const dimMat=new T.MeshLambertMaterial({color:0x332b3e})
 function bossLinkPillar(parent,x,z,angle){
 	const g=group(parent,x,0,z)
 	g.rotation.y=angle
+	g.scale.setScalar(1.85)
 	foot(g,1.15,6)
 	cyl(g,black,0,1.8,0,.78,2.6,.45,6)
 	const coreBeam=cyl(g,energy,0,2.3,0,.48,1.85,.45,6)
 	const tip=cyl(g,crystal,0,3.65,0,.46,.98,.02,5)
-	const halo=glow(g,crystal,0,3.35,0,2.9)
+	const halo=glow(g,crystal,0,3.35,0,3.2)
 	const origCore=coreBeam.material,origTip=tip.material
 	return {
 		g,
@@ -129,39 +131,41 @@ export function makeBases(scene,add){
 		const base={id:all.length,name,x,z,tier,boss:!!isBoss,parts:[],pillars:[],bossPillars:[],guns:[],active:true,shield:true,clock:4}
 		all.push(base)
 		const ground=group(scene,x,elevation(x,z),z)
-		const R=isBoss?radius*1.12:radius
-		cyl(ground,0x514263,0,.041,0,R+.548,.072,R+.548,48)
-		cyl(ground,0x665876,0,.08,0,R-.493,.045,R-.493,48)
+		const R=isBoss?radius*3:radius
+		cyl(ground,0x514263,0,.041,0,R+.8,.072,R+.8,64)
+		cyl(ground,0x665876,0,.08,0,R-.6,.045,R-.6,64)
 		for(let i=0;i<12;i++){
 			const g=group(ground);g.rotation.y=i*TAU/12
-			box(g,0x443750,0,.106,6.95,.182,.024,10.43)
-			box(g,isBoss?0xffaa33:purple,0,.128,10.9,2.291,.038,.485)
+			const spoke=isBoss?R*.55:6.95,spokeLen=isBoss?R*.85:10.43,rimPos=isBoss?R*.88:10.9
+			box(g,0x443750,0,.106,spoke,.28,.024,spokeLen)
+			box(g,isBoss?0xffaa33:purple,0,.128,rimPos,isBoss?4.8:2.291,.045,isBoss?.9:.485)
 		}
 		bake(ground)
-		hoop(ground,bright(isBoss?0xffcc52:0xd980ff),0,.17,0,4.32,.042,true,48)
+		hoop(ground,bright(isBoss?0xffcc52:0xd980ff),0,.17,0,isBoss?11.5:4.32,.08,true,48)
 		base.floor=ground
 		base.field=isBoss?domeBarrier(ground):barrier(ground)
-		function part(type,fn,angle,offset,r,hp,height){
+		function part(type,fn,angle,offset,r,hp,height,scale=1){
 			const g=group(scene)
 			fn(g);bake(g)
 			if(type==='core'||type==='pillar')crystalCluster(g,0,type==='core'?.22:.16,0,type==='core'?1.45:.85)
+			if(scale!==1)g.scale.setScalar(scale)
 			const o=add(g,x+Math.sin(angle)*offset,z+Math.cos(angle)*offset,r,angle)
 			o.hp=o.max=hp;o.type=type;o.base=base;o.top=height;o.reload=1+angle*.34
 			structures.push(o);base.parts.push(o)
 			return o
 		}
 		if(isBoss){
-			// Final Boss Base: spherical dome shield powered by 6 interior pillars (1 per sub-base).
-			base.core=part('core',core,0,0,2.35,2400,5.4)
+			// Final Boss Base (3x scale): massive spherical dome shield powered by 6 monumental interior pillars (1 per sub-base).
+			base.core=part('core',core,0,0,4.8,3200,10.5,2.2)
 			for(let i=0;i<6;i++){
 				const a=i*TAU/6+.26
-				const bp=bossLinkPillar(ground,Math.sin(a)*radius*.74,Math.cos(a)*radius*.74,a)
+				const bp=bossLinkPillar(ground,Math.sin(a)*R*.72,Math.cos(a)*R*.72,a)
 				base.bossPillars.push(bp)
 			}
-			for(let i=0;i<4;i++){
-				const a=i*PI*.5+.52
-				base.guns.push(part('turret',turret,a,6.5,1.476,340,3.53))
-				if(i%2===0)part('hatchery',nursery,a+.52,6.8,1.906,420,3.87)
+			for(let i=0;i<6;i++){
+				const a=i*TAU/6+.52
+				base.guns.push(part('turret',turret,a,R*.46,1.9,420,4.5,1.3))
+				if(i%2===0)part('hatchery',nursery,a+.3,R*.52,2.4,520,4.8,1.25)
 			}
 		}else{
 			// Shorter first siege, then scale toward the deep-island garrisons.
@@ -177,9 +181,9 @@ export function makeBases(scene,add){
 	function update(player,t,max){
 		cells.offset.y=t*.058
 		for(const b of all){
-			b.floor.visible=b.active&&Math.hypot(player.x-b.x,player.z-b.z)<max+radius*1.2
+			b.floor.visible=b.active&&Math.hypot(player.x-b.x,player.z-b.z)<max+baseRadius(b)*1.3
 			b.field.g.visible=b.shield
-			b.field.m.material.opacity=(b.boss?.42:.48)+Math.sin(t*2)*.065+(b.flash>0?.32:0)
+			b.field.m.material.opacity=(b.boss?.4:.48)+Math.sin(t*2)*.065+(b.flash>0?.32:0)
 		}
 	}
 	return {all,structures,update}

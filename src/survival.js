@@ -1,5 +1,5 @@
 import {home,yaw,distance} from './island.js'
-import {radius as fieldRadius,syncBase} from './strongholds.js'
+import {radius as fieldRadius,baseRadius,syncBase} from './strongholds.js'
 import {inYard} from './yard.js'
 import {inland,elevation} from './geography.js'
 import {clamp,random,TAU} from './model.js'
@@ -23,7 +23,8 @@ export const DAY_LEN=600, NIGHT_LEN=300, CYCLE_LEN=900
 export const basePieces=[
 	{key:'barrier',name:'Scrap Barrier',desc:'Wide steel barricade · 220 HP · blocks aliens',cost:{metal:6,wood:6},hp:220,r:3.0,halfW:3.0,halfD:.45},
 	{key:'gate',name:'Auto Gate',desc:'Large sliding gate · 200 HP · opens for players, blocks aliens',cost:{metal:10,wires:4},hp:200,r:2.6},
-	{key:'turret',name:'Auto Turret',desc:'360° automated defense turret · 150 HP · fires at aliens within 18 m',cost:{metal:14,wires:8,battery:4},hp:150,r:1.05}
+	{key:'turret',name:'Auto Turret',desc:'360° automated defense turret · 150 HP · fires at aliens within 18 m',cost:{metal:14,wires:8,battery:4},hp:150,r:1.05},
+	{key:'floodlight',name:'Floodlight Tower',desc:'Tall spotlight tower · 120 HP · shines a wide bright cone outward in the dark',cost:{metal:8,wires:6,glass:4,battery:2},hp:120,r:.95}
 ]
 
 // Base weapon damages halved; you can assemble up to 2 guns and mount one on each arm!
@@ -68,7 +69,8 @@ export const modules=[
 	{key:'recall',name:'Return beacon',desc:'Teleports you and the mech back to the Junkyard · 5 minute recharge',cost:{metal:40,wires:30,glass:18,battery:18},crystals:9,requires:'scientist'},
 	{key:'turret',name:'Roof sentry turret',desc:'Auto-aims and fires 360° around the mech at nearby aliens · pistol-level damage',cost:{metal:48,wires:32,glass:16,battery:20},crystals:10,requires:'scientist'},
 	{key:'radar',name:'Long-range radar',desc:'Extends map & minimap detection radius around the mech by +120 m',cost:{metal:20,wires:16,glass:10,battery:8}},
-	{key:'missiles',requires:'weapons',name:'Missile salvo',desc:'Fires a salvo of 4 missiles that launch upward, curve down onto your aim point and explode in an area · 12 s recharge',cost:{metal:42,wires:26,glass:10,battery:16,gas:12}}
+	{key:'missiles',requires:'weapons',name:'Missile salvo',desc:'Fires a salvo of 4 high-explosive missiles that launch upward, curve down onto your aim point and explode in an area · 12 s recharge',cost:{metal:42,wires:26,glass:10,battery:16,gas:12}},
+	{key:'arcMissiles',needs:'missiles',requires:'scientist',name:'Arc warheads',desc:'Infuses Missile salvo with alien crystal lightning — explosions arc purple lightning across a 12 m AOE for heavy shock damage',cost:{metal:32,wires:24,glass:14,battery:16},crystals:8}
 ]
 
 // One compatibility rule for the workshop, preview, saved games and live swaps.
@@ -303,7 +305,7 @@ export function simulation(map,emit=()=>{}){
 	// On-foot interaction circle around the mech: inside this radius you can board the mech or repair it.
 	const MECH_INTERACT_RADIUS=3.8
 	// Missile salvo module: aims where the mech is aiming, arcs up and crashes down with an area blast.
-	const MISSILE={count:4,cooldown:12,aimDist:16,flight:1.15,stagger:.1,radius:4.8,damage:46}
+	const MISSILE={count:4,cooldown:12,aimDist:16,flight:1.15,stagger:.1,radius:4.8,damage:92,arcRadius:12,arcDamage:55}
 	// No ranged aliens (Wardens k=0 / Harriers k=1) spawn in the starter city zone around the Junkyard.
 	const STARTER_CITY_RADIUS=140
 	// Map/minimap detection: yellow scrap dots (and scanner alien dots) only show within this radius around the mech.
@@ -991,7 +993,7 @@ export function simulation(map,emit=()=>{}){
 			}
 		}
 		for(const b of map.bases)if(b.shield){
-			const dx=u.x-b.x,dz=u.z-b.z,min=(b.boss?fieldRadius*1.12:fieldRadius)+u.r+.033
+			const dx=u.x-b.x,dz=u.z-b.z,min=baseRadius(b)+u.r+.033
 			if(dx*dx+dz*dz<min*min){
 				const f=min/(Math.hypot(dx,dz)||1)
 				u.x=b.x+dx*f;u.z=b.z+dz*f
@@ -1555,6 +1557,7 @@ export function simulation(map,emit=()=>{}){
 		const tx0=p.x+d.x*MISSILE.aimDist,tz0=p.z+d.z*MISSILE.aimDist
 		const offsets=[[0,.9],[2.3,-.6],[-2.3,-.6],[0,-2.5]] // spread around the aim point (right, forward)
 		const list=[]
+		const arcOn=p.equippedMods.includes('arcMissiles')
 		for(let i=0;i<MISSILE.count;i++){
 			const o=offsets[i%offsets.length],side=i%2?1:-1
 			const m={
@@ -1562,14 +1565,14 @@ export function simulation(map,emit=()=>{}){
 				sx:p.x+rx*side*.66+d.x*.2,sz:p.z+rz*side*.66+d.z*.2,
 				tx:tx0+rx*o[0]+d.x*o[1],tz:tz0+rz*o[0]+d.z*o[1],
 				delay:i*MISSILE.stagger,age:0,flight:MISSILE.flight+(i%2)*.07,
-				peak:9.5+(i%2)*2.4,side,color:0xffb347,visual:false
+				peak:9.5+(i%2)*2.4,side,color:arcOn?0xcf6bff:0xffb347,arc:arcOn,visual:false
 			}
 			missiles.push(m);list.push(m)
 		}
 		emit('sfx',{kind:'missile'})
 		emit('shake',{strength:.11})
-		if(coopRole!=='none')netSend('missile',{list:list.map(packMissile)})
-		notify('Missile salvo launched!')
+		if(coopRole!=='none')netSend('missile',{list:list.map(m=>({...packMissile(m),arc:!!m.arc}))})
+		notify(arcOn?'Arc missile salvo launched!':'Missile salvo launched!')
 		return true
 	}
 	game.spawnRemoteMissiles=list=>{
@@ -1577,22 +1580,36 @@ export function simulation(map,emit=()=>{}){
 			missiles.push({
 				id:'rm'+(++nextMissileId),sx:s.sx,sz:s.sz,tx:s.tx,tz:s.tz,
 				delay:s.delay||0,age:0,flight:s.flight||MISSILE.flight,peak:s.peak||10,
-				side:s.side||1,color:0xffb347,visual:true
+				side:s.side||1,color:s.arc?0xcf6bff:0xffb347,arc:!!s.arc,visual:true
 			})
 		}
 	}
 	function explodeMissile(m){
 		const R=MISSILE.radius
-		emit('explosion',{x:m.tx,z:m.tz,radius:R})
+		emit('explosion',{x:m.tx,z:m.tz,radius:R,arc:!!m.arc})
+		if(m.arc)hit({x:m.tx,z:m.tz},0xd46bff,16)
 		if(m.visual)return
 		emit('sfx',{kind:'explosion',source:{x:m.tx,z:m.tz}})
-		emit('shake',{strength:.24})
+		emit('shake',{strength:m.arc?.3:.24})
 		for(const e of enemies){
 			if(e.dead)continue
 			const d=Math.hypot(e.x-m.tx,e.z-m.tz)-e.r
 			if(d>R)continue
 			const fall=1-Math.max(0,Math.min(.5,(Math.max(0,d)/R)*.5))
 			damage(e,MISSILE.damage*fall)
+		}
+		if(m.arc){
+			emit('sfx',{kind:'alienShot',arg:2,source:{x:m.tx,z:m.tz}})
+			for(const e of enemies){
+				if(e.dead)continue
+				const d=Math.hypot(e.x-m.tx,e.z-m.tz)
+				if(d>MISSILE.arcRadius)continue
+				const a=angle(e.x-m.tx,e.z-m.tz)
+				const sp=38,life=Math.max(.08,Math.min(.35,d/sp))
+				shots.push({x:m.tx,y:elevation(m.tx,m.tz)+1.1,z:m.tz,dx:Math.sin(a)*sp,dz:Math.cos(a)*sp,angle:a,color:0xd46bff,arc:true,friendly:true,visual:true,life,maxLife:life,damage:0,age:0})
+				hit(e,0xd46bff,7)
+				damage(e,MISSILE.arcDamage)
+			}
 		}
 		for(const o of map.destructibles||[]){
 			if(o.dead||!o.hp||o.base)continue
@@ -1981,12 +1998,12 @@ export function simulation(map,emit=()=>{}){
 		if(!target)return false
 		const def=basePieces.find(b=>b.key===target.key)
 		if(!fromRemote&&def){
-			for(const [k,v] of Object.entries(def.cost||{}))p.stash[k]=(p.stash[k]||0)+Math.ceil(v*.5)
+			for(const [k,v] of Object.entries(def.cost||{}))p.stash[k]=(p.stash[k]||0)+v
 		}
 		if(!fromRemote&&coopRole==='guest'){
 			netSend('buildRemove',{id:target.id})
 			emit('sfx',{kind:'wrench'})
-			notify('Removed '+(def?.name||'Structure')+' (50% refunded)')
+			notify('Removed '+(def?.name||'Structure')+' (100% refunded)')
 			return true
 		}
 		target.dead=true
@@ -1994,7 +2011,7 @@ export function simulation(map,emit=()=>{}){
 		if(idx>=0)defenses.splice(idx,1)
 		hit(target,0xffbc48,10)
 		emit('sfx',{kind:'wrench',source:target})
-		if(!fromRemote)notify('Removed '+(def?.name||'Structure')+' (50% refunded)')
+		if(!fromRemote)notify('Removed '+(def?.name||'Structure')+' (100% refunded)')
 		save()
 		return true
 	}
@@ -2777,7 +2794,7 @@ export function simulation(map,emit=()=>{}){
 				if(s.y===s.endY)s.dy=0
 			}
 			if(s.life<=0||s.y!=null&&s.y<elevation(s.x,s.z)){shots.splice(i,1);continue}
-			const shield=map.bases.find(b=>b.shield&&distance(s,b)<(b.boss?fieldRadius*1.12:fieldRadius)+.035)
+			const shield=map.bases.find(b=>b.shield&&distance(s,b)<baseRadius(b)+.035)
 			if(shield){
 				const post=shield.pillars.find(o=>!o.dead&&overlap(o,s,.14))
 				if(post&&s.friendly){
@@ -2839,12 +2856,6 @@ export function simulation(map,emit=()=>{}){
 		for(let i=enemies.length-1;i>=0;i--)if(enemies[i].dead)enemies.splice(i,1)
 
 		if(!p.dead){
-			const myWp=waypoints.get('self')
-			if(myWp&&Math.hypot(p.x-myWp.x,p.z-myWp.z)<10){
-				game.clearWaypoint(true)
-				emit('sfx',{kind:'ui'})
-				notify('Waypoint reached')
-			}
 			const magnetBonus=p.equippedMods.includes('rig')?3:0
 			const toStash=p.onFoot||distance(home,p)<4
 			const cargoFree=()=>Math.max(0,cargoMax()-cargoUsed())

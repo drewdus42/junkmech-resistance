@@ -7,7 +7,7 @@ export const sites=[
 	['Red Mesa',345,320,2],
 	['Black Refinery',-418,254,3],
 	['Crown Point',377,-371,3],
-	['Overlord Nexus',245,-110,4,true]
+	['Overlord Nexus',365,-95,4,true]
 ]
 
 
@@ -33,7 +33,7 @@ export const districts=[
 	[0,430,47,8],[0,-430,46,13],[-312,22,43,0],[495,42,66,0],
 	[-361,354,21,21],[297,-105,36,8],
 	...estates.map(([x,z,h])=>[x,z,46,h]),
-	...sites.map(([,x,z,tier,isBoss])=>[x,z,isBoss?34:30,isBoss?8:z<-380?13:z>400?8:tier===1?9:tier===2?10:3])
+	...sites.map(([,x,z,tier,isBoss])=>[x,z,isBoss?52:30,isBoss?8:z<-380?13:z>400?8:tier===1?9:tier===2?10:3])
 ]
 // Clockwise shore. The two arms around the terminal and western headlands
 // double back, so this cannot be represented by a single radius per angle.

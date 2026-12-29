@@ -502,6 +502,13 @@ function go(action){
 		else if(a==='refill')game.debug.refill()
 		else if(a==='all-mods')game.debug.unlockAllModules()
 		else if(a==='kill-guards')game.debug.killGuards()
+		else if(a==='tp-marker'){
+			const wp=game.waypoints?.get('self')
+			if(!wp){sfx('full');message('Drop a marker on the map first');return}
+			p.x=wp.x;p.z=wp.z;p.mechX=wp.x;p.mechZ=wp.z;p.dead=false
+			sfx('rescue');change('play');message('Teleported to Marker')
+			return
+		}
 		else if(a==='invincible')game.debug.toggleInvincible()
 		else if(a==='infinite-fuel')game.debug.toggleInfiniteFuel()
 		sfx('ui');screen(mode,game,preview,coop)
@@ -856,8 +863,15 @@ addEventListener('keydown',e=>{
 	if(matchesKey('use',k)&&workshop.includes(mode)){go('back');return}
 	if(mode!=='play')return
 	keys.add(k)
-	if(k==='KeyC'&&p.hasMech){go('basebuild-toggle');return}
-	if(game.buildPiece&&(k==='KeyQ'||k==='KeyE'))return
+	if(matchesKey('buildToggle',k)&&p.hasMech){go('basebuild-toggle');return}
+	if(game.buildPiece){
+		if(matchesKey('buildPlace',k)){
+			if(game.buildPiece==='remove')go('basebuild-remove')
+			else go('basebuild-place')
+			return
+		}
+		if(matchesKey('buildRotL',k)||matchesKey('buildRotR',k))return
+	}
 	if(matchesKey('boost',k))go('boost')
 	if(matchesKey('use',k))go('use')
 	if(matchesKey('repair',k))go('repair')
@@ -966,8 +980,8 @@ function frame(now){
 		let input={dx:0,dz:0,aim:null,fire:false,sprint:false}
 		if(mode==='play'){
 			if(game.buildPiece&&game.buildPiece!=='remove'){
-				if(keys.has('KeyQ'))game.buildRot=(game.buildRot||0)+2.2*dt
-				if(keys.has('KeyE'))game.buildRot=(game.buildRot||0)-2.2*dt
+				if(keyDownFor('buildRotL'))game.buildRot=(game.buildRot||0)+2.2*dt
+				if(keyDownFor('buildRotR'))game.buildRot=(game.buildRot||0)-2.2*dt
 			}
 			let fire=!game.buildPiece&&(mouse.down||mouse.tap)
 			if(game.buildPiece&&mouse.tap){

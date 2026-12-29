@@ -209,10 +209,10 @@ assert.equal(introPiles.length,5,'five intro scrap piles in the Junkyard')
 const yieldTotals={metal:0,wood:0,wires:0,glass:0,battery:0}
 for(const pile of introPiles)for(const k of pile.yield)yieldTotals[k]++
 assert.deepEqual(yieldTotals,introCost,'Junkyard intro piles must hold exactly enough parts to build the mech, no more no less')
-const legacyYardScrap=game.map.destructibles.filter(o=>o.scavenge&&!o.intro&&o.x>-28&&o.x<-6&&o.z>6&&o.z<28&&!o.dead)
+const legacyYardScrap=game.map.destructibles.filter(o=>o.scavenge&&!o.intro&&Math.abs(o.x-homePos.x)<11&&Math.abs(o.z-homePos.z)<11&&!o.dead)
 assert.equal(legacyYardScrap.length,0,'no extra scavengeable piles left in the Junkyard')
-assert(!game.map.destructibles.some(o=>o.propKind==='tree'&&o.x>-29&&o.x<-5&&o.z>5&&o.z<29),'no trees spawn inside the Junkyard')
-assert(game.map.blocks.filter(o=>o.scavenge&&!o.intro&&o.x>-29&&o.x<-5&&o.z>5&&o.z<29).every(o=>o.m.visible===false),'retired legacy yard debris is hidden, not drawn over the intro piles')
+assert(!game.map.destructibles.some(o=>o.propKind==='tree'&&Math.abs(o.x-homePos.x)<11&&Math.abs(o.z-homePos.z)<11),'no trees spawn inside the Junkyard')
+assert(game.map.blocks.filter(o=>o.scavenge&&!o.intro&&Math.abs(o.x-homePos.x)<11&&Math.abs(o.z-homePos.z)<11).every(o=>o.m.visible===false),'retired legacy yard debris is hidden, not drawn over the intro piles')
 // The pre-mech intro survivor carries no gun (it is only drawn in the open-world on-foot mode).
 assert(globalThis.viewDebug.playerModel.gun,'player survivor model has a pistol')
 assert.equal(globalThis.viewDebug.playerModel.gun.visible,false,'no player gun during the on-foot intro')

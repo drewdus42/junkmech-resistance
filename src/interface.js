@@ -402,6 +402,7 @@ function debugPanel(game){
 				<button class="miniAct" data-go="debug-crystals">+30 crystals</button>
 				<button class="miniAct" data-go="debug-refill">Refill hull / fuel / boost</button>
 				<button class="miniAct" data-go="debug-kill-guards">Clear rooftop guards</button>
+				<button class="miniAct" data-go="debug-tp-marker">Teleport to Marker</button>
 				<button class="miniAct" data-go="debug-all-mods">Fit compatible modules (${modCount}/${modules.length})</button>
 				<button class="miniAct ${p.cheats?.invincible?'on':''}" data-go="debug-invincible">Invincible: ${p.cheats?.invincible?'ON':'OFF'}</button>
 				<button class="miniAct ${p.cheats?.infiniteFuel?'on':''}" data-go="debug-infinite-fuel">Infinite fuel: ${p.cheats?.infiniteFuel?'ON':'OFF'}</button>
@@ -443,13 +444,14 @@ function hotkeysSettingsPanel(game){
 	}
 	const coreRows=HOTKEY_DEFS.filter(d=>d.group==='core').map(row).join('')
 	const modRows=HOTKEY_DEFS.filter(d=>d.group==='module').map(row).join('')
+	const buildRows=HOTKEY_DEFS.filter(d=>d.group==='build').map(row).join('')
 	return `<div class="cover"><div class="panel setPanel">
 		<div class="dbgHead"><small>SETTINGS</small><h2>Controls &amp; Hotkeys</h2></div>
 		${settingsTabs('hotkeys')}
-		<p class="setNote">${rebinding?'Press a key to assign it, or press <b>Esc</b> to cancel.':'Click any control to remap it. Module actions have their own dedicated keys.'}</p>
+		<p class="setNote">${rebinding?'Press a key to assign it, or press <b>Esc</b> to cancel.':'Click any control to remap it. Module actions and Base Building have their own dedicated keys.'}</p>
 		<div class="hkGrid">
 			<section class="dbgSec"><h3>Core Controls</h3><div class="hkList">${coreRows}</div></section>
-			<section class="dbgSec"><h3>Module Actions</h3><div class="hkList">${modRows}</div></section>
+			<section class="dbgSec"><h3>Module Actions</h3><div class="hkList">${modRows}</div><h3 style="margin-top:10px">Base Building</h3><div class="hkList">${buildRows}</div></section>
 		</div>
 		<div class="settingsBtns">
 			<button class="textbtn" data-go="hotkeys-reset">Reset Hotkeys</button>
@@ -1256,17 +1258,17 @@ export function hud(game,flash,coop){
 			bbBar.innerHTML=basePieces.map(bp=>{
 				const costStr=Object.entries(bp.cost).map(([k,n])=>`${n} ${materials[k].name}`).join(', ')
 				return `<button class="bbPick${activeKey===bp.key?' on':''}" data-go="basebuild-pick-${bp.key}"><b>${bp.name}</b><small>${costStr}</small></button>`
-			}).join('')+`<button class="bbPick${activeKey==='remove'?' on':''}" data-go="basebuild-pick-remove"><b>Remove</b><small>50% refund</small></button>`+
+			}).join('')+`<button class="bbPick${activeKey==='remove'?' on':''}" data-go="basebuild-pick-remove"><b>Remove</b><small>100% refund</small></button>`+
 				(activeKey==='remove'
 					?`<button class="bbAct place" data-go="basebuild-remove">Remove Piece</button>`
-					:`<button class="bbAct" data-go="basebuild-rot">Q / E Rotate</button><button class="bbAct place" data-go="basebuild-place">Place (Click)</button>`)+
+					:`<button class="bbAct" data-go="basebuild-rot">${keyLabel(getKey('buildRotL'))} / ${keyLabel(getKey('buildRotR'))} Rotate</button><button class="bbAct place" data-go="basebuild-place">Place (Click)</button>`)+
 				`<button class="bbAct" data-go="basebuild-toggle">Done</button>`
 		}
 	}
 	const damagedBldg=game.findDamagedBuilding?.(5.8)
 	let tipText=''
-	if(game.buildPiece==='remove')tipText='REMOVE MODE  ·  Move near a placed piece and Click or tap Remove Piece (50% refund)  ·  Esc to exit'
-	else if(game.buildPiece)tipText='BASE BUILD MODE  ·  Hold Q / E to rotate smoothly  ·  Click or tap Place to build  ·  C or Esc to exit'
+	if(game.buildPiece==='remove')tipText='REMOVE MODE  ·  Move near a placed piece and Click or tap Remove Piece (100% refund)  ·  Esc to exit'
+	else if(game.buildPiece)tipText=`BASE BUILD MODE  ·  Hold ${keyLabel(getKey('buildRotL'))} / ${keyLabel(getKey('buildRotR'))} to rotate  ·  Click or press ${keyLabel(getKey('buildPlace'))} to place  ·  ${keyLabel(getKey('buildToggle'))} or Esc to exit`
 	else if(damagedBldg)tipText=`Press ${keyPrompt('keyboard-r','xbox-y')} to repair ${damagedBldg.label||basePieces.find(b=>b.key===damagedBldg.key)?.name||'Structure'} (FREE)`
 	else if(p.onFoot&&p.hasMech){
 		if(p.hp<p.max)tipText=`Stand beside your mech and press ${keyPrompt('keyboard-r','xbox-y')} to repair it (Metal + Wires + Wood)`

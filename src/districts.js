@@ -2,7 +2,7 @@ import {Group} from 'three'
 import {PI,group,box,ball,cyl,rod,bake,shadow,label,random} from './model.js'
 import {salvaged} from './salvage.js'
 import {shop,bush,lamp} from './props.js'
-import {cities,estates,inRoad,piers,elevation,waterline} from './geography.js'
+import {cities,estates,inRoad,roads,piers,elevation,waterline} from './geography.js'
 
 const iron=0x414449,cream=0xede1bb,glass=0x305363,wood=0x905638,ochre=0xeaa02e
 const paint=[0xa74b36,0x3c737c,0xd79838,0x687e58,0x5a6680]
@@ -130,11 +130,29 @@ export function settlements(scene,add,valid,makeDestructible,towns){
 	const homes=paint.map((_,i)=>cottage(groupCache,i))
 	const stores=paint.map((c,i)=>shop(groupCache,c,paint[(i+1)%5],5.25+i*.64))
 	const towers=paint.map((c,i)=>shop(groupCache,c,paint[(i+2)%5],9+i*1.73))
+	function nearestRoad(x,z){
+		let bestD=Infinity,toX=0,toZ=1
+		for(const s of roads){
+			const t=Math.max(0,Math.min(1,((x-s[0])*s[5]+(z-s[1])*s[6])*s[7]))
+			const px=s[0]+t*s[5],pz=s[1]+t*s[6]
+			const d=Math.hypot(px-x,pz-z)-s[4]*.5
+			if(d<bestD){bestD=d;toX=px-x;toZ=pz-z}
+		}
+		return {dist:bestD,angle:Math.atan2(toX,toZ)}
+	}
 	function lot(proto,x,z,a,h,r,kind){
-		if(inRoad(x,z,r+.15)||!valid(x,z,r+.42,kind==='harbor'?6:12))return
+		// Use diagonal corner clearance (r * 1.42) on curved suburban/town/metro roads so buildings never overlap curves.
+		const roadPad=kind==='city'?r+.45:r*1.42+.35
+		if(inRoad(x,z,roadPad)||!valid(x,z,r+.42,kind==='harbor'?6:12))return
 		const y=elevation(x,z)
 		if([r,-r].some(d=>Math.abs(y-elevation(x+d,z))>.15||Math.abs(y-elevation(x,z+d))>.15))return
-		const o=add(proto.clone(),x,z,r,a,true,h)
+		let rot=a
+		if(kind==='suburb'||kind==='town'){
+			const nr=nearestRoad(x,z)
+			if(nr.dist>17)return
+			rot=nr.angle
+		}
+		const o=add(proto.clone(),x,z,r,rot,true,h)
 		o.district=kind
 	}
 	// Broad downtown blocks with alleys, step down from offices to shopfronts.
@@ -171,6 +189,24 @@ export function settlements(scene,add,valid,makeDestructible,towns){
 		if(suburb)for(const off of [-24,-12,0,12,24])for(const s of [-1,1]){
 			lot(homes[Math.floor(rng(0,5))],town.x+off,town.z+s*46,s===1?PI:0,4.8,3.6,'suburb')
 			for(const w of [25,46])lot(homes[Math.floor(rng(0,5))],town.x+s*w,town.z+off,-s*PI/2,4.8,3.6,'suburb')
+		}
+		// Streetlamps lining the main road through every town & suburb hub.
+		for(const off of [-26,-10,10,26])for(const side of [-1,1]){
+			const lx=town.x+off,lz=town.z+side*6.1
+			if(inRoad(lx,lz,.2)||!valid(lx,lz,1.2,8))continue
+			const nr=nearestRoad(lx,lz)
+			if(nr.dist>4.5)continue
+			makeDestructible(add(lamp(scene,0,0),lx,lz,.42,nr.angle,false,4.2),'lamp',20,{top:3.8})
+		}
+	}
+	// Streetlamps along outer city streets.
+	for(const [cx,cz] of cities){
+		for(const off of [-32,-14,14,32])for(const side of [-1,1]){
+			const lx=cx+off,lz=cz+side*6.1
+			if(!inRoad(lx,lz,.2)&&valid(lx,lz,1.2,10)){
+				const nr=nearestRoad(lx,lz)
+				if(nr.dist<=4.5)makeDestructible(add(lamp(scene,0,0),lx,lz,.42,nr.angle,false,4.2),'lamp',20,{top:3.8})
+			}
 		}
 	}
 	for(const [x,z] of [[-333,10],[-322,11],[-300,11],[-289,11],[-326,41],[-298,41]]){
@@ -236,7 +272,7 @@ export function settlements(scene,add,valid,makeDestructible,towns){
 	bake(edge)
 	add(edge,531.4,40).district='port'
 	for(const z of [26,54])add(crane(scene),526,z,3,0,true,13).district='port'
-	for(const [i,z] of [13,29,52,68].entries())add(warehouse(scene,i),466,z,5.2,PI/2,true,6.1).district='port'
+	for(const [i,z] of [13,29,52,68].entries())if(!inRoad(466,z,6.5))add(warehouse(scene,i),466,z,5.2,PI/2,true,6.1).district='port'
 	for(const x of [493,504,515])for(const z of [21,29,51,59]){
 		const g=group(scene)
 		const layers=(x+z)%3===0?2:1

@@ -19,6 +19,11 @@ export const HOTKEY_DEFS=[
 	{id:'missiles',label:'Missile Salvo',group:'module',def:'KeyV'},
 	{id:'recall',label:'Return Beacon (Recall)',group:'module',def:'KeyB'},
 	{id:'energy',label:'Energy / Ballistic Mode',group:'module',def:'KeyG'},
+	// Base Building hotkeys
+	{id:'buildToggle',label:'Base Build Menu',group:'build',def:'KeyC'},
+	{id:'buildRotL',label:'Rotate Piece Left',group:'build',def:'KeyQ'},
+	{id:'buildRotR',label:'Rotate Piece Right',group:'build',def:'KeyE'},
+	{id:'buildPlace',label:'Place / Remove Piece',group:'build',def:'Enter'},
 ]
 
 const DEF_BY_ID=Object.fromEntries(HOTKEY_DEFS.map(d=>[d.id,d]))

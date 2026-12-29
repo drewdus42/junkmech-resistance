@@ -2,6 +2,7 @@ import {weather} from './patina.js'
 import * as T from 'three'
 import {water} from './water.js'
 import {TAU,random,texture,mesh} from './model.js'
+import {YARD_DX,YARD_DZ} from './yard.js'
 
 import {extent,cell,coastline,inRoad,beachWidth,cities,shore,lake,lakeRadius,groundY,woodland,routes,districts,forests} from './geography.js'
 export {extent,inland,inRoad,roads} from './geography.js'
@@ -77,8 +78,8 @@ function paint(ctx,width,spots){
 		ctx.lineJoin='round';ctx.strokeStyle='#a29272';ctx.lineWidth=width+2;ctx.stroke()
 	}
 	// Dirt floor inside the home Junkyard compound
-	rect(-28.2,5.9,22.4,22.3,'#8e7255')
-	for(let i=0;i<75;i++)poly(rand(-27.2,-6.6),rand(6.8,27.2),rand(.8,2.6),6,pick(['#785d4455','#a88a684a','#664e3b42']),rand(0,TAU))
+	rect(-28.2+YARD_DX,5.9+YARD_DZ,22.4,22.3,'#8e7255')
+	for(let i=0;i<75;i++)poly(rand(-27.2+YARD_DX,-6.6+YARD_DX),rand(6.8+YARD_DZ,27.2+YARD_DZ),rand(.8,2.6),6,pick(['#785d4455','#a88a684a','#664e3b42']),rand(0,TAU))
 
 	for(let i=0;i<spots.length;i+=2){
 		const o=spots[i]

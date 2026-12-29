@@ -21,8 +21,8 @@ export const DAY_LEN=600, NIGHT_LEN=300, CYCLE_LEN=900
 
 // Placeable base defense pieces: built in the world with salvaged resources, repaired for FREE.
 export const basePieces=[
-	{key:'barrier',name:'Scrap Barrier',desc:'Heavy steel barricade · 220 HP · blocks aliens',cost:{metal:6,wood:6},hp:220,r:1.55},
-	{key:'gate',name:'Auto Gate',desc:'Sliding defense gate · 200 HP · opens for players, blocks aliens',cost:{metal:10,wires:4},hp:200,r:1.75},
+	{key:'barrier',name:'Scrap Barrier',desc:'Wide steel barricade · 220 HP · blocks aliens',cost:{metal:6,wood:6},hp:220,r:3.0,halfW:3.0,halfD:.45},
+	{key:'gate',name:'Auto Gate',desc:'Large sliding gate · 200 HP · opens for players, blocks aliens',cost:{metal:10,wires:4},hp:200,r:2.6},
 	{key:'turret',name:'Auto Turret',desc:'360° automated defense turret · 150 HP · fires at aliens within 18 m',cost:{metal:14,wires:8,battery:4},hp:150,r:1.05}
 ]
 
@@ -144,7 +144,7 @@ export const parts={
 		{name:'Reverse-joint',cost:{},desc:'Lumbering heavy stride · 20% shorter boost cooldown',speed:.74,cooldown:.8,damage:1,ram:18,cap:0},
 		{name:'Quadruped',cost:{metal:18,wood:8,wires:8,battery:5},desc:'Fast wheel-strut walker (+20% speed)',speed:1.2,cooldown:1,damage:1,ram:20,cap:2},
 		{name:'Tank tracks',cost:{metal:38,wires:12,battery:9},desc:'24% less damage, double ram power, +20 cargo',speed:.8,cooldown:1,damage:.76,ram:38,cap:20},
-		{name:'Multi-leg crawler',cost:{metal:28,wires:14,battery:8},desc:'+10% speed, 15% less damage taken & climbs buildings',speed:1.1,cooldown:.92,damage:.85,ram:26,cap:4},
+		{name:'Multi-leg crawler',cost:{metal:28,wires:14,battery:8},desc:'+10% speed and 15% less damage taken',speed:1.1,cooldown:.92,damage:.85,ram:26,cap:4},
 		{name:'Hover legs',cost:{metal:40,wires:22,glass:14,battery:12},desc:'Anti-grav hover skirt · +25% speed, glides and +2 cargo',speed:1.25,cooldown:.9,damage:.9,ram:22,cap:2,hover:true}
 	],
 	chassis:[
@@ -745,8 +745,8 @@ export function simulation(map,emit=()=>{}){
 	}
 
 	function spawn(x,z,k,base=null){
-		// Starter city around the Junkyard is a no-ranged-alien zone: random Wardens (k=0) / Harriers (k=1) become Hounds.
-		if(!base&&k<2&&Math.hypot(x,z)<STARTER_CITY_RADIUS)k=3
+		// Starter zone around the Junkyard is a no-ranged-alien zone: random Wardens (k=0) / Harriers (k=1) become Hounds.
+		if(!base&&k<2&&distance(home,{x,z})<STARTER_CITY_RADIUS)k=3
 		// Give a fresh frame room to collect a radio and armor before the first heavy.
 		if(!base&&k===2&&distance(home,{x,z})<36)k=3
 
@@ -980,8 +980,6 @@ export function simulation(map,emit=()=>{}){
 			u[axis]+=change
 			for(const o of nearby){
 				if(o.dead||!overlap(o,u,u.r))continue
-				// Multi-leg crawler (legs === 3) can crawl right up the sides of buildings and walk onto rooftops!
-				if(u===p&&!p.onFoot&&p.legs===3&&o.rect&&(o.top||0)>=2.6&&!o.yardWall&&!o.gate&&!o.base)continue
 				if(u===p&&(p.dash>0||p.legs===2)&&o.hp&&!o.base&&o.hp<=34){
 					damage(o,40)
 					if(o.dead)continue
@@ -1002,10 +1000,25 @@ export function simulation(map,emit=()=>{}){
 		for(const d of defenses){
 			if(d.dead)continue
 			if(d.key==='gate'&&(u===p||u.isPeer||u.site||u.state==='follow'))continue
-			const dx=u.x-d.x,dz=u.z-d.z,min=d.r+u.r
-			if(dx*dx+dz*dz<min*min){
-				const f=min/(Math.hypot(dx,dz)||1)
-				u.x=d.x+dx*f;u.z=d.z+dz*f
+			const dx=u.x-d.x,dz=u.z-d.z
+			if(d.key==='barrier'){
+				const c=Math.cos(-(d.rot||0)),s=Math.sin(-(d.rot||0))
+				const lx=dx*c-dz*s,lz=dx*s+dz*c
+				const hw=3.0+u.r,hd=.45+u.r
+				if(Math.abs(lx)<hw&&Math.abs(lz)<hd){
+					const ox=hw-Math.abs(lx),oz=hd-Math.abs(lz)
+					let nlx=lx,nlz=lz
+					if(ox<oz)nlx=Math.sign(lx||1)*hw
+					else nlz=Math.sign(lz||1)*hd
+					const c2=Math.cos(d.rot||0),s2=Math.sin(d.rot||0)
+					u.x=d.x+nlx*c2-nlz*s2;u.z=d.z+nlx*s2+nlz*c2
+				}
+			}else{
+				const min=d.r+u.r
+				if(dx*dx+dz*dz<min*min){
+					const f=min/(Math.hypot(dx,dz)||1)
+					u.x=d.x+dx*f;u.z=d.z+dz*f
+				}
 			}
 		}
 		if(inland(u.x,u.z)<u.r+.116){u.x=oldX;u.z=oldZ}
@@ -1946,6 +1959,39 @@ export function simulation(map,emit=()=>{}){
 		return true
 	}
 
+	function findRemovableDefense(maxDist=8.5){
+		let best=null,bestD=maxDist
+		for(const d of defenses){
+			if(d.dead)continue
+			const dist=Math.hypot(d.x-p.x,d.z-p.z)
+			if(dist<bestD){bestD=dist;best=d}
+		}
+		return best
+	}
+
+	function removeDefense(id=null,fromRemote=false){
+		const target=id!=null?defenses.find(d=>d.id===id&&!d.dead):findRemovableDefense()
+		if(!target)return false
+		const def=basePieces.find(b=>b.key===target.key)
+		if(!fromRemote&&def){
+			for(const [k,v] of Object.entries(def.cost||{}))p.stash[k]=(p.stash[k]||0)+Math.ceil(v*.5)
+		}
+		if(!fromRemote&&coopRole==='guest'){
+			netSend('buildRemove',{id:target.id})
+			emit('sfx',{kind:'wrench'})
+			notify('Removed '+(def?.name||'Structure')+' (50% refunded)')
+			return true
+		}
+		target.dead=true
+		const idx=defenses.indexOf(target)
+		if(idx>=0)defenses.splice(idx,1)
+		hit(target,0xffbc48,10)
+		emit('sfx',{kind:'wrench',source:target})
+		if(!fromRemote)notify('Removed '+(def?.name||'Structure')+' (50% refunded)')
+		save()
+		return true
+	}
+
 	function findDamagedBuilding(maxDist=5.5){
 		let best=null,bestD=maxDist
 		const check=o=>{
@@ -2346,17 +2392,6 @@ export function simulation(map,emit=()=>{}){
 				}
 			}
 			p.walking=walking
-			// Multi-leg crawler smoothly climbs up onto buildings it overlaps and climbs back down when stepping off.
-			let climbTarget=0
-			if(p.legs===3){
-				for(const o of nearby){
-					if(!o.dead&&o.rect&&(o.top||0)>=2.6&&!o.yardWall&&!o.gate&&!o.base&&overlap(o,p,p.r*.65)){
-						climbTarget=Math.max(climbTarget,Math.max(0,(o.top||4.2)-.4))
-					}
-				}
-			}
-			p.climbY=(p.climbY||0)+(climbTarget-(p.climbY||0))*Math.min(1,dt*8.5)
-			if(Math.abs(p.climbY)<.01&&climbTarget===0)p.climbY=0
 			const stride=sliding?.43:travelled>.00001?1:0
 			p.gait+=(stride-p.gait)*(1-Math.exp(-16*dt))
 
@@ -2661,7 +2696,14 @@ export function simulation(map,emit=()=>{}){
 				}
 			}else if(game.waveActive&&game.night<.25){
 				game.waveActive=false
-				sharedNotify(`Dawn breaks · Night Wave ${game.waveNum} survived!`)
+				// Morning breaks: stop waves and clear remaining night raiders.
+				for(const e of enemies){
+					if(!e.dead&&e.raider){
+						e.dead=true
+						if(e.eid)recentDeadEids.push(e.eid)
+					}
+				}
+				sharedNotify(`Dawn breaks · Night Wave ${game.waveNum} over!`)
 			}
 		}
 		if(!p.dead){
@@ -3006,7 +3048,6 @@ export function simulation(map,emit=()=>{}){
 			shield:Math.round(p.shield),shieldMax:p.shieldMax||0,shieldBreak:+(p.shieldBreak||0).toFixed(1),
 			hp:Math.round(p.hp),max:p.max,fuel:Math.round(p.fuel),
 			turretAim:+(p.turretAim||0).toFixed(2),
-			climbY:+(p.climbY||0).toFixed(2),
 			dead:!!p.dead,onFoot:onFootIntro,hasMech:!!p.hasMech
 		}
 		const loadout={
@@ -3456,9 +3497,12 @@ export function simulation(map,emit=()=>{}){
 	}
 	game.defenses=defenses
 	game.placeDefense=placeDefense
+	game.removeDefense=removeDefense
+	game.findRemovableDefense=findRemovableDefense
 	game.repairNearbyDefense=repairNearbyDefense
 	game.findDamagedBuilding=findDamagedBuilding
 	game.applyRemoteBuild=msg=>{if(coopRole==='host'&&msg?.key)placeDefense(msg.key,msg.x,msg.z,msg.rot||0,true)}
+	game.applyRemoteRemove=msg=>{if(coopRole==='host'&&msg?.id!=null)removeDefense(msg.id,true)}
 	game.applyRemoteRepair=msg=>{
 		if(coopRole!=='host'||!msg)return
 		if(msg.kind==='hq'&&map.workshop)repairNearbyDefense(map.workshop)

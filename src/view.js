@@ -273,26 +273,31 @@ function updateNpcs(game,t,show){
 }
 
 const defenseViews=new Map()
-const buildGhost=hoop(scene,bright(0x63fff0),0,.15,0,1.5,.12,true,28)
-buildGhost.visible=false
-function makeDefenseMesh(key){
+const holoMatOk=new T.MeshBasicMaterial({color:0x63fff0,transparent:true,opacity:.48,depthWrite:false})
+const holoMatBad=new T.MeshBasicMaterial({color:0xff5b4d,transparent:true,opacity:.48,depthWrite:false})
+const removeRing=hoop(scene,bright(0xff5b4d),0,.2,0,1.5,.14,true,28)
+removeRing.visible=false
+let holoView=null,holoKey=''
+function makeDefenseMesh(key,holo=false){
 	const root=group(scene)
 	let head=null,leaves=null
 	if(key==='barrier'){
-		box(root,0x6e7b7e,0,.95,0,3.0,1.9,.55)
-		for(let i=-2;i<=2;i++)box(root,0x8f5536,i*.62,.95,.3,.14,1.86,.14)
-		for(let i=-1;i<=1;i++)box(root,0xf5b52e,i*.85,1.45,.31,.42,.18,.08).rotation.z=.4
-		box(root,0x49403e,0,.22,0,3.15,.44,.75)
+		// 2x wider Scrap Barrier (6.0 m wide)
+		box(root,0x6e7b7e,0,.95,0,6.0,1.9,.6)
+		for(let i=-4;i<=4;i++)box(root,0x8f5536,i*.68,.95,.32,.14,1.86,.14)
+		for(let i=-2;i<=2;i++)box(root,0xf5b52e,i*1.1,1.45,.33,.46,.18,.08).rotation.z=.4
+		box(root,0x49403e,0,.22,0,6.18,.44,.8)
 	}else if(key==='gate'){
+		// 1.5x wider and 1.5x taller Auto Gate
 		for(const s of [-1,1]){
-			box(root,0x473f3d,s*1.7,1.45,0,.32,2.9,.32)
-			cyl(root,bright(0xffb434),s*1.7,3.05,0,.13,.24)
+			box(root,0x473f3d,s*2.55,2.18,0,.44,4.35,.44)
+			cyl(root,bright(0xffb434),s*2.55,4.55,0,.18,.34)
 		}
-		box(root,0x37313d,0,2.78,0,3.6,.24,.28)
+		box(root,0x37313d,0,4.16,0,5.4,.34,.38)
 		leaves=[-1,1].map(s=>{
-			const lf=group(root,s*.82,0,0)
-			box(lf,0x637074,0,1.25,0,1.55,2.2,.14)
-			box(lf,0xf5b52e,0,1.65,.09,1.2,.16,.06)
+			const lf=group(root,s*1.22,0,0)
+			box(lf,0x637074,0,1.88,0,2.34,3.3,.18)
+			box(lf,0xf5b52e,0,2.45,.11,1.8,.22,.08)
 			return lf
 		})
 	}else if(key==='turret'){
@@ -303,6 +308,9 @@ function makeDefenseMesh(key){
 		cyl(head,0x333940,-.22,.02,.78,.08,.95,.08,8).rotation.x=PI/2
 		cyl(head,0x333940,.22,.02,.78,.08,.95,.08,8).rotation.x=PI/2
 		box(head,bright(0x7affd4),0,.16,.46,.32,.14,.1)
+	}
+	if(holo){
+		root.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;o.material=holoMatOk}})
 	}
 	return {root,key,head,leaves}
 }
@@ -323,21 +331,36 @@ function updateDefenses(game,show,t){
 		v.root.rotation.y=d.rot||0
 		if(v.head)v.head.rotation.y=(d.aim||0)-(d.rot||0)
 		if(v.leaves){
-			const slide=(d.open||0)*1.38
-			v.leaves[0].position.x=-.82-slide
-			v.leaves[1].position.x=.82+slide
+			const slide=(d.open||0)*2.08
+			v.leaves[0].position.x=-1.22-slide
+			v.leaves[1].position.x=1.22+slide
 		}
 	}
 	for(const [id,v] of defenseViews.entries()){
 		if(!seen.has(id)){v.root.removeFromParent();defenseViews.delete(id)}
 	}
-	const bp=show&&game.buildPiece&&game.buildPreviewPos?.()
-	buildGhost.visible=!!bp
+	const isRemove=show&&game.buildPiece==='remove'
+	const rmTarget=isRemove?game.findRemovableDefense?.():null
+	removeRing.visible=!!rmTarget
+	if(rmTarget){
+		removeRing.position.set(rmTarget.x,elevation(rmTarget.x,rmTarget.z)+.22,rmTarget.z)
+		const s=1+.06*Math.sin(t*8)
+		removeRing.scale.set((rmTarget.r||1.6)*s,(rmTarget.r||1.6)*s,1)
+	}
+	const bp=show&&game.buildPiece&&game.buildPiece!=='remove'&&game.buildPreviewPos?.()
 	if(bp){
-		buildGhost.position.set(bp.x,elevation(bp.x,bp.z)+.18,bp.z)
-		const s=1+.04*Math.sin(t*7)
-		buildGhost.scale.set(bp.r*s,bp.r*s,1)
-		buildGhost.material=bright(bp.ok?0x7affb2:0xff5b4d)
+		if(!holoView||holoKey!==game.buildPiece){
+			if(holoView)holoView.root.removeFromParent()
+			holoView=makeDefenseMesh(game.buildPiece,true)
+			holoKey=game.buildPiece
+		}
+		holoView.root.visible=true
+		holoView.root.position.set(bp.x,elevation(bp.x,bp.z)+.04,bp.z)
+		holoView.root.rotation.y=bp.rot||0
+		const mat=bp.ok?holoMatOk:holoMatBad
+		holoView.root.traverse(o=>{if(o.isMesh)o.material=mat})
+	}else if(holoView){
+		holoView.root.visible=false
 	}
 }
 
@@ -399,7 +422,7 @@ function updateRemotePeers(game,t,dt,show,radius){
 
 		const onWalk=Math.min(Math.abs(r.rx),Math.abs(r.rz))>4.41&&Math.max(Math.abs(r.rx),Math.abs(r.rz))<15.4&&Math.min(Math.abs(r.rx),Math.abs(r.rz))<7.7
 		const padH=.149*clamp((2.89-distance({x:r.rx,z:r.rz},home))/.33,0,1)
-		const posY=elevation(r.rx,r.rz)+(onWalk?.198:.036+padH)+(r.climbY||0)
+		const posY=elevation(r.rx,r.rz)+(onWalk?.198:.036+padH)
 		v.rig.root.scale.setScalar(.78)
 		v.rig.root.position.set(r.rx,posY,r.rz)
 		v.rig.root.rotation.y=r.rHeading
@@ -764,7 +787,8 @@ function updateUnloadFlows(dt,p,game){
 		}
 		const x=f.sx+(f.tx-f.sx)*u
 		const z=f.sz+(f.tz-f.sz)*u
-		const y=1.95*(1-u)+storageBin.y*u+Math.sin(u*PI)*2.25
+		const baseBinY=elevation(storageBin.x,storageBin.z)
+		const y=(baseBinY+1.95)*(1-u)+(baseBinY+storageBin.y)*u+Math.sin(u*PI)*2.25
 		f.m.position.set(x,y,z)
 		f.m.rotation.x+=dt*f.spinX
 		f.m.rotation.y+=dt*f.spinY
@@ -1136,7 +1160,7 @@ export function render(game,mode,t,dt,preview=0){
 	const heroWalk=outerFoot?p.mechWalk:p.walk
 	const onWalk=run&&Math.min(Math.abs(heroAt.x),Math.abs(heroAt.z))>4.41&&Math.max(Math.abs(heroAt.x),Math.abs(heroAt.z))<15.4&&Math.min(Math.abs(heroAt.x),Math.abs(heroAt.z))<7.7
 	const padHeight=shop?.149:run?.149*clamp((2.89-distance(heroAt,home))/.33,0,1):0
-	const basePosY=elevation(heroAt.x,heroAt.z)+(onWalk?.198:.036+padHeight)+(run&&!outerFoot?(p.climbY||0):0)
+	const basePosY=elevation(heroAt.x,heroAt.z)+(onWalk?.198:.036+padHeight)
 	hero.root.position.set(heroAt.x,basePosY,heroAt.z)
 	hero.root.rotation.y=menu?yaw+.45+.042*Math.sin(t*.72):shop?yaw+.08+(game.previewYaw||0):heroHeading
 	followSlope(hero.root,heroAt.x,heroAt.z,1.25)

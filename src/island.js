@@ -10,7 +10,7 @@ import {salvaged} from './salvage.js'
 import {terrain} from './ground.js'
 import {inRoad,inland,beachWidth,elevation,roads,roadside,woodland,onQuay,routes,forests} from './geography.js'
 import {makeBases,radius as fieldRadius} from './strongholds.js'
-import {createYard,home,storageBin,inYard} from './yard.js'
+import {createYard,home,storageBin,inYard,YARD_DX,YARD_DZ} from './yard.js'
 
 export {home,storageBin}
 export const yaw=.73,sin=Math.sin(yaw),cos=Math.cos(yaw)
@@ -155,20 +155,18 @@ export function island(scene){
 		[14,444,0x7d8a8e,0xc24c3c,6.3],
 		[-14,-444,0xb47252,0xe2a238,5.9]
 	]
-	const isRescueBldg=(x,z)=>rescueSites.some(s=>Math.hypot(s.x-x,s.z-z)<5)
 	for(const [x,z,c,a,h,name] of shops){
-		const ob=add(shop(scene,c,a,h,name),x,z,3.78,x>0?-PI*.5:0,true,h)
-		if(!isRescueBldg(x,z))makeDestructible(ob,'building',220,{top:h+.4})
+		add(shop(scene,c,a,h,name),x,z,3.78,x>0?-PI*.5:0,true,h)
 	}
 
-	// Featured apocalypse landmarks (non-rescue buildings are destructible!)
-	makeDestructible(add(diner(scene),18.9,-11.2,3.95,0,true,4.8),'building',240,{top:5.2})
-	makeDestructible(add(pharmacyLandmark(scene),11.4,-20.2,4.1,-PI*.5,true,4.6),'building',240,{top:5.0})
-	makeDestructible(add(motel(scene),25.2,11.6,4.1,-PI*.5,true,5.2),'building',260,{top:5.6})
-	// Outer-highway diner, pharmacy & motel hubs (rescue rooftops stay solid so stranded survivors stay supported!)
+	// Featured apocalypse landmarks (buildings stay indestructible!)
+	add(diner(scene),18.9,-11.2,3.95,0,true,4.8)
+	add(pharmacyLandmark(scene),11.4,-20.2,4.1,-PI*.5,true,4.6)
+	add(motel(scene),25.2,11.6,4.1,-PI*.5,true,5.2)
+	// Outer-highway diner, pharmacy & motel hubs (gas stations are placed below, one per town area!)
 	add(diner(scene),-172,15,3.95,0,true,4.8)
-	makeDestructible(add(pharmacyLandmark(scene),16,172,4.1,0,true,4.6),'building',240,{top:5.0})
-	makeDestructible(add(motel(scene),-16,-172,4.1,PI*.5,true,5.2),'building',260,{top:5.6})
+	add(pharmacyLandmark(scene),16,172,4.1,0,true,4.6)
+	add(motel(scene),-16,-172,4.1,PI*.5,true,5.2)
 	add(diner(scene),416,-16,3.95,PI,true,4.8)
 
 	// Indestructible houses, bunkers, towers & windmills + scavengeable containers & explosive fuel tanks
@@ -215,8 +213,6 @@ export function island(scene){
 			})
 			// Tanker trailers & oil tanks hold LOTS of Gas (each can = 40 Fuel; tank fills first, overflow goes to inventory).
 			if(pKind==='tank')ob.fuelCans=name==='tanker_trailer_1'?12:name==='OilTank1'?6:4
-		}else{
-			makeDestructible(ob,'building',name==='Bunker1'?300:180,{top:Math.min(6.4,h+.4)})
 		}
 	}
 
@@ -502,11 +498,11 @@ export function island(scene){
 	// Totals match mechBuildCost exactly: metal 10, wood 4, wires 5, glass 3, battery 2.
 	const introPiles=[]
 	const introSpecs=[
-		{x:-19.3,z:19.2,rot:.3,items:['metal','metal','metal','metal','wood','wood']},
-		{x:-9.5,z:22.8,rot:1.1,items:['metal','metal','metal','wires','wires','wires']},
-		{x:-22.6,z:25.2,rot:2.4,items:['metal','metal','metal','glass','glass']},
-		{x:-15,z:24.4,rot:.8,items:['wood','wood','battery','battery']},
-		{x:-9.3,z:15.5,rot:1.9,items:['wires','wires','glass']}
+		{x:-19.3+YARD_DX,z:19.2+YARD_DZ,rot:.3,items:['metal','metal','metal','metal','wood','wood']},
+		{x:-9.5+YARD_DX,z:22.8+YARD_DZ,rot:1.1,items:['metal','metal','metal','wires','wires','wires']},
+		{x:-22.6+YARD_DX,z:25.2+YARD_DZ,rot:2.4,items:['metal','metal','metal','glass','glass']},
+		{x:-15+YARD_DX,z:24.4+YARD_DZ,rot:.8,items:['wood','wood','battery','battery']},
+		{x:-9.3+YARD_DX,z:15.5+YARD_DZ,rot:1.9,items:['wires','wires','glass']}
 	]
 	introSpecs.forEach((spec,i)=>{
 		const m=junkHeaps[i%junkHeaps.length].clone()

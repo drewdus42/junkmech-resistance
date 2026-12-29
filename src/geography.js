@@ -130,6 +130,12 @@ function rawHeight(x,z){
 		if(Math.abs(x-a)>36||Math.abs(z-b)>36)continue
 		h=mix(level,h,smooth((Math.hypot(x-a,z-b)-12)/24))
 	}
+	// Level pad for the Junkyard compound along the south side of the road between Glenview and Sycamore.
+	if(Math.abs(x-106)<=38&&Math.abs(z-174)<=38){
+		const yd=Math.hypot(x-106,z-174)
+		if(yd<=20)return 10
+		h=mix(10,h,smooth((yd-20)/18))
+	}
 	return h
 }
 // Small level foundations for isolated buildings, independent of terrain LOD.

@@ -1,5 +1,5 @@
 import {simulation,basePieces,materials,saved,clearSave} from './survival.js'
-import {world} from './island.js'
+import {world,home} from './island.js'
 import {map,render,effect,aimAngle,gunMuzzle,canvas} from './view.js'
 import {screen,message,hud,dialog,hideDialog,atlasClientToWorld,drawMap,getMapView,resetMapView,panMapByPixels,zoomMapAtClient,panMapWorld} from './interface.js'
 import {sfx,unlockAudio,toggleSound,updateAudio,backgroundAudio,setAudioSetting,resetAudioSettings} from './audio.js'
@@ -49,8 +49,8 @@ game.buildPreviewPos=()=>{
 	const def=basePieces.find(b=>b.key===game.buildPiece)
 	if(!def)return null
 	const ang=p.yaw||0
-	const bx=p.x+Math.sin(ang)*4.4,bz=p.z+Math.cos(ang)*4.4
-	const ok=!(game.defenses||[]).some(d=>!d.dead&&Math.hypot(d.x-bx,d.z-bz)<d.r+def.r-.35)&&Math.hypot(bx+14,bz-17.5)>=3.6
+	const bx=p.x+Math.sin(ang)*5.2,bz=p.z+Math.cos(ang)*5.2
+	const ok=!(game.defenses||[]).some(d=>!d.dead&&Math.hypot(d.x-bx,d.z-bz)<d.r+def.r-.35)&&Math.hypot(bx-home.x,bz-home.z)>=3.6
 	return {x:bx,z:bz,rot:game.buildRot,r:def.r,ok}
 }
 const coop=createCoop(game,{
@@ -520,10 +520,12 @@ function go(action){
 		const bp=game.buildPreviewPos()
 		if(bp)game.placeDefense(game.buildPiece,bp.x,bp.z,game.buildRot)
 	}
+	else if(action==='basebuild-remove'&&mode==='play'){
+		game.removeDefense()
+	}
 	else if(action==='respawn'){sfx('repair');game.respawn();change('play')}
 	else if(action==='use'&&mode==='play'){
-		if(game.buildPiece){const bp=game.buildPreviewPos();if(bp)game.placeDefense(game.buildPiece,bp.x,bp.z,game.buildRot)}
-		else game.interact()
+		if(!game.buildPiece)game.interact()
 	}
 	else if(action==='repair'&&mode==='play')game.repair()
 	else if(action==='mech-exit'&&mode==='play'){game.exitMech()}
@@ -854,7 +856,7 @@ addEventListener('keydown',e=>{
 	if(mode!=='play')return
 	keys.add(k)
 	if(k==='KeyC'&&p.hasMech){go('basebuild-toggle');return}
-	if(k==='KeyQ'&&game.buildPiece){go('basebuild-rot');return}
+	if(game.buildPiece&&(k==='KeyQ'||k==='KeyE'))return
 	if(matchesKey('boost',k))go('boost')
 	if(matchesKey('use',k))go('use')
 	if(matchesKey('repair',k))go('repair')
@@ -962,7 +964,15 @@ function frame(now){
 	if(mode==='play'||liveCoop){
 		let input={dx:0,dz:0,aim:null,fire:false,sprint:false}
 		if(mode==='play'){
-			let fire=mouse.down||mouse.tap
+			if(game.buildPiece&&game.buildPiece!=='remove'){
+				if(keys.has('KeyQ'))game.buildRot=(game.buildRot||0)+2.2*dt
+				if(keys.has('KeyE'))game.buildRot=(game.buildRot||0)-2.2*dt
+			}
+			let fire=!game.buildPiece&&(mouse.down||mouse.tap)
+			if(game.buildPiece&&mouse.tap){
+				if(game.buildPiece==='remove')go('basebuild-remove')
+				else go('basebuild-place')
+			}
 			let aim=null
 			// Keyboard Sprint or gamepad = sprint. Left stick: inner ring walks, outer ring sprints.
 			let sprint=!!keyDownFor('sprint')||(moveStick&&moveStick.mag>=STICK_STAGE2)

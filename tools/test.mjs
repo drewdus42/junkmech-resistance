@@ -367,9 +367,8 @@ key('Space');step();assert(p.cool>1,'Space boosts once Boost thrusters are equip
 key('KeyM');screen('map');key('Escape');step();screen('play')
 console.log('PASS  Hydraulic punches, slow leg-turn lerp, lumbering arm swing, halved gas burn and boost')
 
-// 5. Indestructible rocks vs destructible buildings & trees + 4.2s car scavenge!
-assert(!game.map.destructibles.some(o=>o.propKind==='rock'),'rocks must NOT be destructible')
-assert(game.map.destructibles.some(o=>o.propKind==='building'),'non-rescue buildings are now destructible')
+// 5. Indestructible rocks & buildings vs destructible trees + 4.2s car scavenge!
+assert(!game.map.destructibles.some(o=>o.propKind==='rock'||o.propKind==='building'),'rocks and buildings must NOT be destructible')
 const carWreck=game.map.scrap.find(o=>!o.dead&&o.propKind==='car'&&Math.hypot(o.x-start.x,o.z-start.z)>10)
 const pileWreck=game.map.scrap.find(o=>!o.dead&&o.propKind==='appliance'&&Math.hypot(o.x-start.x,o.z-start.z)>10)
 assert.equal(carWreck.scavengeTime,4.2,'vehicles must take 2x longer (4.2 s) to scavenge')
@@ -953,7 +952,7 @@ for(const site of sites){
 	resSim.tick(.03,{})
 	assert.equal(npc.state,'saved','reaching the Junkyard saves the survivor')
 	assert(rp.rescued.includes(site.key))
-	assert(npc.x>-29&&npc.x<-5&&npc.z>5&&npc.z<29,'saved survivor '+site.key+' stays standing inside the Junkyard')
+	assert(Math.abs(npc.x-homePos.x)<15&&Math.abs(npc.z-homePos.z)<15,'saved survivor '+site.key+' stays standing inside the Junkyard')
 }
 // Saved survivors remain in the Junkyard at separate spots around the pad (they no longer vanish).
 for(const n of resSim.npcs){
@@ -1035,7 +1034,8 @@ for(const key of ['weapons','engineer','scientist']){
 }
 
 // 7c. Auto sliding gate: opens for the mech, closes behind, collider blocks when shut
-Object.assign(p,{dead:false,iframes:1e9,x:-4.6,z:17,fuel:100});p.hp=p.max
+const gc=game.map.gate.collider
+Object.assign(p,{dead:false,iframes:1e9,x:gc.x+1.4,z:gc.z,fuel:100});p.hp=p.max
 step(32)
 assert(game.map.gate.open>.5,'Junkyard gate slides open automatically for the approaching mech')
 assert.equal(game.map.gate.collider.dead,true,'open gate collider lets the mech pass')
@@ -1112,15 +1112,14 @@ console.log('PASS  Aliens no longer drop crystals or show crystal-drop infusions
 
 // 7f. Starter-zone alien restriction, gate lamp, on-foot world, repair economy, crystal modules & map marker rules.
 {
-	// --- Starter city around the Junkyard has no ranged aliens (Wardens k=0 / Harriers k=1) ---
-	const rangedInStarter=game.enemies.filter(e=>(e.k===0||e.k===1)&&Math.hypot(e.x,e.z)<140)
-	assert.equal(rangedInStarter.length,0,'no shooting aliens (Wardens/Harriers) exist inside the starter city area around the Junkyard')
+	// --- Starter zone around the Junkyard has no ranged aliens (Wardens k=0 / Harriers k=1) ---
+	const rangedInStarter=game.enemies.filter(e=>!e.site&&(e.k===0||e.k===1)&&Math.hypot(e.x-homePos.x,e.z-homePos.z)<140)
+	assert.equal(rangedInStarter.length,0,'no shooting aliens (Wardens/Harriers) exist inside the starter zone around the Junkyard')
 	assert(game.enemies.some(e=>e.k===0||e.k===1),'shooting aliens still exist elsewhere on the island')
-	assert(game.enemies.some(e=>e.k>=2&&Math.hypot(e.x,e.z)<140),'starter city still has melee aliens')
-	// --- Streetlamp moved out of the Junkyard gateway ---
-	const gateLamps=game.map.destructibles.filter(o=>o.propKind==='lamp'&&o.x>-7.6&&o.x<-4&&o.z>12.8&&o.z<21.2)
+	assert(game.enemies.some(e=>e.k>=2&&Math.hypot(e.x-homePos.x,e.z-homePos.z)<140),'starter zone still has melee aliens')
+	// --- No streetlamp blocks the Junkyard gate ---
+	const gateLamps=game.map.destructibles.filter(o=>o.propKind==='lamp'&&Math.hypot(o.x-game.map.gate.collider.x,o.z-game.map.gate.collider.z)<4.5)
 	assert.equal(gateLamps.length,0,'no streetlamp blocks the Junkyard gate')
-	assert(game.map.destructibles.some(o=>o.propKind==='lamp'&&Math.abs(o.x-(-4.9))<.2&&Math.abs(o.z-26.6)<.2),'the blocking lamp was relocated beside the yard fence')
 
 	const flatMap=()=>({structures:[],scrap:[],destructibles:[],blocks:[],bases:[],rescueSites:[],introPiles:[],stepFlashes(){},destroyProp(){},respawnScrap(){}})
 	// --- Exit / enter, on-foot pistol, shared inventory scavenging, damage on foot ---
@@ -1305,7 +1304,7 @@ console.log('PASS  Aliens no longer drop crystals or show crystal-drop infusions
 	msim.map.scrap.push({x:5,z:5,dead:false},{x:6,z:6,dead:false},{x:7,z:7,dead:true},{x:307,z:7,dead:false})
 	msim.enemies.push({eid:9999,dead:false,x:30,z:30,k:0,tier:0,elite:false,speed:0,r:.6,damage:8,hp:100,max:100,yaw:0,t:0,reload:9,flash:0,stun:99})
 	msim.enemies.push({eid:9998,dead:false,x:307,z:-20,k:0,tier:0,elite:false,speed:0,r:.6,damage:8,hp:100,max:100,yaw:0,t:0,reload:9,flash:0,stun:99})
-	Object.assign(mp,{onFoot:true,hasMech:true,mechX:7,mechZ:7,heading:0,yaw:0})
+	Object.assign(mp,{x:7,z:7,onFoot:true,hasMech:true,mechX:7,mechZ:7,heading:0,yaw:0})
 	const drawMapFn=globalThis.mapDebug.drawMap
 	const renderMap=(full=true,size=1000)=>{
 		const ops=[]
@@ -1340,7 +1339,7 @@ console.log('PASS  Aliens no longer drop crystals or show crystal-drop infusions
 	msim.tick(.02,{})
 	msim.map.scrap.at(-1).x=187;msim.enemies.at(-1).x=187
 	assert.equal(msim.detectionRadius(),270,'Xeno scanner + Long-range radar extend detection to 270 m (100 + 50 + 120)')
-	Object.assign(mp,{onFoot:true,hasMech:true,mechX:7,mechZ:7,heading:0,yaw:0})
+	Object.assign(mp,{x:7,z:7,onFoot:true,hasMech:true,mechX:7,mechZ:7,heading:0,yaw:0})
 	m=renderMap()
 	assert.equal(yellowFills(m),3,'with Long-range radar the far scrap at 180 m now appears as a yellow dot')
 	assert.equal(purpleFills(m),2,'with Long-range radar the far alien at ~300 m now appears as a purple dot')
@@ -1886,8 +1885,8 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 	const trees=game.map.destructibles.filter(o=>o.propKind==='tree')
 	assert(trees.length>=4500&&trees.some(o=>o.m.scale.x>2.4)&&trees.some(o=>o.m.scale.x<.75))
 	for(const o of game.map.scrap){
-		if(o.propKind==='car')assert(inRoad(o.x,o.z,6)||Math.hypot(o.x,o.z)<42,'vehicles follow roads')
-		if(o.scavengeLabel==='Scrap pile')assert(inRoad(o.x,o.z,22),'piles stay near streets')
+		if(o.propKind==='car')assert(inRoad(o.x,o.z,6)||Math.hypot(o.x,o.z)<42||Math.hypot(o.x-homePos.x,o.z-homePos.z)<20,'vehicles follow roads')
+		if(o.scavengeLabel==='Scrap pile')assert(inRoad(o.x,o.z,22)||Math.hypot(o.x-homePos.x,o.z-homePos.z)<20,'piles stay near streets or inside the Junkyard')
 	}
 	let area=0
 	for(let z=-650;z<=650;z+=5)for(let x=-650;x<=650;x+=5)if(shore(x,z)>0)area+=25

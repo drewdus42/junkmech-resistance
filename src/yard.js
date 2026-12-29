@@ -1,19 +1,24 @@
 import {PI,TAU,group,box,bake,shadow,hoop,bright,label,rod,cyl,glow,clamp} from './model.js'
 import {garage,drum,tire} from './props.js'
 import {salvaged} from './salvage.js'
+import {elevation} from './geography.js'
 
-export const home={x:-14,z:17.5}
+// Junkyard sits on the south side of the highway halfway between Glenview and Sycamore.
+export const YARD_DX=123, YARD_DZ=157
+export const home={x:-14+YARD_DX,z:17.5+YARD_DZ}
 // Open-top salvage storage container right next to the yellow workshop pad where unloaded resources fly in!
-export const storageBin={x:-18.4,y:1.55,z:16.2}
-export const inYard=(x,z)=>x<-5&&x>-29&&z>5&&z<29
+export const storageBin={x:-18.4+YARD_DX,y:1.55,z:16.2+YARD_DZ}
+export const inYard=(x,z)=>x<-5+YARD_DX&&x>-29+YARD_DX&&z>5+YARD_DZ&&z<29+YARD_DZ
 
 export function createYard(scene,add,blocks,cars,debris){
-	const workshop=add(garage(scene),-14,10.45,3.89,0,true,5.08)
+	const baseY=elevation(home.x,home.z)
+	const workshop=add(garage(scene),-14+YARD_DX,10.45+YARD_DZ,3.89,0,true,5.08)
 	workshop.yardHQ=true;workshop.hp=600;workshop.max=600;workshop.dead=false;workshop.top=5.5;workshop.label='Junkyard HQ'
 	const yard=group(scene)
 	const yardWalls=[]
 	function fence(x,z,length,vertical=false){
-		const f=group(scene,x,0,z)
+		const wx=x+YARD_DX,wz=z+YARD_DZ
+		const f=group(scene,wx,elevation(wx,wz),wz)
 		if(vertical)f.rotation.y=PI/2
 		for(let i=0;i<length*2;i++){
 			const j=i*.5-length*.5+.25
@@ -24,13 +29,13 @@ export function createYard(scene,add,blocks,cars,debris){
 		}
 		box(f,0x704630,0,.5,-.12,length,.14,.16)
 		bake(f)
-		const w={x,z,r:vertical?.24:length*.5,rz:vertical?length*.5:.24,rect:true,m:f,yardWall:true,hp:180,max:180,dead:false,top:2.2,label:'Junkyard Wall'}
+		const w={x:wx,z:wz,r:vertical?.24:length*.5,rz:vertical?length*.5:.24,rect:true,m:f,yardWall:true,hp:180,max:180,dead:false,top:2.2,label:'Junkyard Wall'}
 		blocks.push(w)
 		yardWalls.push(w)
 	}
 	fence(-17,6.03,22)
 	fence(-28,17,22,true)
-	// Fully enclosed perimeter: the automatic double gate at x=-6, z=14..20 is the ONLY way in or out!
+	// Fully enclosed perimeter: the automatic double gate is the ONLY way in or out!
 	fence(-23,28,10);fence(-15,28,6);fence(-9,28,6)
 	fence(-6,10,8,true);fence(-6,24,8,true)
 
@@ -45,7 +50,8 @@ export function createYard(scene,add,blocks,cars,debris){
 	label(sign,'JUNKYARD',0,0,.17,6.57,.87,'#2c3338','#ffcc58')
 	label(sign,'EXIT',0,0,-.17,3.01,.87,'#2c3338','#ffcc58').rotation.y=PI
 
-	// Auto-sliding double gate leaves (closed they meet at z=17, open they slide onto the fence line).
+	// Auto-sliding double gate leaves (closed they meet at gateZ, open they slide onto the fence line).
+	const gateX=-6+YARD_DX,gateZ=17+YARD_DZ
 	const gateGroup=group(yard,-6,0,0)
 	const gateLeaves=[-1,1].map(side=>{
 		const leaf=group(gateGroup,0,0,17+side*1.5)
@@ -57,20 +63,17 @@ export function createYard(scene,add,blocks,cars,debris){
 		bake(leaf)
 		return leaf
 	})
-	const gateBlock={x:-6,z:17,r:.26,rz:3.02,rect:true,gate:true,dead:false}
+	const gateBlock={x:gateX,z:gateZ,r:.26,rz:3.02,rect:true,gate:true,dead:false}
 	blocks.push(gateBlock)
 	const gate={open:0,leaves:gateLeaves,collider:gateBlock}
 	function updateGate(player,dt,npcs,peers){
-		// The gate opens for the mech, for a survivor who has stepped out of their mech, and for followers/partners.
-		// During the pre-mech Junkyard intro (on foot with no mech yet) it stays sealed.
 		const canOpen=o=>o&&(!o.onFoot||!!o.hasMech||!!o.hasBuiltMech)
-		const nearGate=o=>canOpen(o)&&Math.hypot(o.x+6,o.z-17)<4.9
-		const inDoor=o=>o&&Math.abs(o.x+6)<1.7&&Math.abs(o.z-17)<3.95
+		const nearGate=o=>canOpen(o)&&Math.hypot(o.x-gateX,o.z-gateZ)<4.9
+		const inDoor=o=>o&&Math.abs(o.x-gateX)<1.7&&Math.abs(o.z-gateZ)<3.95
 		let want=nearGate(player)
 		if(!want&&peers)for(const r of peers.values())if(nearGate(r)||inDoor(r)){want=true;break}
 		const allowed=canOpen(player)||(peers&&peers.size>0)
-		if(!want&&allowed&&npcs)for(const n of npcs)if(n.state==='follow'&&Math.hypot(n.x+6,n.z-17)<5.3){want=true;break}
-		// Never close on anything standing in the gateway.
+		if(!want&&allowed&&npcs)for(const n of npcs)if(n.state==='follow'&&Math.hypot(n.x-gateX,n.z-gateZ)<5.3){want=true;break}
 		if(!want&&allowed){
 			if((canOpen(player)&&inDoor(player))||(npcs&&npcs.some(n=>n.state==='follow'&&inDoor(n))))want=true
 		}
@@ -94,8 +97,8 @@ export function createYard(scene,add,blocks,cars,debris){
 	bake(yard)
 
 	// Dedicated open-top Storage Container right beside the yellow pad for unloaded resources!
-	salvaged(yard,'ShippingContainer2',storageBin.x,0,storageBin.z,.62,0)
-	label(yard,'STORAGE',storageBin.x+.86,1.1,storageBin.z,1.9,.42,'#2c353a','#ffd666').rotation.y=PI/2
+	salvaged(yard,'ShippingContainer2',-18.4,0,16.2,.62,0)
+	label(yard,'STORAGE',-18.4+.86,1.1,16.2,1.9,.42,'#2c353a','#ffd666').rotation.y=PI/2
 	salvaged(yard,'ShippingContainer1',-25.4,0,22.2,.82,PI/2)
 	salvaged(yard,'ImprovisedWindmill1',-25.6,0,26.2,.52,.4)
 	salvaged(yard,'pallet_cluster_1',-8.2,0,11.4,.95,.3)
@@ -112,17 +115,20 @@ export function createYard(scene,add,blocks,cars,debris){
 		drum(yard,-7.6,22.2+i*1.05,i%2===1)
 	}
 	for(let i=0;i<2;i++){
-		const x=-25.1,z=9.8+i*5.8
+		const x=-25.1+YARD_DX,z=9.8+i*5.8+YARD_DZ
 		add(cars[i].clone(),x,z,1.56,.08+i*.12)
-		add(cars[3-i].clone(),x,z,0,.04-i*.08).m.position.y=1.42
+		add(cars[3-i].clone(),x,z,0,.04-i*.08).m.position.y=elevation(x,z)+1.42
 	}
 
-	add(yard,0,0).yard=true
-	for(const [x,z,r] of [[-22,11.4,1.15],[storageBin.x,storageBin.z,1.45],[-8.3,9.6,1.25],[-25.4,22.2,2.1]])blocks.push({x,z,r})
-	for(const [x,z] of [[-19.3,19.2],[-9.5,22.8],[-22.6,25.2]])debris(x,z,false,.37)
-	debris(-15,24.4,true,1.41)
+	yard.position.set(YARD_DX,baseY,YARD_DZ)
+	const yardObj=add(yard,YARD_DX,YARD_DZ)
+	yardObj.yard=true
+	yard.position.set(YARD_DX,baseY,YARD_DZ)
+	for(const [x,z,r] of [[-22+YARD_DX,11.4+YARD_DZ,1.15],[storageBin.x,storageBin.z,1.45],[-8.3+YARD_DX,9.6+YARD_DZ,1.25],[-25.4+YARD_DX,22.2+YARD_DZ,2.1]])blocks.push({x,z,r})
+	for(const [x,z] of [[-19.3+YARD_DX,19.2+YARD_DZ],[-9.5+YARD_DX,22.8+YARD_DZ],[-22.6+YARD_DX,25.2+YARD_DZ]])debris(x,z,false,.37)
+	debris(-15+YARD_DX,24.4+YARD_DZ,true,1.41)
 
-	const pad=group(scene,home.x,.138,home.z)
+	const pad=group(scene,home.x,baseY+.138,home.z)
 	cyl(pad,0x564b46,0,-.068,0,2.74,.125,2.74,24)
 	cyl(pad,0x7d7061,0,-.02,0,2.48,.1,2.48,24)
 	hoop(pad,bright(0xffc93d),0,.062,0,2.31,.063,true,48)

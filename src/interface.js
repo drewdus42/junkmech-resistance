@@ -963,9 +963,6 @@ export function drawMap(canvas,game,full){
 			c.fillStyle='#7b1fa2';c.fill();c.strokeStyle='#f0b3ff';c.lineWidth=7;c.stroke()
 			c.beginPath();c.arc(b.x,b.z,13,0,Math.PI*2)
 			c.fillStyle='#ff7af5';c.fill()
-			// little crossed spire marks so the icon reads as a fortified base
-			c.strokeStyle='#2a1038';c.lineWidth=5
-			c.beginPath();c.moveTo(b.x-18,b.z-18);c.lineTo(b.x+18,b.z+18);c.moveTo(b.x+18,b.z-18);c.lineTo(b.x-18,b.z+18);c.stroke()
 			c.save();c.translate(b.x,b.z);c.rotate(-yaw)
 			c.font='bold 29px Arial, sans-serif';c.textAlign='center';c.textBaseline='middle'
 			c.lineWidth=8;c.strokeStyle='rgba(18,8,28,.92)';c.strokeText(b.name,0,-57)
@@ -1248,12 +1245,17 @@ export function hud(game,flash,coop){
 			bbBar.innerHTML=basePieces.map(bp=>{
 				const costStr=Object.entries(bp.cost).map(([k,n])=>`${n} ${materials[k].name}`).join(', ')
 				return `<button class="bbPick${activeKey===bp.key?' on':''}" data-go="basebuild-pick-${bp.key}"><b>${bp.name}</b><small>${costStr}</small></button>`
-			}).join('')+`<button class="bbAct" data-go="basebuild-rot">Rotate (Q)</button><button class="bbAct place" data-go="basebuild-place">Place (E)</button><button class="bbAct" data-go="basebuild-toggle">Done</button>`
+			}).join('')+`<button class="bbPick${activeKey==='remove'?' on':''}" data-go="basebuild-pick-remove"><b>Remove</b><small>50% refund</small></button>`+
+				(activeKey==='remove'
+					?`<button class="bbAct place" data-go="basebuild-remove">Remove Piece</button>`
+					:`<button class="bbAct" data-go="basebuild-rot">Q / E Rotate</button><button class="bbAct place" data-go="basebuild-place">Place (Click)</button>`)+
+				`<button class="bbAct" data-go="basebuild-toggle">Done</button>`
 		}
 	}
 	const damagedBldg=game.findDamagedBuilding?.(5.8)
 	let tipText=''
-	if(game.buildPiece)tipText='BASE BUILD MODE  ·  Press E / tap Place to build  ·  Q to rotate  ·  C or Esc to exit'
+	if(game.buildPiece==='remove')tipText='REMOVE MODE  ·  Move near a placed piece and Click or tap Remove Piece (50% refund)  ·  Esc to exit'
+	else if(game.buildPiece)tipText='BASE BUILD MODE  ·  Hold Q / E to rotate smoothly  ·  Click or tap Place to build  ·  C or Esc to exit'
 	else if(damagedBldg)tipText=`Press ${keyPrompt('keyboard-r','xbox-y')} to repair ${damagedBldg.label||basePieces.find(b=>b.key===damagedBldg.key)?.name||'Structure'} (FREE)`
 	else if(p.onFoot&&p.hasMech){
 		if(p.hp<p.max)tipText=`Stand beside your mech and press ${keyPrompt('keyboard-r','xbox-y')} to repair it (Metal + Wires + Wood)`

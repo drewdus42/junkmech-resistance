@@ -196,6 +196,8 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 				sendToAllGuests({t:'peerSfx',kind:msg.kind,arg:msg.arg,extra:msg.extra,x:msg.x,z:msg.z},peerId)
 			}else if(msg.t==='buildPlace'){
 				game.applyRemoteBuild?.(msg)
+			}else if(msg.t==='buildRemove'){
+				game.applyRemoteRemove?.(msg)
 			}else if(msg.t==='buildRepair'){
 				game.applyRemoteRepair?.(msg)
 			}

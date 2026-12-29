@@ -257,7 +257,11 @@ const start={x:p.x,z:p.z}
 	globalThis.test.change('garage');step()
 	assert.equal(globalThis.viewDebug.scene.background.getHex(),nightColor,'night carries into workshop')
 	globalThis.test.change('pause')
-	click('debug');screen('debug')
+	click('debug');screen('debug-lock')
+	// Wrong passcode stays locked; 0069 unlocks the Debug Menu.
+	click('dbgpin-1');click('dbgpin-2');click('dbgpin-3');click('dbgpin-4');screen('debug-lock')
+	assert(id('ui').innerHTML.includes('Incorrect passcode'))
+	click('dbgpin-0');click('dbgpin-0');click('dbgpin-6');click('dbgpin-9');screen('debug')
 	assert.match(id('ui').innerHTML,/id="mechSpeed" type="range" min="1" max="10" step="0.5" value="1"/)
 	const slider={id:'mechSpeed',value:'4.5'}
 	id('ui').input({target:slider})
@@ -493,7 +497,7 @@ console.log('PASS  Indestructible rocks/buildings, 4.2s/2.4s scavenge timers, no
 
 // 6. Dual-Arm Weapon Installation (ONLY at Junkyard!), Pinned Workbench Footer & Preserved Scroll Position!
 p.x=start.x+20;p.z=start.z;step()
-Object.assign(p.stash,{metal:520,wood:300,wires:360,glass:240,battery:260})
+Object.assign(p.stash,{metal:900,wood:600,wires:720,glass:500,battery:520})
 p.assembled.modules=[];p.equippedMods=[];game.refresh()
 assert(!game.equipArm(1,0),'must NOT allow switching/mounting guns outside the Junkyard')
 Object.assign(p,start);step()
@@ -547,13 +551,13 @@ assert(globalThis.activeRig().leftArm.isGun&&globalThis.activeRig().rightArm.isG
 click('arm0');click('select2');click('assemble-guns');click('equip-arm')
 assert.deepEqual(p.arms,[2,0],'Both arms should also mount mixed guns (Slug rifle Left, Rivet gun Right)')
 // Flamethrower (4th weapon, index 3): assembled with Gas as a crafting material, unlimited ammo, mounts on an arm!
-p.stash.gas=(p.stash.gas||0)+4
+p.stash.gas=(p.stash.gas||0)+12
 click('arm0');click('select3')
 assert.equal(p.gunCounts[3]||0,0)
 const gasBeforeFlame=p.stash.gas||0
 click('assemble-guns')
 assert.equal(p.gunCounts[3],1,'flamethrower blueprint assembled')
-assert.equal(p.stash.gas,gasBeforeFlame-4,'flamethrower crafting consumes stored Gas as a material, not ammo')
+assert.equal(p.stash.gas,gasBeforeFlame-12,'flamethrower crafting consumes stored Gas as a material, not ammo')
 click('equip-arm')
 assert.deepEqual(p.arms,[3,0],'Flamethrower mounts on the Left Arm')
 step()
@@ -676,14 +680,12 @@ for(let j=0;j<6;j++)sandbox.tick(1/75,{fire:true,aim:0})
 assert.equal(sandbox.enemies.length,0,'hound should be defeated')
 assert.equal(sandbox.loot.length,0,'low-level aliens must NOT drop crystals')
 
-// High-level Crusher (k=2, elite=true) drops STRICTLY 1 crystal!
+// High-level Crusher (k=2, elite=true) ALSO drops ZERO crystals (crystals only come from veins and base cores)!
 sandbox.enemies.push({x:driver.x,z:driver.z+3.2,k:2,tier:2,elite:true,baseId:-1,hp:5,max:321,speed:0,r:.838,damage:17,t:0,yaw:0,reload:9,flash:0,stun:9})
 driver.armTimers=[0,0];driver.yaw=0
 for(let j=0;j<6;j++)sandbox.tick(1/75,{fire:true,aim:0})
 assert.equal(sandbox.enemies.length,0,'crusher should be defeated')
-assert.equal(sandbox.loot.length,1)
-assert.equal(sandbox.loot[0].type,'crystal')
-assert.equal(sandbox.loot[0].value,1,'higher-level aliens must drop strictly 1 crystal')
+assert.equal(sandbox.loot.length,0,'aliens must NOT drop crystals')
 
 // Ranged alien laser blasts fly 2x faster (13.08 m/s)!
 sandbox.shots.length=0
@@ -853,15 +855,15 @@ assert(Math.abs((sprintFuel/sprintDist)/(walkFuel/walkDist)-1.25)<.03,'sprinting
 	// Combined recipe totals are 42 metal, 16 wood, 14 wires, 8 glass and 7 batteries.
 	const nearWreck=l=>Math.hypot(l.x-wreckX,l.z-wreckZ)<9
 	const dropSum=type=>deathSim.loot.filter(l=>l.type===type&&nearWreck(l)).reduce((n,l)=>n+l.value,0)
-	assert.equal(dropSum('metal'),9+21,'cargo + half base/upgrade Metal drops at the wreck')
-	assert.equal(dropSum('wood'),3+8,'cargo + half base/upgrade Wood drops at the wreck')
-	assert.equal(dropSum('wires'),7,'half of invested Wires drops at the wreck')
-	assert.equal(dropSum('glass'),4,'half of invested Glass drops at the wreck')
-	assert.equal(dropSum('battery'),4,'half of invested Battery drops at the wreck')
+	assert.equal(dropSum('metal'),9+53,'cargo + half base/upgrade Metal drops at the wreck')
+	assert.equal(dropSum('wood'),3+20,'cargo + half base/upgrade Wood drops at the wreck')
+	assert.equal(dropSum('wires'),16,'half of invested Wires drops at the wreck')
+	assert.equal(dropSum('glass'),9,'half of invested Glass drops at the wreck')
+	assert.equal(dropSum('battery'),9,'half of invested Battery drops at the wreck')
 	assert.equal(dropSum('gas'),2,'carried Gas cans spill as recoverable loot')
 	assert.equal(dropSum('crystal'),3,'half the crystals spent on infusions (6→3) drop as crystal loot')
 	assert(deathSim.loot.every(nearWreck),'all wreck drops scatter around the wreck site, not at the Junkyard')
-	assert.equal(deathSim.loot.length,30+11+7+4+4+2+1,'only cargo + about half the build/upgrade investment drops, never a full refund')
+	assert.equal(deathSim.loot.length,62+23+16+9+9+2+1,'only cargo + about half the build/upgrade investment drops, never a full refund')
 	const lootAfterDeath=deathSim.loot.length
 	// Rebuild: fresh base mech at the Junkyard, no upgrades, no weapons, no infusions, empty cargo
 	deathSim.respawn()
@@ -1087,36 +1089,25 @@ console.log('PASS  Boost duration/carry, fuel economizer, role gating, rooftop r
 }
 console.log('PASS  Streetlamps not scavengeable + random flicker, mech point light removed, Twin headlights module beams at night')
 
-// 7e. Crystal-dropping aliens visibly carry purple crystal infusions in their design; plain aliens do not.
+// 7e. Since aliens no longer drop crystals, no alien renders in the crystal-drop infused pool.
 {
 	const vd=globalThis.viewDebug
 	Object.assign(p,{x:0,z:0,iframes:1e9,dead:false,hp:p.max,elapsed:20});p.cheats.invincible=true
 	const savedEnemies=game.enemies.splice(0)
 	const mkAlien=(eid,x,k,tier,elite,hp)=>({eid,x,z:2,k,tier,elite,baseId:-1,hp,max:hp,speed:0,r:.52,damage:8,t:0,yaw:0,reload:99,flash:0,stun:99})
 	game.enemies.push(
-		mkAlien(101,2.4,3,0,false,66),   // plain Hound (tier 0): no crystal drop
-		mkAlien(102,3.6,1,2,false,93),   // Outer-zone Tier 2 Harrier: drops crystal
-		mkAlien(103,4.8,2,1,true,321),   // Crusher: always drops crystal
-		mkAlien(104,6.0,0,2,true,129)    // Tier 2 elite Warden: drops crystal
+		mkAlien(101,2.4,3,0,false,66),
+		mkAlien(102,3.6,1,2,false,93),
+		mkAlien(103,4.8,2,1,true,321),
+		mkAlien(104,6.0,0,2,true,129)
 	)
 	vd.enemies.forEach(b=>b.length=0);vd.infusedEnemies.forEach(b=>b.length=0)
 	step()
-	assert.equal(vd.enemies[3].length,1,'plain Tier 0 Hound renders the normal un-infused model')
-	assert.equal(vd.infusedEnemies[3].length,0,'plain Hound is not in the infused pool')
-	assert.equal(vd.infusedEnemies[1].length,1,'Tier 2 crystal-dropping Harrier uses the purple-infused model')
-	assert.equal(vd.infusedEnemies[2].length,1,'Crusher uses the purple-infused model')
-	assert.equal(vd.infusedEnemies[0].length,1,'Tier 2 elite Warden uses the purple-infused model')
-	assert.equal(vd.enemies[1].length+vd.enemies[2].length+vd.enemies[0].length,0,'no crystal-dropping kind uses the plain model')
-	const countCrystals=m=>{let n=0;m.root.traverse(o=>{if(o.isMesh&&o.material?.isMeshBasicMaterial&&o.material.vertexColors)n++});return n}
-	let plainCrystals=0;vd.enemies[3][0].root.traverse(o=>{if(o.isMesh&&o.material?.isMeshBasicMaterial&&o.material.vertexColors)plainCrystals++})
-	const infusedCrystals=countCrystals(vd.infusedEnemies[2][0])
-	assert.equal(plainCrystals,0,'plain alien model has no purple crystal growths')
-	assert(infusedCrystals>=3,'crystal-bearing aliens grow multiple purple crystal clusters on their body: '+infusedCrystals)
-	assert.equal(vd.infusedEnemies[2][0].infused,true)
-	assert.equal(vd.infusedEnemies[2][0].main.material.emissive.getHex(),0x32104d,'infused aliens carry a purple emissive infusion tint')
+	assert.equal(vd.infusedEnemies.reduce((n,b)=>n+b.length,0),0,'no aliens carry crystal drop infusions')
+	assert.equal(vd.enemies[3].length+vd.enemies[1].length+vd.enemies[2].length+vd.enemies[0].length,4,'all 4 aliens render cleanly')
 	game.enemies.length=0;game.enemies.push(...savedEnemies);p.cheats.invincible=false;step()
 }
-console.log('PASS  Crystal-dropping aliens (Tier 2+ elites & Crushers) render purple-infused crystal growths and glow')
+console.log('PASS  Aliens no longer drop crystals or show crystal-drop infusions')
 
 // 7f. Starter-zone alien restriction, gate lamp, on-foot world, repair economy, crystal modules & map marker rules.
 {
@@ -2010,7 +2001,7 @@ assert.equal(guestPeerOnHost.color,guestGame.coopTint,'host sees the guest in ex
 assert.equal(guestGame.peers.get('host').color,hostGame.coopTint,'guest sees the host in the host colour the host sees for themselves')
 // Independent inventory & upgrades
 const boostIdx=globalThis.survivalDefs.modules.findIndex(m=>m.key==='boost')
-guestGame.p.stash.metal=5;guestGame.p.stash.wires=3;guestGame.p.stash.battery=2
+guestGame.p.stash.metal=15;guestGame.p.stash.wires=9;guestGame.p.stash.battery=6
 assert(guestGame.assemble('modules',boostIdx),'guest assembles own module')
 assert(guestGame.p.equippedMods.includes('boost'),'guest module auto-equips when assembled')
 guestGame.p.cargo.wood=4

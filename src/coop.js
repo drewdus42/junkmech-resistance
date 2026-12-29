@@ -83,6 +83,9 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 			peer=null
 		}
 		game.peers.clear()
+		if(game.waypoints){
+			for(const k of [...game.waypoints.keys()])if(k!=='self')game.waypoints.delete(k)
+		}
 		state.peerCount=0
 		// Leave co-op → the local mech returns to its stock chassis paint (see view.js render).
 		game.coopTint=null
@@ -113,7 +116,8 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 	function sendNetEvent(type,payload){
 		if(state.role==='host'){
 			if(!guests.size)return
-			sendToAllGuests({t:type,...payload})
+			const extra=type==='flow'||type==='waypoint'?{peerId:'host',color:state.myColor,label:state.myCallsign}:{}
+			sendToAllGuests({t:type,...extra,...payload})
 		}else if(state.role==='guest'){
 			if(hostConn?.open){
 				try{hostConn.send({t:type,...payload})}catch{}
@@ -147,6 +151,7 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 					snapshot:game.exportSharedSnapshot(),
 					hostMech:game.exportLocalMech('HOST',0xffcc48,'host',false),
 					otherPeers:[...game.peers.values()],
+					waypoints:game.exportWaypoints?.()||[],
 				})
 			}catch{}
 			onNotify(`${callsign} joined Co-op! (PIN ${state.pin})`)
@@ -179,6 +184,13 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 				sendToAllGuests({t:'lootRem',lid:msg.lid},peerId)
 			}else if(msg.t==='rescue'){
 				game.coopTryRescue(msg.key,peerId)
+			}else if(msg.t==='flow'){
+				game.spawnRemoteFlow?.(peerId,msg)
+				sendToAllGuests({t:'flow',peerId,kind:msg.kind,from:msg.from,items:msg.items},peerId)
+			}else if(msg.t==='waypoint'){
+				const wp={...msg,color,label:callsign}
+				game.setRemoteWaypoint?.(peerId,wp)
+				sendToAllGuests({t:'waypoint',peerId,...wp},peerId)
 			}
 		})
 
@@ -186,6 +198,7 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 			if(!guests.has(peerId)&&!game.peers.has(peerId))return
 			guests.delete(peerId)
 			game.peers.delete(peerId)
+			game.waypoints?.delete(peerId)
 			state.peerCount=guests.size
 			if(state.role==='host')state.status=guests.size>0?'connected':'hosting'
 			sendToAllGuests({t:'peerLeft',peerId})
@@ -353,6 +366,9 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 						if(Array.isArray(msg.otherPeers)){
 							for(const op of msg.otherPeers)if(op?.id&&op.id!==state.myId)game.upsertRemotePeer(op.id,op)
 						}
+						if(Array.isArray(msg.waypoints)){
+							for(const wp of msg.waypoints)if(wp?.peerId&&wp.peerId!==state.myId)game.setRemoteWaypoint?.(wp.peerId,wp)
+						}
 						state.peerCount=game.peers.size
 						game.resetNetDelta?.()
 						try{
@@ -369,6 +385,7 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 						state.peerCount=game.peers.size
 					}else if(msg.t==='peerLeft'){
 						game.peers.delete(msg.peerId)
+						game.waypoints?.delete(msg.peerId)
 						state.peerCount=game.peers.size
 						onUpdate()
 					}else if(msg.t==='vein'){
@@ -391,6 +408,10 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 						game.emitSharedDialog(msg.dialog)
 					}else if(msg.t==='notice'&&msg.title){
 						game.emitSharedNotice(msg.title)
+					}else if(msg.t==='flow'){
+						game.spawnRemoteFlow?.(msg.peerId||'host',msg)
+					}else if(msg.t==='waypoint'){
+						game.setRemoteWaypoint?.(msg.peerId||'host',msg)
 					}
 				})
 

@@ -575,7 +575,7 @@ export function effect(type,data){
 			meshObj.scale.setScalar(.88)
 			const from=data.from||home
 			flyingFlows.push({
-				m:meshObj,toMech,
+				m:meshObj,toMech,peerId:data.peerId||null,
 				delay:idx*(toMech?.06:.065),
 				progress:0,
 				sx:from.x+(Math.random()-.5)*(toMech?spread:.45),
@@ -667,7 +667,7 @@ export function effect(type,data){
 	}
 }
 
-function updateUnloadFlows(dt,p){
+function updateUnloadFlows(dt,p,game){
 	for(let i=flyingFlows.length-1;i>=0;i--){
 		const f=flyingFlows[i]
 		if(f.delay>0){
@@ -678,15 +678,17 @@ function updateUnloadFlows(dt,p){
 		f.progress+=dt*(f.toMech?1.9:1.55)
 		const u=Math.min(1,f.progress)
 		if(f.toMech){
-			// Scavenged parts arc from the wreck into the moving mech.
-			const tx=p.x+f.ox,tz=p.z+f.oz
+			// Scavenged parts arc from the wreck into the moving mech (local or co-op partner).
+			const dst=f.peerId?game?.peers?.get(f.peerId):p
+			const bx=dst?(dst.rx??dst.x):f.sx,bz=dst?(dst.rz??dst.z):f.sz
+			const tx=bx+f.ox,tz=bz+f.oz
 			f.m.position.set(f.sx+(tx-f.sx)*u,f.sy*(1-u)+(1.42+elevation(tx,tz))*u+Math.sin(u*PI)*(1.45+f.arc),f.sz+(tz-f.sz)*u)
 			f.m.rotation.x+=dt*f.spinX
 			f.m.rotation.y+=dt*f.spinY
 			f.m.scale.setScalar(.88-.3*u)
 			if(f.progress>=1){
 				f.m.removeFromParent()
-				effect('burst',{x:p.x,z:p.z,color:f.color,n:3})
+				effect('burst',{x:bx,z:bz,color:f.color,n:3})
 				flyingFlows.splice(i,1)
 			}
 			continue
@@ -1038,8 +1040,8 @@ export function render(game,mode,t,dt,preview=0){
 		// Shield reactor visuals now come from the equipped Flux shield emitter module (or its preview/infusion unlock preview).
 		shield:(shownMods.includes('shield')||previewKey==='shield')?1:0,
 		modules:shownMods,
-		// In co-op the LOCAL player's own mech is tinted with the same colour every peer sees for them.
-		tint:run&&game.coopTint!=null?game.coopTint:undefined,
+		// In co-op the LOCAL player's own mech is tinted with the same colour every peer sees for them (including in workshop).
+		tint:!menu&&game.coopTint!=null?game.coopTint:undefined,
 	}
 	const modelKey=menu?'intro':[arms[0],arms[1],legs,chassis,...Object.values(levels),mods.core,mods.weapon,mods.drive,mods.shield,[...shownMods].sort().join(','),mods.tint??''].join(':')
 	switchModel(modelKey,arms,levels,legs,chassis,mods)
@@ -1304,7 +1306,7 @@ export function render(game,mode,t,dt,preview=0){
 	updateAmbientDust(t,at.x,at.z)
 	updateDustPuffs(dt)
 
-	updateUnloadFlows(dt,p)
+	updateUnloadFlows(dt,p,game)
 	updateMissiles(game,run,dt)
 	updateObjects(game,run,t,dt,Math.max(22,radius-6))
 	updateNpcs(game,t,run)

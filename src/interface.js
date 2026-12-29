@@ -4,7 +4,8 @@ import {home,yaw,distance} from './island.js'
 import {outline,lakeOutline,extent} from './ground.js'
 import {elevation,shore,woodland,routes,piers} from './geography.js'
 import {project,projectDir} from './view.js'
-import {isMuted} from './audio.js'
+import {isMuted,getAudioSettings} from './audio.js'
+import {HOTKEY_DEFS,getKey,keyLabel,keyGlyphName} from './hotkeys.js'
 import {slotSummaries,getActiveSlot,slotDetail,SLOT_COUNT} from './saves.js'
 
 const ui=document.querySelector('#ui')
@@ -360,6 +361,24 @@ function inventoryModal(game){
 	</div></div>`
 }
 
+function debugLockPanel(game){
+	const pin=game.debugPin||'',err=game.debugPinErr||''
+	const pad=[1,2,3,4,5,6,7,8,9,'clear',0,'back'].map(k=>{
+		if(k==='clear')return `<button class="key" data-go="dbgpin-clear">CLR</button>`
+		if(k==='back')return `<button class="key" data-go="dbgpin-back">⌫</button>`
+		return `<button class="key" data-go="dbgpin-${k}">${k}</button>`
+	}).join('')
+	return `<div class="cover"><div class="panel dbgLockPanel">
+		<small>TESTING TOOLS</small>
+		<h2>Debug Passcode</h2>
+		<p>Enter the 4-digit passcode to unlock the Debug Menu.</p>
+		${pinBoxes(pin)}
+		${err?`<div class="coopErr">${err}</div>`:''}
+		<div class="keypad">${pad}</div>
+		<div class="dbgFoot">${btn('back','Cancel','close')}</div>
+	</div></div>`
+}
+
 function debugPanel(game){
 	const speed=game.debug.mechSpeed
 	const {p}=game
@@ -408,11 +427,68 @@ function minimap(edit=false){
 	</div>`
 }
 
+function settingsTabs(tab){
+	const t=(id,label)=>tab===id?`<b class="setTab on">${label}</b>`:`<button class="setTab" data-go="settab-${id}">${label}</button>`
+	return `<div class="tabs setTabs">${t('layout','HUD Layout')}${t('hotkeys','Hotkeys')}${t('audio','Audio')}</div>`
+}
+
+function hotkeysSettingsPanel(game){
+	const rebinding=game.rebinding||''
+	const row=d=>{
+		const listening=rebinding===d.id
+		const code=getKey(d.id)
+		const g=keyGlyphName(code)
+		const badge=listening?'Press any key…':(g?`${glyph(g)} <span>${keyLabel(code)}</span>`:keyLabel(code))
+		return `<button class="hkRow${listening?' listening':''}" data-go="bind-${d.id}"><span>${d.label}</span><b class="hkKey">${badge}</b></button>`
+	}
+	const coreRows=HOTKEY_DEFS.filter(d=>d.group==='core').map(row).join('')
+	const modRows=HOTKEY_DEFS.filter(d=>d.group==='module').map(row).join('')
+	return `<div class="cover"><div class="panel setPanel">
+		<div class="dbgHead"><small>SETTINGS</small><h2>Controls &amp; Hotkeys</h2></div>
+		${settingsTabs('hotkeys')}
+		<p class="setNote">${rebinding?'Press a key to assign it, or press <b>Esc</b> to cancel.':'Click any control to remap it. Module actions have their own dedicated keys.'}</p>
+		<div class="hkGrid">
+			<section class="dbgSec"><h3>Core Controls</h3><div class="hkList">${coreRows}</div></section>
+			<section class="dbgSec"><h3>Module Actions</h3><div class="hkList">${modRows}</div></section>
+		</div>
+		<div class="settingsBtns">
+			<button class="textbtn" data-go="hotkeys-reset">Reset Hotkeys</button>
+			<button class="textbtn" data-go="back">Done</button>
+		</div>
+	</div></div>`
+}
+
+function audioSettingsPanel(){
+	const a=getAudioSettings()
+	const snd=a.muted?'soundOff':'soundOn'
+	const pct=v=>Math.round((v??1)*100)
+	const slider=(id,label,val)=>`<label class="dbgSpeed audRow" for="aud-${id}"><span>${label}</span><output id="aud-${id}-val" for="aud-${id}">${pct(val)}%</output><input id="aud-${id}" type="range" min="0" max="100" step="1" value="${pct(val)}"></label>`
+	return `<div class="cover"><div class="panel setPanel audPanel">
+		<div class="dbgHead"><small>SETTINGS</small><h2>Game Audio</h2></div>
+		${settingsTabs('audio')}
+		<div class="audBox">
+			${slider('master','Master Volume',a.master)}
+			${slider('sfx','Sound Effects',a.sfx)}
+			${slider('engine','Engine & Mech Loops',a.engine)}
+		</div>
+		<div class="settingsBtns">
+			<button class="textbtn" data-go="sound">${icon(snd)} Sound: ${a.muted?'Muted':'On'}</button>
+			<button class="textbtn" data-go="audio-test">Test Sound</button>
+			<button class="textbtn" data-go="audio-reset">Reset Audio</button>
+			<button class="textbtn" data-go="back">Done</button>
+		</div>
+	</div></div>`
+}
+
 function settingsPanel(game){
+	const tab=game.settingsTab||'layout'
+	if(tab==='hotkeys')return hotkeysSettingsPanel(game)
+	if(tab==='audio')return audioSettingsPanel()
 	const snd=isMuted()?'soundOff':'soundOn'
 	return `<div class="settingsStage">
 		<div class="settingsHead">
 			<small>SETTINGS</small><h2>Controls &amp; Layout</h2>
+			${settingsTabs('layout')}
 			<p>Drag the minimap, joysticks or buttons to move them. Positions save automatically.</p>
 			<div class="settingsBtns">
 				<button class="textbtn" data-go="sound">${icon(snd)} Sound: ${isMuted()?'Off':'On'}</button>
@@ -569,11 +645,13 @@ export function screen(mode,game,preview,coop){
 			<div class="slotList">${rows}</div>
 			${btn('back','Done','play')}
 		</div></div>`
+	}else if(mode==='debug-lock'){
+		ui.innerHTML=debugLockPanel(game)
 	}else if(mode==='debug'){
 		ui.innerHTML=`<div class="cover"><div class="panel debugPanel">${close}${debugPanel(game)}</div></div>`
 	}else if(mode==='settings'){
 		ui.innerHTML=settingsPanel(game)
-		drawMinimap(game)
+		if((game.settingsTab||'layout')==='layout')drawMinimap(game)
 	}else if(mode==='play'){
 		const snd=isMuted()?'soundOff':'soundOn'
 		ui.innerHTML=`<div class="meters">
@@ -651,9 +729,16 @@ export function screen(mode,game,preview,coop){
 			${btn('back','Got it','play')}
 		</div></div>`
 	}else if(mode==='map'){
+		const hasWp=game.waypoints?.has('self')
 		ui.innerHTML=`<div class="mapWrap"><div class="mapPanel">
 			<div class="mapHead"><h2>${icon('map')} Island Map</h2>
-				<div class="legend"><b style="color:#63fff0">▲ You</b><b style="color:#ffb02e">◆ Mech</b><b style="color:#ffd84a">● Scrap</b><b style="color:#ee9aff">● Crystals</b><b style="color:#ffd24a">? Survivors</b><b style="color:#ec85ff">✦ Bases · ${game.available()}</b>${p.equippedMods.includes('scanner')?'<b style="color:#b85cff">● Aliens</b>':''}<b style="color:#ffe08a">◎ Detect ${Math.round(game.detectionRadius?.()??100)} m</b></div>
+				<div class="legend"><b style="color:#63fff0">▲ You</b><b style="color:#ffb02e">◆ Mech</b><b style="color:#ffd84a">● Scrap</b><b style="color:#ee9aff">● Crystals</b><b style="color:#ffd24a">? Survivors</b><b style="color:#ec85ff">✦ Bases · ${game.available()}</b>${p.equippedMods.includes('scanner')?'<b style="color:#b85cff">● Aliens</b>':''}<b style="color:#ffe08a">◎ Detect ${Math.round(game.detectionRadius?.()??100)} m</b><b style="color:#7affd4">◇ Tap to pin · Drag/Scroll/Pinch to zoom</b></div>
+				<div class="mapTools">
+					<button class="textbtn mapZoomBtn" data-go="map-zoom-out" title="Zoom out (-)">−</button>
+					<button class="textbtn mapZoomBtn" data-go="map-zoom-reset" title="Reset view (0)">${mapView.zoom.toFixed(1).replace(/\.0$/,'')}×</button>
+					<button class="textbtn mapZoomBtn" data-go="map-zoom-in" title="Zoom in (+)">+</button>
+					${hasWp?'<button class="textbtn wpClrBtn" data-go="wp-clear">Clear Pin</button>':''}
+				</div>
 				${close}
 			</div>
 			<div class="mapStage"><canvas id="atlas" width="1000" height="1000"></canvas></div>
@@ -732,16 +817,72 @@ const districtsOnMap=[
 	['Eastgate',387,-59],['Shipping Port',514,69],['North Pass',0,-453],
 	['Observatory',-361,354],['Power Station',297,-105],['Sunset Beach',169,474],['Sycamore',155,241],['Highfield',0,458],['Cinder Ridge',270,-286],['Fir Woods',-531,-137]
 ]
+const mapView={zoom:1,panX:0,panZ:0}
+function clampMapPan(){
+	const lim=extent*(1-1/mapView.zoom)
+	mapView.panX=Math.max(-lim,Math.min(lim,mapView.panX))
+	mapView.panZ=Math.max(-lim,Math.min(lim,mapView.panZ))
+}
+export function getMapView(){return {...mapView}}
+export function resetMapView(){mapView.zoom=1;mapView.panX=0;mapView.panZ=0}
+export function panMapByPixels(canvas,dxPx,dyPx){
+	if(!canvas)return
+	const rect=canvas.getBoundingClientRect()
+	if(!rect.width||!rect.height)return
+	const w=canvas.width
+	const scale=w/((extent*2)/mapView.zoom)
+	const sx=(dxPx*(w/rect.width))/scale
+	const sy=(dyPx*(w/rect.height))/scale
+	const c=Math.cos(-yaw),s=Math.sin(-yaw)
+	mapView.panX-=sx*c-sy*s
+	mapView.panZ-=sx*s+sy*c
+	clampMapPan()
+}
+export function zoomMapAtClient(canvas,factor,clientX,clientY){
+	const before=clientX!=null&&canvas?atlasClientToWorld(canvas,clientX,clientY):null
+	mapView.zoom=Math.max(1,Math.min(6,mapView.zoom*factor))
+	if(mapView.zoom<=1.01){mapView.zoom=1;mapView.panX=0;mapView.panZ=0;return}
+	if(before&&canvas){
+		const after=atlasClientToWorld(canvas,clientX,clientY)
+		if(after){
+			mapView.panX+=before.x-after.x
+			mapView.panZ+=before.z-after.z
+		}
+	}
+	clampMapPan()
+}
+export function panMapWorld(dx,dz){
+	const c=Math.cos(-yaw),s=Math.sin(-yaw)
+	const step=90/mapView.zoom
+	mapView.panX+=(dx*c-dz*s)*step
+	mapView.panZ+=(dx*s+dz*c)*step
+	clampMapPan()
+}
+
+export function atlasClientToWorld(canvas,clientX,clientY){
+	if(!canvas)return null
+	const rect=canvas.getBoundingClientRect()
+	if(!rect.width||!rect.height)return null
+	const w=canvas.width
+	const cx=(clientX-rect.left)*(w/rect.width)
+	const cy=(clientY-rect.top)*(w/rect.height)
+	const scale=w/((extent*2)/mapView.zoom)
+	const dx=(cx-w/2)/scale,dz=(cy-w/2)/scale
+	const c=Math.cos(-yaw),s=Math.sin(-yaw)
+	return {x:dx*c-dz*s+mapView.panX,z:dx*s+dz*c+mapView.panZ}
+}
+
 export function drawMap(canvas,game,full){
 	const c=canvas.getContext('2d'),w=canvas.width
 	const p=game.p
 	c.setTransform(1,0,0,1,0,0);c.fillStyle='#327c8c';c.fillRect(0,0,w,w)
 	c.translate(w/2,w/2)
-	const viewSpan=full?extent*2:110
+	const viewSpan=full?(extent*2)/mapView.zoom:110
 	const scale=w/viewSpan
 	c.scale(scale,scale)
 	c.rotate(yaw)
-	if(!full)c.translate(-p.x,-p.z)
+	if(full)c.translate(-mapView.panX,-mapView.panZ)
+	else c.translate(-p.x,-p.z)
 
 	c.drawImage(terrainChart(),-extent,-extent)
 	for(const o of game.map.blocks)if(o.rect&&!o.dead){
@@ -844,6 +985,26 @@ export function drawMap(canvas,game,full){
 			const rr=full?23:3.0
 			c.beginPath();c.moveTo(0,rr*1.35);c.lineTo(-rr*.85,-rr*.9);c.lineTo(rr*.85,-rr*.9);c.closePath()
 			c.fill();c.stroke()
+			c.restore()
+		}
+	}
+	// Player & co-op waypoints (diamond beacons).
+	if(game.waypoints?.size){
+		for(const [owner,wp] of game.waypoints.entries()){
+			if(!full&&distance(p,wp)>58)continue
+			const col='#'+(wp.color??0x63fff0).toString(16).padStart(6,'0')
+			const r=full?22:4.2
+			c.save();c.translate(wp.x,wp.z);c.rotate(-yaw)
+			c.beginPath();c.arc(0,0,r*1.45,0,Math.PI*2)
+			c.strokeStyle=col;c.lineWidth=full?5:1;c.stroke()
+			c.fillStyle=col;c.strokeStyle='#1d2430';c.lineWidth=full?6:1.1
+			c.beginPath();c.moveTo(0,-r);c.lineTo(r*.75,0);c.lineTo(0,r);c.lineTo(-r*.75,0);c.closePath();c.fill();c.stroke()
+			if(full){
+				const lbl=owner==='self'?'WP':(wp.label||'WP')
+				c.font='bold 24px Arial, sans-serif';c.textAlign='center';c.textBaseline='middle'
+				c.lineWidth=7;c.strokeStyle='rgba(18,12,28,.92)';c.strokeText(lbl,0,-r-20)
+				c.fillStyle=col;c.fillText(lbl,0,-r-20)
+			}
 			c.restore()
 		}
 	}
@@ -1074,6 +1235,7 @@ export function hud(game,flash,coop){
 	}else if(p.fuel<=.5)tipText=storedGas>0?`OUT OF GAS  ·  Press ${keyPrompt('keyboard-f','xbox-left-shoulder')} to pour stored Gas into the tank`:'OUT OF GAS  ·  Scavenge a car, fuel tanker or town gas station for Gas!'
 	else if(full)tipText='CARGO FULL  ·  Return to the Junkyard pad to unload into Storage'
 	else if(p.shieldBreak>0)tipText=`SHIELD COLLAPSED  ·  Restarting in ${Math.ceil(p.shieldBreak)}s`
+	else if(p.hasMech&&!p.onFoot&&!p.assembled?.modules?.includes('radio')&&p.elapsed<90)tipText=`Build the Salvage radio module at the Junkyard workshop first to locate survivors`
 	else if(p.elapsed<14)tipText=`${inKbm(glyph('mouse-left')+' Punch')}${inPad(glyph('xbox-right-trigger')+' Fire')}  ·  ${keyPrompt('keyboard-shift','xbox-left-trigger')} Sprint  ·  ${keyPrompt('keyboard-e','xbox-a')} Scavenge/Rescue  ·  ${keyPrompt('keyboard-x','xbox-x')} Exit Mech  ·  ${keyPrompt('keyboard-space','xbox-b')} Boost (module)`
 	else if(p.hp<18)tipText=`Exit the mech (${keyPrompt('keyboard-x','xbox-x')})  ·  stand beside it  ·  ${keyPrompt('keyboard-r','xbox-y')} Repair (Metal + Wires + Wood)`
 	id('tip').innerHTML=tipText
@@ -1137,6 +1299,81 @@ export function hud(game,flash,coop){
 				ctx.restore()
 				const lx=Math.max(mx+46,Math.min(innerWidth-mx-46,ax-dx*30)),ly=Math.max(my+12,Math.min(innerHeight-mb-12,ay-dy*30))
 				const lbl=`${r.callsign||'PARTNER'} ${Math.round(Math.hypot(rx-p.x,rz-p.z))}m`
+				ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle'
+				const tw=(ctx.measureText(lbl)?.width??lbl.length*6.8)+12
+				ctx.fillStyle='#191422e0';ctx.fillRect(lx-tw/2,ly-9,tw,18)
+				ctx.fillStyle=col;ctx.fillText(lbl,lx,ly)
+			}
+		}
+	}
+
+	// Junkyard (Home) always-on HUD indicator so you always know which way back to base.
+	if(!p.dead&&p.hasMech){
+		const homeDist=Math.hypot(home.x-p.x,home.z-p.z)
+		if(homeDist>14){
+			const mx=64,my=78,mb=148
+			const col='#ffbe48'
+			const lbl=`JUNKYARD ${Math.round(homeDist)}m`
+			const [sx,sy]=project(home.x,elevation(home.x,home.z)+2.6,home.z)
+			const [ndx,ndy,behind]=projectDir(home.x,elevation(home.x,home.z)+2.6,home.z)
+			const onScreen=!behind&&sx>mx&&sx<innerWidth-mx&&sy>my&&sy<innerHeight-mb
+			if(onScreen){
+				ctx.fillStyle=col;ctx.strokeStyle='#1f1722';ctx.lineWidth=2.5
+				ctx.beginPath();ctx.moveTo(sx,sy-11);ctx.lineTo(sx+10,sy-2);ctx.lineTo(sx+7,sy-2);ctx.lineTo(sx+7,sy+8);ctx.lineTo(sx-7,sy+8);ctx.lineTo(sx-7,sy-2);ctx.lineTo(sx-10,sy-2);ctx.closePath();ctx.fill();ctx.stroke()
+				ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle'
+				const tw=(ctx.measureText(lbl)?.width??lbl.length*6.8)+12
+				ctx.fillStyle='#191422e0';ctx.fillRect(sx-tw/2,sy-30,tw,17)
+				ctx.fillStyle=col;ctx.fillText(lbl,sx,sy-21.5)
+			}else{
+				const cx=innerWidth/2,cy=innerHeight/2
+				const dx=ndx,dy=ndy
+				const tx=Math.abs(dx)>.001?(dx>0?(innerWidth-mx-cx):(mx-cx))/dx:1e9
+				const ty=Math.abs(dy)>.001?(dy>0?(innerHeight-mb-cy):(my-cy))/dy:1e9
+				const t=Math.min(tx,ty),ax=cx+dx*t,ay=cy+dy*t
+				ctx.save();ctx.translate(ax,ay);ctx.rotate(Math.atan2(dy,dx))
+				ctx.fillStyle=col;ctx.strokeStyle='#1f1722';ctx.lineWidth=2.5
+				ctx.beginPath();ctx.moveTo(18,0);ctx.lineTo(-7,-9);ctx.lineTo(-2,0);ctx.lineTo(-7,9);ctx.closePath();ctx.fill();ctx.stroke()
+				ctx.restore()
+				const lx=Math.max(mx+54,Math.min(innerWidth-mx-54,ax-dx*30)),ly=Math.max(my+12,Math.min(innerHeight-mb-12,ay-dy*30))
+				ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle'
+				const tw=(ctx.measureText(lbl)?.width??lbl.length*6.8)+12
+				ctx.fillStyle='#191422e0';ctx.fillRect(lx-tw/2,ly-9,tw,18)
+				ctx.fillStyle=col;ctx.fillText(lbl,lx,ly)
+			}
+		}
+	}
+
+	// Waypoint HUD beacons & edge-of-screen directional arrows (local + co-op partner waypoints).
+	if(game.waypoints?.size){
+		const mx=64,my=78,mb=148
+		for(const [owner,wp] of game.waypoints.entries()){
+			const col='#'+(wp.color??0x63fff0).toString(16).padStart(6,'0')
+			const distM=Math.round(Math.hypot(wp.x-p.x,wp.z-p.z))
+			const baseLbl=owner==='self'?'WP':(wp.label||'WP')
+			const lbl=`${baseLbl} ${distM}m`
+			const [sx,sy]=project(wp.x,elevation(wp.x,wp.z)+2.4,wp.z)
+			const [ndx,ndy,behind]=projectDir(wp.x,elevation(wp.x,wp.z)+2.4,wp.z)
+			const onScreen=!behind&&sx>mx&&sx<innerWidth-mx&&sy>my&&sy<innerHeight-mb
+			if(onScreen){
+				const pulse=1+.1*Math.sin(s*.007)
+				ctx.fillStyle=col;ctx.strokeStyle='#1f1722';ctx.lineWidth=2.5
+				ctx.beginPath();ctx.moveTo(sx,sy-13*pulse);ctx.lineTo(sx+9*pulse,sy);ctx.lineTo(sx,sy+13*pulse);ctx.lineTo(sx-9*pulse,sy);ctx.closePath();ctx.fill();ctx.stroke()
+				ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle'
+				const tw=(ctx.measureText(lbl)?.width??lbl.length*6.8)+12
+				ctx.fillStyle='#191422e0';ctx.fillRect(sx-tw/2,sy-32,tw,17)
+				ctx.fillStyle=col;ctx.fillText(lbl,sx,sy-23.5)
+			}else{
+				const cx=innerWidth/2,cy=innerHeight/2
+				const dx=ndx,dy=ndy
+				const tx=Math.abs(dx)>.001?(dx>0?(innerWidth-mx-cx):(mx-cx))/dx:1e9
+				const ty=Math.abs(dy)>.001?(dy>0?(innerHeight-mb-cy):(my-cy))/dy:1e9
+				const t=Math.min(tx,ty),ax=cx+dx*t,ay=cy+dy*t
+				const pulse=1+.1*Math.sin(s*.007)
+				ctx.save();ctx.translate(ax,ay);ctx.rotate(Math.atan2(dy,dx))
+				ctx.fillStyle=col;ctx.strokeStyle='#1f1722';ctx.lineWidth=2.5
+				ctx.beginPath();ctx.moveTo(19*pulse,0);ctx.lineTo(-7,-10);ctx.lineTo(-2,0);ctx.lineTo(-7,10);ctx.closePath();ctx.fill();ctx.stroke()
+				ctx.restore()
+				const lx=Math.max(mx+46,Math.min(innerWidth-mx-46,ax-dx*28)),ly=Math.max(my+12,Math.min(innerHeight-mb-12,ay-dy*28))
 				ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle'
 				const tw=(ctx.measureText(lbl)?.width??lbl.length*6.8)+12
 				ctx.fillStyle='#191422e0';ctx.fillRect(lx-tw/2,ly-9,tw,18)

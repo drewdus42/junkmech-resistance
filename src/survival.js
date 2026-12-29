@@ -19,10 +19,10 @@ export const bagCount=b=>materialKeys.reduce((n,k)=>n+(b?.[k]||0),0)
 
 // Base weapon damages halved; you can assemble up to 2 guns and mount one on each arm!
 export const guns=[
-	{name:'Rivet gun',desc:'Fast, accurate ballistic rivets',cost:{metal:5,wood:1,wires:3,battery:1},damage:6.5,delay:.164,pellets:1,color:0xffd475,speed:31,range:16},
-	{name:'Twin pipes',desc:'Five heavy buckshot pellets',cost:{metal:8,wood:3,wires:4,glass:2,battery:2},damage:7,delay:.62,pellets:5,color:0xffad31,speed:27,range:10},
-	{name:'Slug rifle',desc:'High-caliber armor-piercing cannon',cost:{metal:12,wires:7,glass:4,battery:3},damage:34,delay:.8,pellets:1,color:0xffbd63,speed:44,range:22},
-	{name:'Flamethrower',desc:'Close-range cone of burning gel · unlimited fuel, no ammo',cost:{metal:10,wires:4,glass:2,gas:4,battery:2},damage:1.2,delay:.08,pellets:5,color:0xff8a2b,speed:15.5,range:7.4,flame:true,spread:.055}
+	{name:'Rivet gun',desc:'Fast, accurate ballistic rivets',cost:{metal:15,wood:3,wires:9,battery:3},damage:6.5,delay:.164,pellets:1,color:0xffd475,speed:31,range:16},
+	{name:'Twin pipes',desc:'Five heavy buckshot pellets',cost:{metal:24,wood:9,wires:12,glass:6,battery:6},damage:7,delay:.62,pellets:5,color:0xffad31,speed:27,range:10},
+	{name:'Slug rifle',desc:'High-caliber armor-piercing cannon',cost:{metal:36,wires:21,glass:12,battery:9},damage:34,delay:.8,pellets:1,color:0xffbd63,speed:44,range:22},
+	{name:'Flamethrower',desc:'Close-range cone of burning gel · unlimited fuel, no ammo',cost:{metal:30,wires:12,glass:6,gas:12,battery:6},damage:1.2,delay:.08,pellets:5,color:0xff8a2b,speed:15.5,range:7.4,flame:true,spread:.055}
 ]
 export const energyGuns=[
 	{name:'Pulse repeater',desc:'Rapid violet plasma bolts',damage:8.5,delay:.145,pellets:1,color:0xd57aff,speed:38,range:19},
@@ -39,27 +39,27 @@ export const infusions=[
 
 // Craftable junkyard modules: Assemble from specific salvaged components, then Equip onto your mech!
 export const modules=[
-	{key:'radio',name:'Salvage radio',desc:'Alerts you when survivors are in danger and points to them at screen edge',cost:{metal:3,wires:2,battery:1}},
-	{key:'boost',name:'Boost thrusters',desc:'Installs rear thrusters and unlocks Space / boost button to dash',cost:{metal:5,wires:3,battery:2}},
-	{key:'burner',needs:'boost',name:'Afterburner chamber',desc:'+50% boost duration',cost:{metal:6,wires:3,battery:2}},
-	{key:'economizer',needs:'tank',name:'Fuel economizer',desc:'-30% Gas burned driving, sprinting and boosting',cost:{metal:5,wood:2,wires:3,battery:2}},
-	{key:'hammer',name:'Hydraulic hammer',desc:'+45% Wrecking Fist punch damage',cost:{metal:5,wood:2,wires:2,battery:1}},
-	{key:'sight',name:'Optic barrel kit',desc:'+15% damage and +12% range on non-flame guns',cost:{metal:4,wires:2,glass:3}},
-	{key:'feeder',name:'Autoloader coil',desc:'+15% rate on non-flame guns',cost:{metal:5,wires:4,battery:3}},
-	{key:'plating',name:'Timber & door armor',desc:'+25 max hull armor',cost:{metal:6,wood:4,glass:2},hp:25},
-	{key:'cage',needs:'plating',name:'Reinforced roll-cage',desc:'+30 max hull and 12% less damage taken',cost:{metal:11,wood:4,glass:3},hp:30},
-	{key:'servos',name:'Overdrive servos',desc:'+20% walk speed and faster boost recharge',cost:{metal:4,wires:4,battery:3}},
-	{key:'rig',name:'Cargo & magnet rig',desc:'+14 cargo room and +3 m pickup and +1.5 m scavenge reach',cost:{metal:5,wood:3,wires:3,battery:1},cap:14},
-	{key:'tank',name:'Aux fuel drum',desc:'+60 max fuel tank and 22% less gas burned',cost:{metal:6,wood:2,wires:2},fuel:60},
-	{key:'headlights',name:'Twin headlights',desc:'Mounts twin lamps on the cab · lights up the trail at night',cost:{metal:4,wires:2,glass:3,battery:1}},
-	{key:'shield',requires:'scientist',name:'Flux shield emitter',desc:'40 HP energy shield · restarts 10 s after its HP runs out',cost:{metal:8,wires:6,glass:4,battery:5}},
+	{key:'radio',name:'Salvage radio',desc:'Alerts you when survivors are in danger and points to them at screen edge',cost:{metal:9,wires:6,battery:3}},
+	{key:'boost',name:'Boost thrusters',desc:'Installs rear thrusters and unlocks Space / boost button to dash',cost:{metal:15,wires:9,battery:6}},
+	{key:'burner',needs:'boost',name:'Afterburner chamber',desc:'+50% boost duration',cost:{metal:18,wires:9,battery:6}},
+	{key:'economizer',needs:'tank',name:'Fuel economizer',desc:'-30% Gas burned driving, sprinting and boosting',cost:{metal:15,wood:6,wires:9,battery:6}},
+	{key:'hammer',name:'Hydraulic hammer',desc:'+45% Wrecking Fist punch damage',cost:{metal:15,wood:6,wires:6,battery:3}},
+	{key:'sight',name:'Optic barrel kit',desc:'+15% damage and +12% range on non-flame guns',cost:{metal:12,wires:6,glass:9}},
+	{key:'feeder',name:'Autoloader coil',desc:'+15% rate on non-flame guns',cost:{metal:15,wires:12,battery:9}},
+	{key:'plating',name:'Timber & door armor',desc:'+25 max hull armor',cost:{metal:18,wood:12,glass:6},hp:25},
+	{key:'cage',needs:'plating',name:'Reinforced roll-cage',desc:'+30 max hull and 12% less damage taken',cost:{metal:33,wood:12,glass:9},hp:30},
+	{key:'servos',name:'Overdrive servos',desc:'+20% walk speed and faster boost recharge',cost:{metal:12,wires:12,battery:9}},
+	{key:'rig',name:'Cargo & magnet rig',desc:'+14 cargo room and +3 m pickup and +1.5 m scavenge reach',cost:{metal:15,wood:9,wires:9,battery:3},cap:14},
+	{key:'tank',name:'Aux fuel drum',desc:'+60 max fuel tank and 22% less gas burned',cost:{metal:18,wood:6,wires:6},fuel:60},
+	{key:'headlights',name:'Twin headlights',desc:'Mounts twin lamps on the cab · lights up the trail at night',cost:{metal:12,wires:6,glass:9,battery:3}},
+	{key:'shield',requires:'scientist',name:'Flux shield emitter',desc:'40 HP energy shield · restarts 10 s after its HP runs out',cost:{metal:24,wires:18,glass:12,battery:15}},
 	// Crystal-powered modules: built at the Modules bench once the Scientist is rescued; cost Alien Crystals + parts.
-	{key:'scanner',needs:'radar',name:'Xeno scanner',desc:'Reveals aliens as purple dots on the island map and minimap · +50 m detection radius',cost:{metal:5,wires:4,glass:3,battery:2},crystals:4,requires:'scientist'},
-	{key:'follow',needs:'radio',name:'Command uplink',desc:'When you exit, the mech follows you on foot and defends you automatically',cost:{metal:10,wires:8,glass:4,battery:4},crystals:7,requires:'scientist'},
-	{key:'recall',name:'Return beacon',desc:'Teleports you and the mech back to the Junkyard · 5 minute recharge',cost:{metal:12,wires:9,glass:5,battery:5},crystals:9,requires:'scientist'},
-	{key:'turret',name:'Roof sentry turret',desc:'Auto-aims and fires 360° around the mech at nearby aliens · pistol-level damage',cost:{metal:16,wires:9,glass:5,battery:6},crystals:10,requires:'scientist'},
-	{key:'radar',name:'Long-range radar',desc:'Extends map & minimap detection radius around the mech by +120 m',cost:{metal:6,wires:5,glass:3,battery:2}},
-	{key:'missiles',requires:'weapons',name:'Missile salvo',desc:'Fires a salvo of 4 missiles that launch upward, curve down onto your aim point and explode in an area · 12 s recharge',cost:{metal:15,wires:9,glass:4,battery:5,gas:4}}
+	{key:'scanner',needs:'radar',name:'Xeno scanner',desc:'Reveals aliens as purple dots on the island map and minimap · +50 m detection radius',cost:{metal:15,wires:12,glass:9,battery:6},crystals:4,requires:'scientist'},
+	{key:'follow',needs:'radio',name:'Command uplink',desc:'When you exit, the mech follows you on foot and defends you automatically',cost:{metal:30,wires:24,glass:12,battery:12},crystals:7,requires:'scientist'},
+	{key:'recall',name:'Return beacon',desc:'Teleports you and the mech back to the Junkyard · 5 minute recharge',cost:{metal:36,wires:27,glass:15,battery:15},crystals:9,requires:'scientist'},
+	{key:'turret',name:'Roof sentry turret',desc:'Auto-aims and fires 360° around the mech at nearby aliens · pistol-level damage',cost:{metal:48,wires:27,glass:15,battery:18},crystals:10,requires:'scientist'},
+	{key:'radar',name:'Long-range radar',desc:'Extends map & minimap detection radius around the mech by +120 m',cost:{metal:18,wires:15,glass:9,battery:6}},
+	{key:'missiles',requires:'weapons',name:'Missile salvo',desc:'Fires a salvo of 4 missiles that launch upward, curve down onto your aim point and explode in an area · 12 s recharge',cost:{metal:45,wires:27,glass:12,battery:15,gas:12}}
 ]
 
 // One compatibility rule for the workshop, preview, saved games and live swaps.
@@ -126,22 +126,22 @@ export const survivorRoles={
 		rescued:'Oh, thank you! Take me to your Junkyard—I can show you how to infuse crystals!',
 		down:'The field... it\'s too strong... just a moment...',
 		revive:'Recalibrated! I\'m with you!',
-		saved:'You saved me! I\'m a scientist. I can infuse alien crystals into your mech to unlock their energy—but I\'ll need purple crystals from elite aliens and strongholds.'
+		saved:'You saved me! I\'m a scientist. I can infuse alien crystals into your mech to unlock their energy—harvest purple crystals from crystal outcrops around alien bases and from destroyed stronghold cores.'
 	}
 }
 
 export const parts={
 	legs:[
 		{name:'Reverse-joint',cost:{},desc:'Lumbering heavy stride · 20% shorter boost cooldown',speed:.74,cooldown:.8,damage:1,ram:18,cap:0},
-		{name:'Quadruped',cost:{metal:7,wood:3,wires:3,battery:2},desc:'Fast wheel-strut walker (+20% speed)',speed:1.2,cooldown:1,damage:1,ram:20,cap:2},
-		{name:'Tank tracks',cost:{metal:13,wires:4,battery:3},desc:'24% less damage, double ram power, +6 cargo',speed:.8,cooldown:1,damage:.76,ram:38,cap:6},
-		{name:'Multi-leg crawler',cost:{metal:10,wires:5,battery:3},desc:'+10% speed and 15% less damage taken',speed:1.1,cooldown:.92,damage:.85,ram:26,cap:4},
-		{name:'Hover legs',cost:{metal:12,wires:6,glass:4,battery:3},desc:'Anti-grav hover skirt · +25% speed, glides and +2 cargo',speed:1.25,cooldown:.9,damage:.9,ram:22,cap:2,hover:true}
+		{name:'Quadruped',cost:{metal:21,wood:9,wires:9,battery:6},desc:'Fast wheel-strut walker (+20% speed)',speed:1.2,cooldown:1,damage:1,ram:20,cap:2},
+		{name:'Tank tracks',cost:{metal:39,wires:12,battery:9},desc:'24% less damage, double ram power, +6 cargo',speed:.8,cooldown:1,damage:.76,ram:38,cap:6},
+		{name:'Multi-leg crawler',cost:{metal:30,wires:15,battery:9},desc:'+10% speed and 15% less damage taken',speed:1.1,cooldown:.92,damage:.85,ram:26,cap:4},
+		{name:'Hover legs',cost:{metal:36,wires:18,glass:12,battery:9},desc:'Anti-grav hover skirt · +25% speed, glides and +2 cargo',speed:1.25,cooldown:.9,damage:.9,ram:22,cap:2,hover:true}
 	],
 	chassis:[
 		{name:'Scavenger',cost:{},desc:'+8 cargo room and +2 m pickup reach',speed:1,damage:1,rate:1,reach:2,cap:8},
-		{name:'Breaker',cost:{metal:9,wood:4,glass:3},desc:'20% less damage taken, +4 cargo room',speed:.9,damage:.8,rate:1,reach:0,cap:4},
-		{name:'Dynamo',cost:{metal:10,wires:7,glass:3,battery:4},desc:'18% faster attack & fire rate',speed:1,damage:1,rate:1.18,reach:0,cap:0}
+		{name:'Breaker',cost:{metal:27,wood:12,glass:9},desc:'20% less damage taken, +4 cargo room',speed:.9,damage:.8,rate:1,reach:0,cap:4},
+		{name:'Dynamo',cost:{metal:30,wires:21,glass:9,battery:12},desc:'18% faster attack & fire rate',speed:1,damage:1,rate:1.18,reach:0,cap:0}
 	]
 }
 
@@ -153,8 +153,9 @@ export const yardRepairCost={metal:2}
 const stats=[
 	[102,2.55,.63,9],[72,3.65,.54,7],[310,2.55,.86,16],[50,4.08,.52,7]
 ]
-export const dropsCrystal=e=>e.k===2||!!e.elite||e.tier>=2
-const armored=e=>e.k===2||e.k===0&&dropsCrystal(e)
+// Aliens no longer drop crystals; crystals come only from crystal outcrops around bases and destroyed base cores.
+export const dropsCrystal=()=>false
+const armored=e=>e.k===2||e.k===0&&(!!e.elite||e.tier>=2)
 function enemyStats(k,tier,guard){
 	const [hp,speed,r,damage]=stats[k]
 	const rank=guard?tier:Math.min(2,tier)*.46
@@ -245,6 +246,7 @@ export function simulation(map,emit=()=>{}){
 	}
 	const enemies=[],shots=[],loot=[],npcs=[],missiles=[]
 	const peers=new Map() // peerId -> remote co-op mech state
+	const waypoints=new Map() // ownerId ('self' | peerId) -> {x, z, color, label}
 	const recentDeadEids=[]
 	let nearby=[],nextSave=0,fullWarnAt=0,gasWarnAt=0
 	let nextEid=1,nextLid=1,nextMissileId=1,hasStarted=false
@@ -482,6 +484,7 @@ export function simulation(map,emit=()=>{}){
 		if(!count)return false
 		emit('sfx',{kind:'unload'})
 		emit('unloadFlow',{from:{x:p.x,z:p.z},items:flowItems})
+		if(coopRole!=='none'&&flowItems.length)netSend('flow',{kind:'unload',from:{x:+p.x.toFixed(2),z:+p.z.toFixed(2)},items:flowItems.slice(0,12)})
 		hit(p,0xffcc55,10)
 		notify('Stored '+summary.join(', '))
 		save()
@@ -718,8 +721,8 @@ export function simulation(map,emit=()=>{}){
 		if(inYard(x,z)||(!base&&map.bases.some(b=>distance(b,{x,z})<25)))return false
 		const tier=base?.tier??(Math.hypot(x,z)>280?2:Math.hypot(x,z)>140?1:0)
 		const {max:hp,speed,r,damage}=enemyStats(k,tier,!!base)
-		// Heavy Crushers and Tier 2+ patrols carry 1 alien crystal!
-		const elite=dropsCrystal({k,tier})
+		// Heavy Crushers and Tier 2+ patrols are armored elites.
+		const elite=k===2||tier>=2
 		if(inland(x,z)<3||distance(home,{x,z})<8||map.blocks.some(ob=>!ob.dead&&Math.abs(ob.x-x)<8&&Math.abs(ob.z-z)<8&&overlap(ob,{x,z},r)))return
 		enemies.push({eid:nextEid++,x,z,k,tier,elite,baseId:base?.id??-1,hp,max:hp,speed,r,damage,t:rng(0,TAU),yaw:rng(0,TAU),reload:rng(.57,2),flash:0,stun:0})
 		return true
@@ -1128,7 +1131,10 @@ export function simulation(map,emit=()=>{}){
 		else if(gasCans>0&&!loaded.gas&&!spilled)partsList.unshift('Fuel full')
 		notify((partsList.join('  ')||'Salvage stripped')+(spilled?' · Cargo full!':''))
 		hit(o,0xffc84a,16)
-		if(flowItems.length)emit('scavengeFlow',{from:{x:o.x,z:o.z,r:o.r},items:flowItems})
+		if(flowItems.length){
+			emit('scavengeFlow',{from:{x:o.x,z:o.z,r:o.r},items:flowItems})
+			if(coopRole!=='none')netSend('flow',{kind:'scavenge',from:{x:+o.x.toFixed(2),z:+o.z.toFixed(2),r:+(o.r||1).toFixed(2)},items:flowItems.slice(0,12)})
+		}
 		updateNear()
 		save()
 	}
@@ -1170,8 +1176,8 @@ export function simulation(map,emit=()=>{}){
 			syncStats()
 			hit(p,0xffe27a,18)
 			emit('sfx',{kind:'rescue'})
-			emit('dialog',{speaker:'WORKBENCH',role:'MECH ONLINE',text:'Your first mech is assembled! Scavenge wrecks, build modules on the yellow pad, and rescue the survivors trapped on rooftops.',tone:'thanks'})
-			notify('Mech assembled!')
+			emit('dialog',{speaker:'WORKBENCH',role:'MECH ONLINE',text:'Your base mech is assembled! First, scavenge nearby wrecks and build the Salvage radio module at the workshop so you can pick up survivor distress signals.',tone:'thanks'})
+			notify('Mech assembled! Build the Salvage radio module first')
 			updateNear();save()
 		}
 	}
@@ -1257,8 +1263,11 @@ export function simulation(map,emit=()=>{}){
 		if(o.base){
 			const b=o.base
 			emit('sfx',{kind:o.type==='core'?'core':'pillar',source:o})
-			// Only the high-level base Power Core drops a crystal (1 crystal)!
-			if(o.type==='core')dropItem(o,'crystal',1,.35)
+			// Destroyed alien stronghold Power Core bursts out a generous cluster of alien crystals!
+			if(o.type==='core'){
+				const burst=6+(b.tier||0)*2
+				for(let ci=0;ci<burst;ci++)dropItem(o,'crystal',1,2.4)
+			}
 			hit(o,0xf287ff,o.type==='core'?39:17)
 			emit('shake',{strength:.264})
 			syncBase(b)
@@ -1283,10 +1292,6 @@ export function simulation(map,emit=()=>{}){
 			}
 			emit('sfx',{kind:'kill',arg:o.k,source:o})
 			hit(o,[0xff4929,0xb8ed31,0xfd5423,0xe49945][o.k],13)
-			// Only infused aliens (Crushers and Tier 2+ patrols) drop a crystal, and strictly 1!
-			if(dropsCrystal(o)){
-				dropItem(o,'crystal',1,.25)
-			}
 		}
 	}
 
@@ -2557,6 +2562,12 @@ export function simulation(map,emit=()=>{}){
 		for(let i=enemies.length-1;i>=0;i--)if(enemies[i].dead)enemies.splice(i,1)
 
 		if(!p.dead){
+			const myWp=waypoints.get('self')
+			if(myWp&&Math.hypot(p.x-myWp.x,p.z-myWp.z)<10){
+				game.clearWaypoint(true)
+				emit('sfx',{kind:'ui'})
+				notify('Waypoint reached')
+			}
 			const magnetBonus=p.equippedMods.includes('rig')?3:0
 			const toStash=p.onFoot||distance(home,p)<4
 			const cargoFree=()=>Math.max(0,cargoMax()-cargoUsed())
@@ -3126,6 +3137,46 @@ export function simulation(map,emit=()=>{}){
 
 	game.emitSharedDialog=dlg=>emit('dialog',dlg)
 	game.emitSharedNotice=title=>notify(title)
+
+	game.waypoints=waypoints
+	game.setWaypoint=(x,z)=>{
+		if(!Number.isFinite(x)||!Number.isFinite(z))return
+		const col=game.coopTint??0x63fff0
+		const label=coopRole==='host'?'HOST':coopRole==='guest'?'YOU':'WP'
+		waypoints.set('self',{x:+x.toFixed(1),z:+z.toFixed(1),color:col,label})
+		if(coopRole!=='none')netSend('waypoint',{x:+x.toFixed(1),z:+z.toFixed(1)})
+	}
+	game.clearWaypoint=(silent=false)=>{
+		if(!waypoints.has('self'))return false
+		waypoints.delete('self')
+		if(coopRole!=='none')netSend('waypoint',{clear:true})
+		if(!silent)notify('Waypoint cleared')
+		return true
+	}
+	game.setRemoteWaypoint=(peerId,msg)=>{
+		if(!peerId)return
+		if(msg?.clear){waypoints.delete(peerId);return}
+		if(Number.isFinite(msg?.x)&&Number.isFinite(msg?.z)){
+			const peer=peers.get(peerId)
+			waypoints.set(peerId,{
+				x:msg.x,z:msg.z,
+				color:msg.color??peer?.color??0xffcc48,
+				label:msg.label??peer?.callsign??'PARTNER'
+			})
+		}
+	}
+	game.exportWaypoints=()=>{
+		const out=[]
+		for(const [k,w] of waypoints.entries()){
+			out.push({peerId:k==='self'?myPeerId:k,x:w.x,z:w.z,color:w.color,label:k==='self'?(coopRole==='host'?'HOST':'PARTNER'):w.label})
+		}
+		return out
+	}
+	game.spawnRemoteFlow=(peerId,msg)=>{
+		if(!msg?.items?.length||!msg.from)return
+		if(msg.kind==='unload')emit('unloadFlow',{from:msg.from,items:msg.items,peerId})
+		else if(msg.kind==='scavenge')emit('scavengeFlow',{from:msg.from,items:msg.items,peerId})
+	}
 
 	game.advanceCinematic=()=>{p.cineHold=false}
 	game.skipCinematic=()=>{if(p.cinematic>0){p.cinematic=0;p.cineHold=false;p.introGreeted=false;updateNear();save();emit('briefing')}}

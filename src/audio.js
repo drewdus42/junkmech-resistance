@@ -5,8 +5,42 @@ import {inRoad} from './ground.js'
 import {inYard} from './yard.js'
 
 const muteKey='junkmech.muted'
+const audioKey='junkmech.audio.v1'
+const DEFAULT_AUDIO={master:.82,sfx:1,engine:1}
 let ctx,master,muted=false,hidden=false
+let audioPrefs={...DEFAULT_AUDIO}
 try{muted=localStorage.getItem(muteKey)==='1'}catch{}
+try{
+	const saved=JSON.parse(localStorage.getItem(audioKey)||'null')
+	if(saved&&typeof saved==='object'){
+		for(const k of Object.keys(DEFAULT_AUDIO)){
+			const v=Number(saved[k])
+			if(Number.isFinite(v))audioPrefs[k]=Math.min(1,Math.max(0,v))
+		}
+	}
+}catch{}
+function saveAudioPrefs(){try{localStorage.setItem(audioKey,JSON.stringify(audioPrefs))}catch{}}
+export function getAudioSettings(){return {...audioPrefs,muted}}
+export function setAudioSetting(key,val){
+	if(!(key in DEFAULT_AUDIO))return getAudioSettings()
+	const v=Math.min(1,Math.max(0,Number(val)||0))
+	audioPrefs[key]=v
+	saveAudioPrefs()
+	if(key==='master'&&master&&ctx){
+		if(master.gain.setTargetAtTime)master.gain.setTargetAtTime(v,ctx.currentTime,.02)
+		else master.gain.value=v
+	}
+	return getAudioSettings()
+}
+export function resetAudioSettings(){
+	audioPrefs={...DEFAULT_AUDIO}
+	saveAudioPrefs()
+	if(master&&ctx){
+		if(master.gain.setTargetAtTime)master.gain.setTargetAtTime(audioPrefs.master,ctx.currentTime,.02)
+		else master.gain.value=audioPrefs.master
+	}
+	return getAudioSettings()
+}
 const buffers=new Map(),loops=new Map(),active=new Set(),last=new Map(),choices=new Map()
 const clamp=x=>Math.min(1,Math.max(0,x))
 const jitter=(amount=.06)=>1+(Math.random()*2-1)*amount
@@ -45,7 +79,7 @@ export function unlockAudio(){
 			compressor.release.value=.156
 			compressor.connect(ctx.destination)
 			master=ctx.createGain()
-			master.gain.value=.82
+			master.gain.value=audioPrefs.master
 			master.connect(compressor)
 		}catch{ctx=null;return}
 	}
@@ -86,11 +120,13 @@ function voice(name,level,pitch,pan,delay,loop=false){
 		victim.amp.gain.setTargetAtTime(0,ctx.currentTime,.004)
 		victim.src.stop?.(ctx.currentTime+.018)
 	}
+	const scaledLevel=loop?level:level*audioPrefs.sfx
+	if(!loop&&scaledLevel<=.0005)return null
 	const src=ctx.createBufferSource(),amp=ctx.createGain()
 	src.buffer=buffer(name)
 	src.loop=loop
 	src.playbackRate.value=pitch
-	amp.gain.value=level
+	amp.gain.value=scaledLevel
 	src.connect(amp)
 	if(pan&&ctx.createStereoPanner){
 		const stereo=ctx.createStereoPanner()
@@ -128,11 +164,12 @@ export function updateAudio(p,playing,dt){
 		const speed=clamp(travel/Math.max(.001,dt*8))
 		const turn=clamp(Math.abs(p.heading-oldHeading)/Math.max(.001,dt*4))
 		const drive=p.dash>0?1:speed
-		if(p.fuel>.05){
-			if(p.legs===4)sustain('hover','fan',.085+.064*drive,.73+drive*.41)
-			else sustain('engine','diesel',.036+.097*drive,.79+.51*drive+.041*turn)
+		const eng=audioPrefs.engine
+		if(p.fuel>.05&&eng>.005){
+			if(p.legs===4)sustain('hover','fan',(.085+.064*drive)*eng,.73+drive*.41)
+			else sustain('engine','diesel',(.036+.097*drive)*eng,.79+.51*drive+.041*turn)
 		}
-		if(p.legs===2&&(drive>.012||turn>.16))sustain('tracks','belt',.064+.095*drive,.64+drive*.54+turn*.085)
+		if(p.legs===2&&eng>.005&&(drive>.012||turn>.16))sustain('tracks','belt',(.064+.095*drive)*eng,.64+drive*.54+turn*.085)
 		if(wasMoving&&speed<.03&&p.dash<=0&&p.legs!==4&&allow('brake',.66))voice('clutch',.087,jitter()*.88,0,0)
 		wasMoving=speed>.16
 	}else wasMoving=false
@@ -180,18 +217,36 @@ export function sfx(kind,arg=0,extra=false,event={},player){
 			const leg=Number(arg)
 			if(leg===4||!allow('step',leg===2?.048:.062))break
 			pan=event.left?-.156:.156
-			if(leg===2){link(.089,.74);break}
-			if(leg===-1){sound(choose('boot'),.152,hard?1.07:.92);if(!hard)sound(choose('dirt'),.065,.93);break}
+			const side=event.left?.955:1.045
+			if(leg===2){link(.089*jitter(.14),.74*side*jitter(.14));break}
+			if(leg===-1){
+				sound(choose('boot'),.152*jitter(.12),(hard?1.07:.92)*side*jitter(.14))
+				if(!hard)sound(choose('dirt'),.065*jitter(.16),.93*jitter(.18))
+				break
+			}
 			const load=[1,.58,0,.45][leg]
-			thud(.19*load,[.79,.99,1,1.13][leg])
-			link((hard?.132:.102)*load,leg===0?.77:1.05,.018)
-			if(leg===0)sound('clutch',.079,.81,.071)
-			else tap(.058,1.08,.036)
-			if(!hard)sound(choose('dirt'),.134*load,.789)
+			thud(.19*load*jitter(.13),[.79,.99,1,1.13][leg]*side*jitter(.14))
+			link((hard?.132:.102)*load*jitter(.15),(leg===0?.77:1.05)*side*jitter(.16),.014+Math.random()*.016)
+			if(leg===0){
+				if(Math.random()<.55)sound('clutch',.075*jitter(.16),.81*side*jitter(.16),.052+Math.random()*.028)
+				else tap(.068*jitter(.16),.86*side*jitter(.18),.032+Math.random()*.022)
+			}else tap(.058*jitter(.16),1.08*side*jitter(.18),.026+Math.random()*.02)
+			if(!hard)sound(choose('dirt'),.134*load*jitter(.15),.789*jitter(.18),.008+Math.random()*.014)
 			break
 		}
 		case 'boost':sound('jet',.476,.94);link(.161,.648,.201);if(extra)sound('discharge',.244,1.37);break
-		case 'punch':sound('clutch',.232,.742);if(extra){thud(.427,.846,.059);link(.246,.813,.072)}break
+		case 'punch':{
+			const swingPitch=.742*jitter(.16)
+			sound('clutch',.22*jitter(.12),swingPitch)
+			if(Math.random()<.5)tap(.11*jitter(.16),.78*jitter(.18),.012+Math.random()*.014)
+			else link(.095*jitter(.16),.92*jitter(.18),.01+Math.random()*.014)
+			if(extra){
+				thud(.42*jitter(.13),.846*jitter(.15),.05+Math.random()*.018)
+				link(.24*jitter(.15),.813*jitter(.18),.062+Math.random()*.02)
+				if(Math.random()<.65)sound(choose('chip'),.14*jitter(.18),.82*jitter(.18),.055+Math.random()*.016)
+			}
+			break
+		}
 		case 'hit':
 			if(!allow('hit',.067))break
 			if(extra)sound('arc',.184,1.18)

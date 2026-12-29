@@ -1,13 +1,16 @@
 import {simulation,materials,saved,clearSave} from './survival.js'
 import {world} from './island.js'
 import {map,render,effect,aimAngle,gunMuzzle,canvas} from './view.js'
-import {screen,message,hud,dialog,hideDialog} from './interface.js'
-import {sfx,unlockAudio,toggleSound,updateAudio,backgroundAudio} from './audio.js'
+import {screen,message,hud,dialog,hideDialog,atlasClientToWorld,drawMap,getMapView,resetMapView,panMapByPixels,zoomMapAtClient,panMapWorld} from './interface.js'
+import {sfx,unlockAudio,toggleSound,updateAudio,backgroundAudio,setAudioSetting,resetAudioSettings} from './audio.js'
 import {applyLayout,setLayoutPos,clearLayout,placeControl} from './layout.js'
+import {setKey,resetHotkeys,matchesKey,isMoveCode,keyLabel} from './hotkeys.js'
 import {createCoop} from './coop.js'
 import {slotSummaries,slotSummary,getActiveSlot,setActiveSlot,clearSlot,firstEmptySlot,anyCoopSlot,SLOT_COUNT} from './saves.js'
 
 let mode='title',preview=0,started=false,debugFrom='pause',settingsFrom='title',coopFrom='title',helpFrom='title',layoutDrag=null
+const DEBUG_PASSCODE='0069'
+let debugUnlocked=false
 // Which save slot is loaded in the running world (Continue / autosave / Save & exit write here).
 let loadedSlot=getActiveSlot()
 
@@ -35,6 +38,10 @@ const game=simulation(map,(type,data)=>{
 })
 game.gunMuzzle=gunMuzzle
 game.selectedArm=1
+game.settingsTab='layout'
+game.rebinding=''
+game.debugPin=''
+game.debugPinErr=''
 const coop=createCoop(game,{
 	onUpdate:()=>{if(mode==='coop')screen(mode,game,preview,coop)},
 	onNotify:title=>message(title),
@@ -311,8 +318,9 @@ function go(action){
 	}
 	if(action==='back'){
 		sfx('ui')
+		game.rebinding=''
 		if(mode==='play')change('pause')
-		else if(mode==='debug')change(debugFrom)
+		else if(mode==='debug'||mode==='debug-lock')change(debugFrom)
 		else if(mode==='settings')change(settingsFrom)
 		else if(mode==='coop')change(coopFrom==='coop'?'title':coopFrom)
 		else if(mode==='saves')change('title')
@@ -391,8 +399,26 @@ function go(action){
 		if(sub==='back')coop.backspaceDigit()
 		else if(sub==='clear')coop.clearDigits()
 		else coop.inputDigit(sub)
-	}else if(action==='settings'){sfx('ui');settingsFrom=mode==='settings'?'pause':mode;change('settings')}
-	else if(action==='layout-reset'){sfx('ui');clearLayout();screen(mode,game,preview,coop);applyLayout(document)}else if(action==='launch')deploy(null)
+	}else if(action==='settings'){sfx('ui');game.rebinding='';settingsFrom=mode==='settings'?'pause':mode;change('settings')}
+	else if(action.startsWith('settab-')&&mode==='settings'){
+		sfx('ui');game.rebinding='';game.settingsTab=action.slice(7);screen(mode,game,preview,coop);if(game.settingsTab==='layout')applyLayout(document)
+	}else if(action.startsWith('bind-')&&mode==='settings'){
+		sfx('ui');const id=action.slice(5);game.rebinding=game.rebinding===id?'':id;screen(mode,game,preview,coop)
+	}else if(action==='hotkeys-reset'&&mode==='settings'){
+		sfx('ui');game.rebinding='';resetHotkeys();screen(mode,game,preview,coop);message('Hotkeys reset to defaults')
+	}else if(action==='audio-test'&&mode==='settings'){
+		sfx('punch',0,true)
+	}else if(action==='audio-reset'&&mode==='settings'){
+		resetAudioSettings();sfx('ui');screen(mode,game,preview,coop);message('Audio reset to defaults')
+	}else if(action==='wp-clear'&&mode==='map'){
+		sfx('ui');game.clearWaypoint();screen(mode,game,preview,coop)
+	}else if(action==='map-zoom-in'&&mode==='map'){
+		const atlas=document.getElementById('atlas');zoomMapAtClient(atlas,1.35);screen(mode,game,preview,coop)
+	}else if(action==='map-zoom-out'&&mode==='map'){
+		const atlas=document.getElementById('atlas');zoomMapAtClient(atlas,1/1.35);screen(mode,game,preview,coop)
+	}else if(action==='map-zoom-reset'&&mode==='map'){
+		resetMapView();screen(mode,game,preview,coop)
+	}else if(action==='layout-reset'){sfx('ui');clearLayout();screen(mode,game,preview,coop);applyLayout(document)}else if(action==='launch')deploy(null)
 	else if(action==='continue')deploy(saved(),getActiveSlot())
 	else if(action==='newgame'){
 		// New Game uses the first empty save slot (or overwrites the active slot when every slot is full).
@@ -427,8 +453,30 @@ function go(action){
 	}
 	else if(action==='debug'){
 		sfx('ui')
-		debugFrom=mode==='title'?'title':mode==='debug'?'pause':mode
-		change('debug')
+		debugFrom=mode==='title'?'title':(mode==='debug'||mode==='debug-lock')?'pause':mode
+		if(debugUnlocked){
+			change('debug')
+		}else{
+			game.debugPin='';game.debugPinErr=''
+			change('debug-lock')
+		}
+	}
+	else if(action.startsWith('dbgpin-')&&mode==='debug-lock'){
+		const sub=action.slice(7)
+		if(sub==='clear'){sfx('ui');game.debugPin='';game.debugPinErr='';screen(mode,game,preview,coop)}
+		else if(sub==='back'){sfx('ui');game.debugPin=game.debugPin.slice(0,-1);game.debugPinErr='';screen(mode,game,preview,coop)}
+		else if(/^\d$/.test(sub)){
+			if(game.debugPin.length>=4)game.debugPin=''
+			game.debugPin+=sub;game.debugPinErr=''
+			if(game.debugPin.length===4){
+				if(game.debugPin===DEBUG_PASSCODE){
+					debugUnlocked=true;game.debugPin='';game.debugPinErr=''
+					sfx('rescue');change('debug')
+				}else{
+					sfx('full');game.debugPinErr='Incorrect passcode';screen(mode,game,preview,coop)
+				}
+			}else{sfx('ui');screen(mode,game,preview,coop)}
+		}
 	}
 	else if(action.startsWith('debug-')&&mode==='debug'){
 		const a=action.slice(6)
@@ -515,16 +563,107 @@ function go(action){
 	else if(action==='build'||action==='pause'){sfx('ui');change(action)}
 }
 
-// Preview the multiplier while dragging and write the world once on release.
-function updateSpeed(input,commit){
-	if(mode!=='debug'||input.id!=='mechSpeed')return
-	document.getElementById('mechSpeedValue').textContent=input.value+'×'
-	if(commit)game.debug.setMechSpeed(input.value)
+// Preview sliders while dragging and persist changes.
+function updateSlider(input,commit){
+	if(mode==='debug'&&input.id==='mechSpeed'){
+		document.getElementById('mechSpeedValue').textContent=input.value+'×'
+		if(commit)game.debug.setMechSpeed(input.value)
+		return
+	}
+	if(mode==='settings'&&input.id?.startsWith('aud-')){
+		const k=input.id.slice(4)
+		const out=document.getElementById(input.id+'-val')
+		if(out)out.textContent=input.value+'%'
+		setAudioSetting(k,Number(input.value)/100)
+		if(commit)sfx('ui')
+	}
 }
-ui.addEventListener('input',e=>updateSpeed(e.target,false))
-ui.addEventListener('change',e=>updateSpeed(e.target,true))
+ui.addEventListener('input',e=>updateSlider(e.target,false))
+ui.addEventListener('change',e=>updateSlider(e.target,true))
+
+// Interactive Island Map pan & zoom (mouse drag/wheel + touch two-finger pinch/pan + tap-to-pin waypoint).
+const mapPointers=new Map()
+let mapGesture={moved:false,pinchDist:0,pinchMid:null,startX:0,startY:0}
+function refreshAtlas(){
+	const atlas=document.getElementById('atlas')
+	if(atlas&&mode==='map'){
+		drawMap(atlas,game,true)
+		const zb=ui.querySelector('[data-go="map-zoom-reset"]')
+		if(zb)zb.textContent=getMapView().zoom.toFixed(1).replace(/\.0$/,'')+'×'
+	}
+}
+ui.addEventListener('wheel',e=>{
+	if(mode!=='map'||e.target?.id!=='atlas')return
+	e.preventDefault()
+	zoomMapAtClient(e.target,e.deltaY<0?1.18:1/1.18,e.clientX,e.clientY)
+	refreshAtlas()
+},{passive:false})
+ui.addEventListener('pointerdown',e=>{
+	if(mode==='map'&&e.target?.id==='atlas'){
+		e.preventDefault()
+		try{e.target.setPointerCapture?.(e.pointerId)}catch{}
+		mapPointers.set(e.pointerId,{x:e.clientX,y:e.clientY})
+		if(mapPointers.size===1){
+			mapGesture={moved:false,pinchDist:0,pinchMid:null,startX:e.clientX,startY:e.clientY}
+		}else if(mapPointers.size===2){
+			const [a,b]=[...mapPointers.values()]
+			mapGesture.moved=true
+			mapGesture.pinchDist=Math.hypot(b.x-a.x,b.y-a.y)||1
+			mapGesture.pinchMid={x:(a.x+b.x)/2,y:(a.y+b.y)/2}
+		}
+	}
+})
+ui.addEventListener('pointermove',e=>{
+	if(mode!=='map'||!mapPointers.has(e.pointerId))return
+	const atlas=document.getElementById('atlas')
+	const prev=mapPointers.get(e.pointerId)
+	const dx=e.clientX-prev.x,dy=e.clientY-prev.y
+	mapPointers.set(e.pointerId,{x:e.clientX,y:e.clientY})
+	if(mapPointers.size===1){
+		if(Math.hypot(e.clientX-mapGesture.startX,e.clientY-mapGesture.startY)>7)mapGesture.moved=true
+		if(mapGesture.moved&&getMapView().zoom>1){
+			panMapByPixels(atlas,dx,dy)
+			refreshAtlas()
+		}
+	}else if(mapPointers.size>=2){
+		const [a,b]=[...mapPointers.values()]
+		const dist=Math.hypot(b.x-a.x,b.y-a.y)||1
+		const mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2}
+		if(mapGesture.pinchMid){
+			panMapByPixels(atlas,mid.x-mapGesture.pinchMid.x,mid.y-mapGesture.pinchMid.y)
+		}
+		if(mapGesture.pinchDist>0){
+			zoomMapAtClient(atlas,dist/mapGesture.pinchDist,mid.x,mid.y)
+		}
+		mapGesture.pinchDist=dist
+		mapGesture.pinchMid=mid
+		mapGesture.moved=true
+		refreshAtlas()
+	}
+})
+const endMapPointer=e=>{
+	if(!mapPointers.has(e.pointerId))return
+	const wasSingle=mapPointers.size===1
+	const moved=mapGesture.moved
+	mapPointers.delete(e.pointerId)
+	if(mapPointers.size<2){mapGesture.pinchDist=0;mapGesture.pinchMid=null}
+	if(mode==='map'&&wasSingle&&!moved&&e.button!==2){
+		const atlas=document.getElementById('atlas')
+		const pt=atlasClientToWorld(atlas,e.clientX,e.clientY)
+		if(pt){
+			const cur=game.waypoints?.get('self')
+			if(cur&&Math.hypot(cur.x-pt.x,cur.z-pt.z)<28/getMapView().zoom)game.clearWaypoint()
+			else{game.setWaypoint(pt.x,pt.z);message('Waypoint pinned')}
+			sfx('ui')
+			screen('map',game,preview,coop)
+		}
+	}
+}
+ui.addEventListener('pointerup',endMapPointer)
+ui.addEventListener('pointercancel',endMapPointer)
 
 ui.addEventListener('click',e=>{
+	if(mode==='map'&&e.target?.id==='atlas')return
 	const btn=e.target.closest?.('[data-go]')
 	if(!btn)return
 	if(btn.dataset.touchFired==='1'){
@@ -532,6 +671,12 @@ ui.addEventListener('click',e=>{
 		if(e.pointerType!=='mouse'&&e.detail!==0)return
 	}
 	go(btn.dataset.go)
+})
+ui.addEventListener('contextmenu',e=>{
+	if(mode==='map'&&e.target?.id==='atlas'){
+		e.preventDefault()
+		if(game.clearWaypoint()){sfx('ui');screen('map',game,preview,coop)}
+	}
 })
 
 ui.addEventListener('pointerdown',e=>{
@@ -593,8 +738,12 @@ function updateStick(st,clientX,clientY,domId){
 	el?.classList?.toggle('stage2',st.mag>=STICK_STAGE2)
 }
 
+function keyDownFor(id){
+	for(const c of keys)if(matchesKey(id,c))return 1
+	return 0
+}
+
 function movement(){
-	const key=(a,b)=>Number(keys.has(a)||keys.has(b))
 	let x,y
 	if(moveStick){
 		if(moveStick.mag>=STICK_DEAD){x=moveStick.nx;y=moveStick.ny}
@@ -603,56 +752,83 @@ function movement(){
 		// Gamepad left stick / D-pad (analog speed: partial tilt walks, full tilt runs).
 		x=pad.mx;y=pad.my
 	}else{
-		x=key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')
-		y=key('KeyS','ArrowDown')-key('KeyW','ArrowUp')
+		x=keyDownFor('right')-keyDownFor('left')
+		y=keyDownFor('down')-keyDownFor('up')
 	}
 	const d=Math.max(1,Math.hypot(x,y)),v=world(x/d,y/d)
 	return {dx:v.x,dz:v.z}
 }
-const moves=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowRight','ArrowLeft','ArrowDown']
 addEventListener('keydown',e=>{
 	if(e.altKey||e.ctrlKey||e.metaKey)return
 	unlockAudio()
 	setInputMode('kbm')
 	const k=e.code
+	if(mode==='settings'&&game.rebinding){
+		e.preventDefault()
+		if(e.repeat)return
+		if(k==='Escape'){game.rebinding='';sfx('ui');screen(mode,game,preview,coop);return}
+		const target=game.rebinding
+		setKey(target,k)
+		game.rebinding=''
+		sfx('ui')
+		screen(mode,game,preview,coop)
+		message(`Bound to ${keyLabel(k)}`)
+		return
+	}
 	if(mode==='play'&&game.p.cinematic>0&&(k==='Space'||k==='Enter')){
 		e.preventDefault()
 		if(!e.repeat)game.advanceCinematic()
 		return
 	}
-	if(k==='Tab'){
+	if(matchesKey('inventory',k)){
 		e.preventDefault()
-		if(mode==='play'||mode==='inventory')go('inventory')
+		if(!e.repeat&&(mode==='play'||mode==='inventory'))go('inventory')
 		return
 	}
-	if(k==='Space'||k==='ShiftLeft'||k==='ShiftRight'||moves.includes(k))e.preventDefault()
+	if(k==='Space'||k==='Tab'||matchesKey('sprint',k)||matchesKey('boost',k)||isMoveCode(k))e.preventDefault()
 	if(e.repeat)return
 	if(k==='Enter'&&e.target?.tagName==='BUTTON')return
 	if(k==='Escape'){if(mode!=='title')go('back');return}
+	if(mode==='debug-lock'){
+		if(/^(Digit|Numpad)\d$/.test(k)){e.preventDefault();go('dbgpin-'+k.slice(-1));return}
+		if(k==='Backspace'){e.preventDefault();go('dbgpin-back');return}
+		return
+	}
 	if(mode==='coop'){
 		if(/^(Digit|Numpad)\d$/.test(k)){e.preventDefault();sfx('ui');coop.inputDigit(k.slice(-1));return}
 		if(k==='Backspace'){e.preventDefault();sfx('ui');coop.backspaceDigit();return}
 		if(k==='Enter'&&coop.state.role==='none'&&coop.state.joinInput.length===4){e.preventDefault();go('coop-join');return}
 		return
 	}
-	if(mode==='title'&&moves.includes(k))deploy(saved())
+	if(mode==='title'&&isMoveCode(k))deploy(saved())
 	if(mode==='title'&&k==='Enter'){go(saved()?'continue':'newgame');return}
 	if(mode==='build'){
 		if(k==='Enter')go('launch')
 		return
 	}
-	if(k==='KeyM'){go('map');return}
-	if(k==='KeyE'&&workshop.includes(mode)){go('back');return}
+	if(matchesKey('map',k)){go('map');return}
+	if(mode==='map'){
+		if(k==='Equal'||k==='NumpadAdd'){e.preventDefault();zoomMapAtClient(document.getElementById('atlas'),1.28);refreshAtlas();return}
+		if(k==='Minus'||k==='NumpadSubtract'){e.preventDefault();zoomMapAtClient(document.getElementById('atlas'),1/1.28);refreshAtlas();return}
+		if(k==='Digit0'||k==='Numpad0'){e.preventDefault();resetMapView();refreshAtlas();return}
+		if(matchesKey('up',k)){e.preventDefault();panMapWorld(0,-1);refreshAtlas();return}
+		if(matchesKey('down',k)){e.preventDefault();panMapWorld(0,1);refreshAtlas();return}
+		if(matchesKey('left',k)){e.preventDefault();panMapWorld(-1,0);refreshAtlas();return}
+		if(matchesKey('right',k)){e.preventDefault();panMapWorld(1,0);refreshAtlas();return}
+		return
+	}
+	if(matchesKey('use',k)&&workshop.includes(mode)){go('back');return}
 	if(mode!=='play')return
 	keys.add(k)
-	if(k==='Space')go('boost')
-	if(k==='KeyE')go('use')
-	if(k==='KeyR')go('repair')
-	if(k==='KeyX'){if(p.onFoot)game.enterMech();else game.exitMech()}
-	if(k==='KeyV')go('missiles')
-	if(k==='KeyF')go('refuel')
-	if(k==='KeyQ')message('Swap arm weapons at the Junkyard workshop')
-	if(k==='KeyP')go('pause')
+	if(matchesKey('boost',k))go('boost')
+	if(matchesKey('use',k))go('use')
+	if(matchesKey('repair',k))go('repair')
+	if(matchesKey('mech',k)){if(p.onFoot)game.enterMech();else game.exitMech()}
+	if(matchesKey('missiles',k))go('missiles')
+	if(matchesKey('recall',k))go('recall')
+	if(matchesKey('energy',k)&&p.infusions.weapon)game.toggleEnergy()
+	if(matchesKey('refuel',k))go('refuel')
+	if(matchesKey('pause',k))go('pause')
 })
 addEventListener('keyup',e=>{
 	keys.delete(e.code)
@@ -753,8 +929,8 @@ function frame(now){
 		if(mode==='play'){
 			let fire=mouse.down||mouse.tap
 			let aim=null
-			// Keyboard Shift or gamepad = sprint. Left stick: inner ring walks, outer ring sprints.
-			let sprint=keys.has('ShiftLeft')||keys.has('ShiftRight')||(moveStick&&moveStick.mag>=STICK_STAGE2)
+			// Keyboard Sprint or gamepad = sprint. Left stick: inner ring walks, outer ring sprints.
+			let sprint=!!keyDownFor('sprint')||(moveStick&&moveStick.mag>=STICK_STAGE2)
 			const padOn=pad.connected&&inputMode==='pad'
 			if(padOn&&(pad.lt>.5||pad.lmag>=.85))sprint=true
 			// Aim priority: touch right stick → gamepad right stick → mouse cursor.

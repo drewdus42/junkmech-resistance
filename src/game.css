@@ -759,3 +759,26 @@ body[data-input="pad"] button:focus{outline:2px solid #ffd052;outline-offset:3px
 .slotChip em{font-style:normal;font-size:10.5px;color:#a9c6d2}
 .slotChip.on{border-color:#ffbf3c;background:#392c1c;color:#ffe6b0;box-shadow:0 0 0 1px #ffbf3c66}
 .hostSlotNote{font-size:clamp(10px,1.9vh,12px);font-weight:500;color:#e2d6c4;background:#161a20;border:1px solid #34404e;border-radius:9px;padding:5px 8px;margin:2px 0 6px}
+.setTabs{display:flex;gap:6px;justify-content:center;margin:6px 0 8px}
+.setTab{padding:6px 12px;border-radius:9px;border:1px solid #3c4857;background:#181d24;color:#d6cbb9;font-size:12px;font-weight:700;cursor:pointer}
+.setTab.on{background:#e8a93c;color:#1b1510;border-color:#ffd77a;cursor:default}
+.setPanel{width:min(760px,94vw);max-height:90vh;overflow:auto;padding:16px 18px}
+.audPanel{width:min(520px,92vw)}
+.setNote{font-size:12px;color:#d5cbb9;margin:2px 0 10px;text-align:center}
+.hkGrid{display:grid;grid-template-columns:1.15fr .85fr;gap:12px;margin-bottom:12px}
+@media (max-width:640px){.hkGrid{grid-template-columns:1fr}}
+.hkList{display:flex;flex-direction:column;gap:5px}
+.hkRow{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:6px 10px;border-radius:8px;border:1px solid #36414f;background:#161b22;color:#efe5d3;font-size:12px;cursor:pointer;text-align:left}
+.hkRow:hover{border-color:#e8a93c;background:#1f252f}
+.hkRow.listening{border-color:#63fff0;background:#162930;color:#63fff0}
+.hkKey{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:6px;background:#242c37;color:#ffd874;font-size:12px;white-space:nowrap}
+.hkRow.listening .hkKey{background:#63fff0;color:#111c21}
+.audBox{display:flex;flex-direction:column;gap:10px;margin:10px 0 14px}
+.audRow{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center}
+.audRow input{grid-column:1 / -1;width:100%}
+.dbgLockPanel{width:min(360px,92vw);text-align:center}
+.wpClrBtn{padding:5px 10px;font-size:12px}
+.mapTools{display:flex;align-items:center;gap:4px;margin-left:auto}
+.mapZoomBtn{padding:4px 9px;font-size:12px;min-width:30px}
+#atlas{cursor:grab;touch-action:none}
+#atlas:active{cursor:grabbing}

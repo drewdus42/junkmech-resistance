@@ -2120,3 +2120,32 @@ console.log('PASS  PeerJS 4-PIN host/join, assembled base mechs, independent inv
 	globalThis.test.change('play');step();screen('play')
 	console.log('PASS  Save slots: 4 independent saves, legacy migration, summaries, save-slot screen and co-op host slot picker')
 }
+
+// Aliens must never occupy the same space as the mech (getting stuck underfoot where punches/guns whiff).
+{
+	const flat=()=>({structures:[],scrap:[],destructibles:[],blocks:[],bases:[],rescueSites:[],introPiles:[],stepFlashes(){},destroyProp(){}})
+	const sim=globalThis.test.simulation(flat(),()=>{})
+	sim.start(null);sim.debug.completeIntro()
+	sim.p.x=20;sim.p.z=20;sim.p.hp=sim.p.max=200;sim.p.fuel=100
+	sim.enemies.length=0
+	// Spawn a Hound directly underfoot at the mech's exact position.
+	const hound={eid:999,x:20,z:20,k:3,tier:0,elite:false,baseId:-1,hp:50,max:50,speed:4.08,r:.52,damage:7,t:0,reload:1,flash:0,stun:0,bite:0,burn:0,yaw:0,gait:0,dead:false}
+	sim.enemies.push(hound)
+	for(let i=0;i<20;i++)sim.tick(.05,{dx:0,dz:0,fire:false})
+	const minSep=sim.p.r+hound.r+.04
+	const sep1=Math.hypot(hound.x-sim.p.x,hound.z-sim.p.z)
+	assert(sep1>=minSep,`alien placed underfoot must be pushed outside mech radius (${sep1.toFixed(3)} < ${minSep.toFixed(3)})`)
+	// Walk the mech directly toward the alien: they still cannot overlap.
+	for(let i=0;i<25;i++){
+		const vx=hound.x-sim.p.x,vz=hound.z-sim.p.z,vl=Math.hypot(vx,vz)||1
+		sim.tick(.05,{dx:vx/vl,dz:vz/vl,fire:false})
+	}
+	const sep2=Math.hypot(hound.x-sim.p.x,hound.z-sim.p.z)
+	assert(sep2>=minSep,`mech walking into alien must stay separated (${sep2.toFixed(3)} < ${minSep.toFixed(3)})`)
+	// Punching toward the separated alien lands cleanly.
+	const aimToHound=Math.atan2(hound.x-sim.p.x,hound.z-sim.p.z)
+	const hpBefore=hound.hp
+	for(let i=0;i<10;i++)sim.tick(.05,{dx:0,dz:0,aim:aimToHound,fire:true})
+	assert(hound.hp<hpBefore,`punch toward separated alien should hit (hp ${hound.hp}/${hpBefore})`)
+	console.log('PASS  Alien-mech non-overlap separation prevents underfoot trapping and keeps melee/guns able to hit')
+}

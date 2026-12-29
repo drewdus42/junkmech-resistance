@@ -965,6 +965,34 @@ export function simulation(map,emit=()=>{}){
 		if(inland(u.x,u.z)<u.r+.116){u.x=oldX;u.z=oldZ}
 	}
 
+	// Prevent aliens from occupying the same space as the mech (or on-foot survivor / parked mech).
+	// Keeps aliens outside ur + e.r + .06 so they can never get stuck underfoot where punches/guns whiff,
+	// while still staying within melee bite range (ur + e.r + .14).
+	function separateAlienFrom(e,unit,ur,canPushUnit=false){
+		const min=ur+e.r+.06
+		let dx=e.x-unit.x,dz=e.z-unit.z
+		let d=Math.hypot(dx,dz)
+		if(d>=min)return
+		let nx,nz
+		if(d>.0001){nx=dx/d;nz=dz/d}
+		else{
+			const a=(e.yaw??0)+Math.PI
+			nx=Math.sin(a);nz=Math.cos(a)
+		}
+		const gap=min-d
+		move(e,nx*gap,nz*gap)
+		// If the alien is wedged against a building/wall/shoreline, slide the player/mech out by the remainder.
+		if(canPushUnit){
+			dx=e.x-unit.x;dz=e.z-unit.z
+			d=Math.hypot(dx,dz)
+			if(d<min){
+				const rem=min-d
+				if(d>.0001){nx=dx/d;nz=dz/d}
+				move(unit,-nx*rem,-nz*rem)
+			}
+		}
+	}
+
 	// Scale displacement only. At high multipliers, keep each collision check
 	// closer than a mech radius so even a boosted dash hits narrow obstacles.
 	function drive(x,z){
@@ -2239,6 +2267,13 @@ export function simulation(map,emit=()=>{}){
 					e.stun=.37
 					damage(e,parts.legs[p.legs].ram,{stun:.37})
 				}else e.stun=Math.max(0,(e.stun||0)-dt)
+				if(!p.dead&&!(p.dash>0)){
+					const min=p.r+e.r+.06,gx=p.x-e.x,gz=p.z-e.z,gd=Math.hypot(gx,gz)
+					if(gd<min){
+						const nx=gd>.0001?gx/gd:1,nz=gd>.0001?gz/gd:0
+						move(p,nx*(min-gd),nz*(min-gd))
+					}
+				}
 			}
 			for(const n of npcs){
 				if(n.state==='saved')continue
@@ -2358,6 +2393,10 @@ export function simulation(map,emit=()=>{}){
 					const push=Math.max(0,e.r+other.r+.257-s)*4/s
 					X+=(e.x-other.x)*push;Z+=(e.z-other.z)*push
 				}
+				if(chase&&!ranged&&d<=tr+e.r+.08){
+					const inward=X*edx+Z*edz
+					if(inward>0){X-=edx*inward;Z-=edz*inward}
+				}
 				e.gait=Math.min(1,Math.hypot(X,Z)/e.speed)
 				move(e,X*dt*(1+.22*game.night),Z*dt*(1+.22*game.night))
 				e.bite=Math.max(0,(e.bite||0)-dt)
@@ -2378,6 +2417,8 @@ export function simulation(map,emit=()=>{}){
 					}
 					move(e,-edx*dt*3,-edz*dt*3)
 				}
+				for(const m of squad)if(!m.dead)separateAlienFrom(e,m,m.r||.743,m===p&&!(p.dash>0))
+				if(p.onFoot&&p.hasMech&&!p.dead)separateAlienFrom(e,{x:p.mechX,z:p.mechZ},.743,false)
 				if(chase&&ranged&&d<10.5&&e.reload<=0&&!e.dead){
 					e.reload=rng(1.76,2.83)-game.night*.48
 					emit('sfx',{kind:'alienShot',arg:e.k,source:e})

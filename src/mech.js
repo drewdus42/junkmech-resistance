@@ -391,6 +391,15 @@ export function mech(parent,arms=[-1,-1],levels={},legs=0,chassis=0,mods={}){
 			arm.pivot.position.z=arm.baseZ+.48*thrust-.22*kick
 			if(arm.ram)arm.ram.position.z=.88*thrust
 		}
+		// Animate the seated pilot's twin joysticks wiggling back-and-forth while walking!
+		const sticks=driver.userData?.sticks
+		if(sticks){
+			for(let i=0;i<sticks.length;i++){
+				const st=sticks[i],phase=i===0?0:PI
+				st.rotation.x=Math.sin(cycle+phase)*.34*gait+Math.sin(t*2.1+phase)*.035
+				st.rotation.z=Math.cos(cycle*.7+phase)*.13*gait
+			}
+		}
 		// Drive the punching shoulder forward (+Z) and opposite shoulder back for a unmistakable straight cross/jab!
 		return .22*(thrustL-thrustR)
 	}

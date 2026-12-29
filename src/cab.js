@@ -25,20 +25,25 @@ export function driver(g){
 	cyl(g,dumpsterGreen,0,1.98,.2,.27,.18,.19,10)
 	cyl(g,black,0,1.91,.23,.28,.06,.27,10)
 	box(g,leather,0,1.84,.42,.41,.1,.08)
+	const sticks=[]
 	for(const s of sides){
 		box(g,0x222d32,s*.094,1.84,.47,.15,.08,.03)
 		box(g,0x9bc0aa,s*.096,1.87,.49,.09,.018,.01)
 		rod(g,leather,[s*.21,1.53,.33],[s*.14,1.05,.38],.042)
 		box(g,brass,s*.17,1.35,.38,.084,.072,.02)
 		rod(g,clothes,[s*.25,1.46,.2],[s*.37,1.16,.37],.13,.104)
-		rod(g,skin,[s*.36,1.17,.36],[s*.39,1.22,.74],.095,.078)
-		rod(g,black,[s*.39,.78,.64],[s*.39,1.32,.78],.034)
-		box(g,red,s*.39,1.33,.78,.08,.09,.08)
-		box(g,leather,s*.39,1.22,.75,.15,.15,.17,.04)
+		// Pivot each control lever + pilot forearm/hand at the joystick base so the pilot wiggles the sticks while walking!
+		const stick=group(g,s*.39,.78,.64)
+		rod(stick,skin,[-s*.03,.39,-.28],[0,.44,.10],.095,.078)
+		rod(stick,black,[0,0,0],[0,.54,.14],.034)
+		box(stick,red,0,.55,.14,.08,.09,.08)
+		box(stick,leather,0,.44,.11,.15,.15,.17,.04)
+		sticks.push(stick)
 		rod(g,iron,[s*.19,.97,.21],[s*.2,.91,.67],.15,.14)
 		rod(g,iron,[s*.2,.91,.67],[s*.17,.59,.82],.136,.112)
 		box(g,leather,s*.17,.55,.83,.23,.19,.31,.04)
 	}
+	g.userData.sticks=sticks
 }
 
 function cage(g,paint,type){

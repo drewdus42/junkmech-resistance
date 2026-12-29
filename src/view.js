@@ -31,25 +31,25 @@ renderer.toneMapping=T.ACESFilmicToneMapping
 renderer.toneMappingExposure=1.06
 
 const scene=new T.Scene()
-const dayFog=new T.Color(0xd5b999),nightFog=new T.Color(0x1f2138)
+const dayFog=new T.Color(0xb8ddf4),nightFog=new T.Color(0x181d34)
 scene.background=dayFog.clone()
-scene.fog=new T.Fog(dayFog.clone(),52,152)
+scene.fog=new T.Fog(dayFog.clone(),95,280)
 
-const sky=new T.Mesh(new T.SphereGeometry(230,32,16),new T.ShaderMaterial({
-	side:T.BackSide,depthWrite:false,uniforms:{night:{value:0}},
+const sky=new T.Mesh(new T.SphereGeometry(390,32,16),new T.ShaderMaterial({
+	side:T.BackSide,depthWrite:false,fog:false,uniforms:{night:{value:0}},
 	vertexShader:`varying vec3 dir;
 	void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
 	fragmentShader:`varying vec3 dir;
 	uniform float night;
 	void main(){
 		vec3 v=normalize(dir);
-		float h=smoothstep(0.,.38,v.y);
-		vec3 col=mix(vec3(.666,.485,.319),vec3(.109,.389,.72),sqrt(h));
+		float h=smoothstep(0.,.42,max(0.,v.y));
+		vec3 col=mix(vec3(.72,.87,.96),vec3(.22,.54,.88),sqrt(h));
 		float sun=max(dot(v,normalize(vec3(.6,.39,-.7))),0.);
-		col+=vec3(1.,.72,.31)*(.45*pow(sun,30.)+step(.998,sun));
+		col+=vec3(1.,.86,.56)*(.35*pow(sun,24.)+step(.998,sun));
 		vec2 p=floor(v.xz/max(.05,v.y)*145.);
 		float stars=step(.9983,fract(sin(dot(p,vec2(7.7,41.9)))*4375.4))*h;
-		col=mix(col,mix(vec3(.014,.015,.039),vec3(.003,.006,.022),h)+stars,night);
+		col=mix(col,mix(vec3(.02,.03,.08),vec3(.005,.01,.035),h)+stars,night);
 		gl_FragColor=vec4(col,1.);
 		#include <colorspace_fragment>
 	}`
@@ -57,7 +57,7 @@ const sky=new T.Mesh(new T.SphereGeometry(230,32,16),new T.ShaderMaterial({
 sky.renderOrder=-5
 scene.add(sky)
 const FOV=34
-const camera=new T.PerspectiveCamera(FOV,innerWidth/innerHeight,.5,270)
+const camera=new T.PerspectiveCamera(FOV,innerWidth/innerHeight,.5,460)
 camera.rotation.order='YXZ'
 camera.rotation.y=yaw
 camera.rotation.x=-.68
@@ -1427,8 +1427,8 @@ export function render(game,mode,t,dt,preview=0){
 	sky.position.copy(camera.position);sky.material.uniforms.night.value=night
 	scene.background.copy(dayFog).lerp(nightFog,night)
 	scene.fog.color.copy(scene.background)
-	scene.fog.near=shop?70:56
-	scene.fog.far=shop?190:155
+	scene.fog.near=cine?135:shop?95:95
+	scene.fog.far=cine?360:shop?260:275
 
 	const altitude=elevation(at.x,at.z)
 	sun.position.set(at.x+20,29+altitude,at.z-25)
@@ -1455,8 +1455,8 @@ export function render(game,mode,t,dt,preview=0){
 		sp.intensity=night*78
 	}
 
-	const radius=Math.max(32,Math.hypot(visibleHeight*aspect,visibleHeight/Math.sin(pitch))*.5+16)
-	map.update(at,t,cine?Math.max(radius,89):radius,menu,dt,game.npcs,game.peers,night,!!cine)
+	const radius=Math.max(58,Math.hypot(visibleHeight*aspect,visibleHeight/Math.sin(pitch))*.5+48)
+	map.update(at,t,cine?Math.max(radius,195):radius,menu,dt,game.npcs,game.peers,night,!!cine)
 	intro.visible=menu
 	if(menu)cast.forEach((a,i)=>poseAlien(a,t+i*1.37,.19,false))
 	if(menu)tracers.forEach(({m,start,end},i)=>{

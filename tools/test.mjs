@@ -1229,14 +1229,17 @@ console.log('PASS  Aliens no longer drop crystals or show crystal-drop infusions
 	assert.equal(fp.onFoot,false);assert.equal(fp.r,.743)
 	assert(Math.hypot(fp.x-fp.mechX,fp.z-fp.mechZ)<.001,'boarding puts the player back in the mech')
 
-	// --- Repair: on foot beside the mech, damage-scaled Metal+Wires+Wood cost & time, partial repair without full resources ---
+	// --- Repair: on foot beside the mech, strictly uses mech cargo (NOT Junkyard stash), damage-scaled Metal+Wires+Wood cost & time ---
 	fp.hp=30;fp.max=50
 	fp.cargo={metal:0,wood:0,wires:0,glass:0,battery:0,gas:0}
-	fp.stash={metal:2,wood:1,wires:1,glass:0,battery:0,gas:0}
+	fp.stash={metal:20,wood:20,wires:20,glass:0,battery:0,gas:0}
+	assert.equal(fsim.repairQuote().heal,0,'repairs only count mech cargo, not Junkyard stash')
+	fp.cargo={metal:2,wood:1,wires:1,glass:0,battery:0,gas:0}
+	fp.stash={metal:0,wood:0,wires:0,glass:0,battery:0,gas:0}
 	fsim.refresh();fp.hp=30
 	assert(!fsim.repair(),'cannot repair while sitting in the mech')
 	const qPartial=fsim.repairQuote()
-	assert.equal(qPartial.heal,13,'with only 2 Metal / 1 Wire / 1 Wood the repair covers 13 of the 20 missing HP')
+	assert.equal(qPartial.heal,13,'with only 2 Metal / 1 Wire / 1 Wood in cargo the repair covers 13 of the 20 missing HP')
 	assert.deepEqual(qPartial.cost,{metal:2,wires:1,wood:1},'repair cost combines Metal, Wires and Wood')
 	assert(Math.abs(qPartial.time-(1.2+13*.095))<.001,'repair time = base + per-HP scaling')
 	assert(fsim.exitMech(),'exit to repair')
@@ -1244,16 +1247,16 @@ console.log('PASS  Aliens no longer drop crystals or show crystal-drop infusions
 	assert(fsim.repair(),'start repair on foot beside the damaged mech')
 	assert(fp.repairDur>0&&fp.repairing>0)
 	fsim.tick(.1,{dx:1,dz:0})
-	assert.equal(fp.repairDur,0,'moving cancels the repair job');assert.equal(fp.hp,30,'cancelled repair heals nothing');assert.equal(fsim.totalParts().metal,2,'cancelled repair spends nothing')
+	assert.equal(fp.repairDur,0,'moving cancels the repair job');assert.equal(fp.hp,30,'cancelled repair heals nothing');assert.equal(fp.cargo.metal,2,'cancelled repair spends nothing')
 	Object.assign(fp,{x:fp.mechX+1,z:fp.mechZ})
 	assert(fsim.repair(),'restart repair standing still')
 	for(let i=0;i<115;i++)fsim.tick(.03,{})
 	assert.equal(fp.hp,43,'partial-resource repair heals only as far as resources allow (13 HP), not a full repair')
 	assert.equal(fp.repairDur,0)
-	assert.equal(fsim.totalParts().metal,0);assert.equal(fsim.totalParts().wires,0);assert.equal(fsim.totalParts().wood,0,'repair consumes Metal, Wires and Wood')
-	// Cost & time rise with more damage (using plentiful supplies).
+	assert.equal(fp.cargo.metal,0);assert.equal(fp.cargo.wires,0);assert.equal(fp.cargo.wood,0,'repair consumes Metal, Wires and Wood from mech cargo')
+	// Cost & time rise with more damage (using plentiful cargo supplies).
 	fsim.debug.addSupplies()
-	for(const k of matKeys){fp.stash[k]=(fp.stash[k]||0)+20}
+	for(const k of matKeys){fp.cargo[k]=(fp.cargo[k]||0)+20}
 	fp.hp=40;const q10=fsim.repairQuote()
 	fp.hp=10;const q40=fsim.repairQuote()
 	assert.equal(q10.heal,10);assert.equal(q40.heal,40)
@@ -1717,8 +1720,8 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 		assert.equal(globalThis.viewDebug.playerModel.gun.visible,false,'no pistol shown while driving the mech')
 		assert.equal(globalThis.activeRig().driver.visible,true,'the pilot is back in the cab while driving')
 		assert.equal(globalThis.viewDebug.mechRing.visible,false,'the on-foot interaction circle hides while driving the mech')
-		// Y repairs the mech on foot when standing beside it with parts.
-		p.hp=30;p.cargo=bag();p.stash={metal:10,wood:10,wires:10,glass:0,battery:0,gas:0};game.refresh();p.hp=30
+		// Y repairs the mech on foot when standing beside it with parts in mech cargo.
+		p.hp=30;p.cargo={metal:10,wood:10,wires:10,glass:0,battery:0,gas:0};p.stash=bag();game.refresh();p.hp=30
 		fakePad=mkPad([],{2:1});step(2);fakePad=mkPad();step(2)
 		assert.equal(p.onFoot,true,'on foot again for the repair check')
 		Object.assign(p,{x:p.mechX+1,z:p.mechZ})
@@ -2365,16 +2368,22 @@ console.log('PASS  PeerJS 4-PIN host/join, assembled base mechs, independent inv
 	assert(!poiSim.assemble('legs',1),'Quadruped legs are locked behind Pine Valley Convoy blueprint')
 	assert(!poiSim.assemble('guns',1),'Twin pipes is locked behind Highland Distress Beacon blueprint')
 
-	// Repair NW Radio Tower: spends resources, spawns alien swarm, counts down holdout, awards blueprint + sensor boost!
+	// Repair NW Radio Tower: strictly spends mech cargo, dispatches Alien Dropship, counts down holdout, awards blueprint + sensor boost!
 	const nw=pois.find(q=>q.id==='nw_tower')
-	const metalBefore=pp.stash.metal
+	for(const k of matKeys)pp.cargo[k]=0
 	pp.x=nw.x;pp.z=nw.z;poiSim.tick(.02,{})
 	assert.equal(poiSim.near,nw,'standing at NW Radio Tower targets it for interaction')
 	poiSim.interact()
-	assert.equal(nw.state,'active','interacting with enough resources repairs and activates the tower')
-	assert(pp.stash.metal<metalBefore,'repairing the tower spends required metal')
-	assert(poiSim.enemies.some(e=>e.poiId===nw.id),'activating the tower spawns an alien swarm')
+	assert.equal(nw.state,'idle','POI repair requires resources in mech cargo, not Junkyard stash')
+	for(const k of matKeys)pp.cargo[k]=20
+	const metalBefore=pp.cargo.metal
+	poiSim.interact()
+	assert.equal(nw.state,'active','interacting with enough cargo repairs and activates the tower')
+	assert(pp.cargo.metal<metalBefore,'repairing the tower spends required metal from mech cargo')
+	assert(poiSim.dropships.length>0,'activating the tower dispatches an alien dropship')
 	pp.cheats.invincible=true
+	for(let i=0;i<16;i++)poiSim.tick(.1,{})
+	assert(poiSim.enemies.some(e=>e.poiId===nw.id),'dropship deploys the alien swarm')
 	for(let i=0;i<220;i++)poiSim.tick(.1,{})
 	assert.equal(nw.state,'done','surviving the holdout completes the Radio Tower')
 	assert(pp.blueprints.includes('bp_radar'),'completing NW Radio Tower awards bp_radar blueprint')
@@ -2382,15 +2391,32 @@ console.log('PASS  PeerJS 4-PIN host/join, assembled base mechs, independent inv
 	pp.x=homePos.x;pp.z=homePos.z;poiSim.tick(.02,{})
 	assert(poiSim.assemble('modules',modIdx('radar')),'Long-range radar assembles once bp_radar is discovered')
 
-	// Ambush Roadblock: triggers ambush, clearing all ambushers completes it and unlocks bp_boost!
+	// Ambush Roadblock: triggers dropship ambush, clearing all ambushers completes it and unlocks bp_boost!
 	const rb=pois.find(q=>q.id==='rb_west')
 	pp.x=rb.x;pp.z=rb.z;poiSim.tick(.05,{})
 	assert.equal(rb.state,'active','entering an Ambush Roadblock triggers the ambush')
+	assert(poiSim.dropships.length>0,'roadblock ambush arrives via alien dropship')
+	for(let i=0;i<16;i++)poiSim.tick(.1,{})
 	const ambushers=poiSim.enemies.filter(e=>!e.dead&&e.poiId===rb.id)
-	assert(ambushers.length>=5,'roadblock spawns an ambush pack')
+	assert(ambushers.length>=5,'dropship deploys the roadblock ambush pack')
 	for(const e of ambushers)e.dead=true
 	poiSim.tick(.05,{})
 	assert.equal(rb.state,'done','clearing all ambush aliens secures the roadblock')
 	assert(pp.blueprints.includes('bp_boost'),'securing West Highway Roadblock awards bp_boost blueprint')
-	console.log('PASS  12 POIs (4 corner Radio Towers, Roadblocks, Convoys, Cargo Ship, Distress Beacons) & Blueprint progression')
+
+	// 30 m Junkyard build radius & 30 m Windmill electricity radius checks
+	const fieldSim=globalThis.test.simulation({structures:[],scrap:[],destructibles:[],blocks:[],bases:[],rescueSites:[],pois:[],introPiles:[],stepFlashes(){},destroyProp(){}},()=>{})
+	fieldSim.start(null);fieldSim.debug.completeIntro()
+	for(const k of matKeys){fieldSim.p.stash[k]=100;fieldSim.p.cargo[k]=0}
+	fieldSim.p.x=homePos.x+80;fieldSim.p.z=homePos.z
+	assert(!fieldSim.placeDefense('barrier',homePos.x+84,homePos.z),'building >30m from Junkyard cannot pull from Junkyard stash')
+	for(const k of matKeys)fieldSim.p.cargo[k]=60
+	assert(fieldSim.placeDefense('windmill',homePos.x+84,homePos.z),'building >30m from Junkyard pulls from mech cargo')
+	assert(fieldSim.placeDefense('turret',homePos.x+100,homePos.z),'turret 16m from windmill')
+	assert(fieldSim.placeDefense('turret',homePos.x+125,homePos.z),'turret 41m from windmill')
+	const nearTurret=fieldSim.defenses.find(d=>d.key==='turret'&&Math.abs(d.x-(homePos.x+100))<1)
+	const farTurret=fieldSim.defenses.find(d=>d.key==='turret'&&Math.abs(d.x-(homePos.x+125))<1)
+	assert.equal(nearTurret.powered,true,'turret within 30m of windmill is powered')
+	assert.equal(farTurret.powered,false,'turret beyond 30m of windmill is offline')
+	console.log('PASS  12 POIs, Dropships, Cargo/30m build & 30m power radius, and Blueprint progression')
 }

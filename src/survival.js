@@ -19,6 +19,7 @@ export const emptyBag=()=>({metal:0,wood:0,wires:0,glass:0,battery:0,gas:0})
 export const bagCount=b=>materialKeys.reduce((n,k)=>n+(b?.[k]||0),0)
 
 export const DAY_LEN=600, NIGHT_LEN=300, CYCLE_LEN=900
+export const POWER_RADIUS=30, YARD_BUILD_RADIUS=30
 
 // Placeable base defense pieces: built in the world with salvaged resources, repaired for FREE.
 export const towerHeight=4.35
@@ -282,12 +283,12 @@ export function simulation(map,emit=()=>{}){
 		lastCall.set(e,p.elapsed)
 		emit('sfx',{kind:'alert',arg:e.k,source:e,elite:e.elite})
 	}
-	const enemies=[],shots=[],loot=[],npcs=[],missiles=[],defenses=[]
+	const enemies=[],shots=[],loot=[],npcs=[],missiles=[],defenses=[],dropships=[]
 	const peers=new Map() // peerId -> remote co-op mech state
 	const waypoints=new Map() // ownerId ('self' | peerId) -> {x, z, color, label}
 	const recentDeadEids=[]
 	let nearby=[],nextSave=0,fullWarnAt=0,gasWarnAt=0
-	let nextEid=1,nextLid=1,nextMissileId=1,nextDefId=1,hasStarted=false
+	let nextEid=1,nextLid=1,nextMissileId=1,nextDefId=1,nextShipId=1,hasStarted=false
 	let waveClock=0,waveSpawned=0,waveDayAnnounced=0
 	let coopRole='none',myPeerId='host',guestSessionId='',netSend=()=>{}
 	;(map.structures||[]).forEach((o,i)=>{o.sIdx=i})
@@ -408,23 +409,52 @@ export function simulation(map,emit=()=>{}){
 		return true
 	}
 
-	// All built devices share one grid. Allocate complete loads in build order.
-	// Save files and co-op snapshots both preserve that order.
+	function canAffordCargo(cost){
+		return Object.entries(cost||{}).every(([k,n])=>(p.cargo[k]||0)>=n)
+	}
+	function spendCargo(cost){
+		if(!canAffordCargo(cost))return false
+		for(const [k,need] of Object.entries(cost||{}))p.cargo[k]=(p.cargo[k]||0)-need
+		return true
+	}
+
+	// Generators (Windmills) power electricity consumers within POWER_RADIUS (30 m).
+	// Allocate complete loads in build order to the nearest generator with spare capacity.
 	const grid={capacity:0,used:0,demand:0,offline:0}
 	function updatePower(){
 		grid.capacity=grid.used=grid.demand=grid.offline=0
-		for(const d of defenses)if(!d.dead)grid.capacity+=Math.max(0,powerByPiece.get(d.key)||0)
+		const gens=[]
+		for(const d of defenses){
+			if(d.dead)continue
+			const pw=powerByPiece.get(d.key)||0
+			if(pw>0){
+				grid.capacity+=pw
+				gens.push({d,avail:pw})
+			}
+		}
 		for(const d of defenses){
 			const cost=Math.max(0,-powerByPiece.get(d.key)||0)
-			d.powered=!d.dead&&grid.used+cost<=grid.capacity
-			if(d.dead)continue
+			if(d.dead){d.powered=false;continue}
+			if(cost===0){d.powered=true;continue}
 			grid.demand+=cost
-			if(d.powered)grid.used+=cost
-			else grid.offline++
+			let best=null,bestDist=POWER_RADIUS+.001
+			for(const g of gens){
+				if(g.avail<cost)continue
+				const dist=Math.hypot(d.x-g.d.x,d.z-g.d.z)
+				if(dist<=bestDist){bestDist=dist;best=g}
+			}
+			if(best){
+				best.avail-=cost
+				d.powered=true
+				grid.used+=cost
+			}else{
+				d.powered=false
+				grid.offline++
+			}
 		}
 	}
 	const game={
-		p,enemies,shots,loot,npcs,peers,map,missiles,grid,
+		p,enemies,shots,loot,npcs,peers,map,missiles,grid,dropships,
 		// Co-op colour of the LOCAL player's mech (0xRRGGBB while in co-op, null in single-player) — view.js tints the hero with it.
 		coopTint:null,hostSlot:1,
 		start,tick,interact,setScavengeHold,dropCargo,
@@ -466,7 +496,7 @@ export function simulation(map,emit=()=>{}){
 	function repairQuote(){
 		const missing=Math.max(0,p.max-p.hp)
 		if(!missing)return {missing:0,heal:0,cost:{metal:0,wires:0,wood:0},time:0}
-		const pool=totalParts()
+		const pool=p.cargo
 		const heal=Math.max(0,Math.min(missing,
 			Math.floor((pool.metal||0)/REPAIR_RATE.metal),
 			Math.floor((pool.wires||0)/REPAIR_RATE.wires),
@@ -612,7 +642,7 @@ export function simulation(map,emit=()=>{}){
 			o.hp=o.max;o.dead=false;o.m.visible=true
 			if(o.ruin)o.ruin.visible=false
 		}
-		enemies.length=0;shots.length=0;missiles.length=0;loot.length=0;npcs.length=0;defenses.length=0;recentDeadEids.length=0
+		enemies.length=0;shots.length=0;missiles.length=0;loot.length=0;npcs.length=0;defenses.length=0;dropships.length=0;recentDeadEids.length=0
 		nextEid=1;nextLid=1;nextDefId=1;waveClock=0;waveSpawned=0;waveDayAnnounced=0;game.hqDestroyed=false;game.waveActive=false;game.waveNum=0
 		if(map.workshop){map.workshop.hp=map.workshop.max||600;map.workshop.dead=false}
 		for(const w of map.yardWalls||[]){w.hp=w.max||180;w.dead=false;if(w.m)w.m.visible=true}
@@ -1175,23 +1205,66 @@ export function simulation(map,emit=()=>{}){
 		p.scavengeHold=true
 	}
 
+	function callDropship(x,z,specs){
+		if(!specs||!specs.length)return null
+		const a=rng(0,TAU)
+		const ship={
+			id:nextShipId++,x:+x.toFixed(2),z:+z.toFixed(2),
+			dirX:Math.sin(a),dirZ:Math.cos(a),
+			t:0,dropAt:1.3,dur:2.65,dropped:false,
+			specs
+		}
+		dropships.push(ship)
+		emit('sfx',{kind:'alert',arg:2,source:ship})
+		return ship
+	}
+	function tickDropships(dt){
+		for(let i=dropships.length-1;i>=0;i--){
+			const sh=dropships[i]
+			sh.t+=dt
+			if(!sh.dropped&&sh.t>=sh.dropAt){
+				sh.dropped=true
+				hit(sh,0xd56cff,22)
+				emit('sfx',{kind:'crystal',source:sh})
+				if(coopRole!=='guest'){
+					for(const sp of sh.specs){
+						const a=rng(0,TAU),rad=rng(.8,2.6)
+						let ex=sh.x+Math.sin(a)*rad,ez=sh.z+Math.cos(a)*rad
+						if(inland(ex,ez)<2){ex=sh.x;ez=sh.z}
+						const {max:hp,speed,r,damage:dmg}=enemyStats(sp.k,sp.tier,false)
+						enemies.push({
+							eid:nextEid++,x:ex,z:ez,k:sp.k,tier:sp.tier,elite:sp.k===2||sp.tier>=2,
+							baseId:-1,poiId:sp.poiId,raider:!!sp.raider,
+							hp,max:hp,speed,r,damage:dmg,t:rng(0,TAU),
+							yaw:angle(p.x-ex,p.z-ez),reload:rng(.8,1.9),flash:0,stun:0
+						})
+					}
+				}
+			}
+			if(sh.t>=sh.dur)dropships.splice(i,1)
+		}
+	}
+
 	function poiAliensLeft(poi){
 		let n=0
 		for(const e of enemies)if(!e.dead&&e.poiId===poi.id)n++
+		for(const sh of dropships)if(!sh.dropped)for(const sp of sh.specs)if(sp.poiId===poi.id)n++
 		return n
 	}
-	function spawnPOIAlien(poi,tierBoost=0){
-		const a=rng(0,TAU),rad=rng(14,22)
+	function makePOIAlienSpec(poi,tierBoost=0){
+		const tier=Math.min(3,(poi.tier||1)+tierBoost)
+		const k=tier>=2&&rng()<.22?2:rng()<.32?0:rng()<.45?1:3
+		return {k,tier,poiId:poi.id}
+	}
+	function dropPOISquad(poi,count){
+		if(count<=0)return
+		const a=rng(0,TAU),rad=rng(14,21)
 		let rx=poi.x+Math.sin(a)*rad,rz=poi.z+Math.cos(a)*rad
 		if(inland(rx,rz)<3){rx=poi.x+Math.sin(a)*8;rz=poi.z+Math.cos(a)*8}
 		if(inland(rx,rz)<2){rx=poi.x;rz=poi.z}
-		const tier=Math.min(3,(poi.tier||1)+tierBoost)
-		const k=tier>=2&&rng()<.22?2:rng()<.32?0:rng()<.45?1:3
-		const {max:hp,speed,r,damage:dmg}=enemyStats(k,tier,false)
-		enemies.push({
-			eid:nextEid++,x:rx,z:rz,k,tier,elite:k===2||tier>=2,baseId:-1,poiId:poi.id,
-			hp,max:hp,speed,r,damage:dmg,t:rng(0,TAU),yaw:angle(p.x-rx,p.z-rz),reload:rng(.9,2.1),flash:0,stun:0
-		})
+		const specs=[]
+		for(let i=0;i<count;i++)specs.push(makePOIAlienSpec(poi))
+		callDropship(rx,rz,specs)
 	}
 	function completePOI(poi){
 		if(poi.state==='done')return
@@ -1224,16 +1297,16 @@ export function simulation(map,emit=()=>{}){
 			}
 			return
 		}
-		// Idle POI: check repair cost if required.
-		if(poi.repairCost&&!canAfford(poi.repairCost)){
-			const pool=totalParts()
+		// Idle POI: repairs strictly pull from mech cargo inventory (p.cargo).
+		if(poi.repairCost&&!canAffordCargo(poi.repairCost)){
+			const pool=p.cargo
 			const miss=Object.entries(poi.repairCost).filter(([k,n])=>(pool[k]||0)<n).map(([k,n])=>`${n-(pool[k]||0)} ${materials[k].name}`).join(', ')
 			emit('sfx',{kind:'full'})
-			notify(`Need ${miss} to repair ${poi.name}`)
+			notify(`Need ${miss} in mech cargo to repair ${poi.name}`)
 			return
 		}
 		if(poi.repairCost){
-			spendParts(poi.repairCost,false)
+			spendCargo(poi.repairCost)
 			emit('sfx',{kind:'repair'})
 		}else{
 			emit('sfx',{kind:'ui'})
@@ -1241,10 +1314,11 @@ export function simulation(map,emit=()=>{}){
 		poi.state='active'
 		poi.timer=poi.holdTime||0
 		poi.spawned=0
-		poi.spawnClock=2.8
+		poi.spawnClock=5.5
 		const initial=poi.holdTime>0?Math.max(3,Math.ceil((poi.swarmCount||6)/2)):(poi.swarmCount||6)
 		if(coopRole!=='guest'){
-			for(let i=0;i<initial;i++){spawnPOIAlien(poi);poi.spawned++}
+			dropPOISquad(poi,initial)
+			poi.spawned+=initial
 		}
 		hit(poi,0x63fff0,18)
 		if(poi.type==='tower')sharedNotify(`${poi.name} repaired · Defend signal for ${poi.holdTime}s!`)
@@ -1276,11 +1350,12 @@ export function simulation(map,emit=()=>{}){
 					if(nearAny){
 						q.timer=Math.max(0,(q.timer||0)-dt)
 						if(q.spawned<(q.swarmCount||6)){
-							q.spawnClock=(q.spawnClock||2.5)-dt
+							q.spawnClock=(q.spawnClock||5.5)-dt
 							if(q.spawnClock<=0){
-								q.spawnClock=3.2
-								spawnPOIAlien(q)
-								q.spawned++
+								q.spawnClock=6.5
+								const rem=Math.min(3,(q.swarmCount||6)-q.spawned)
+								dropPOISquad(q,rem)
+								q.spawned+=rem
 							}
 						}
 						if(q.timer<=0)completePOI(q)
@@ -1855,7 +1930,7 @@ export function simulation(map,emit=()=>{}){
 		}
 		if(p.repairing>=1){
 			const heal=Math.min(p.repairHeal,p.max-p.hp),cost=p.repairCost
-			if(heal>0&&spendParts(cost,true)){
+			if(heal>0&&spendCargo(cost)){
 				p.hp=Math.min(p.max,p.hp+heal)
 				hit(p,0x63ffb2,14)
 				emit('sfx',{kind:'repair'})
@@ -2165,10 +2240,18 @@ export function simulation(map,emit=()=>{}){
 		const def=basePieces.find(b=>b.key===key)
 		if(!def||!Number.isFinite(x)||!Number.isFinite(z))return false
 		if(!fromRemote){
-			if(!canAfford(def.cost,false)){emit('sfx',{kind:'full'});notify('Not enough resources for '+def.name);return false}
+			// Within 30 m of the Junkyard: pull from Junkyard stash (+ cargo); beyond 30 m: mech cargo only.
+			const nearYard=distance(p,home)<=YARD_BUILD_RADIUS
+			const ok=nearYard?canAfford(def.cost,false):canAffordCargo(def.cost)
+			if(!ok){
+				emit('sfx',{kind:'full'})
+				notify(nearYard?('Not enough resources for '+def.name):('Not enough resources in mech cargo for '+def.name))
+				return false
+			}
 			const reason=buildBlocker(def,x,z)
 			if(reason){emit('sfx',{kind:'full'});notify(reason);return false}
-			spendParts(def.cost,false)
+			if(nearYard)spendParts(def.cost,false)
+			else spendCargo(def.cost)
 		}
 		if(!fromRemote&&coopRole==='guest'){
 			netSend('buildPlace',{key,x:+x.toFixed(2),z:+z.toFixed(2),rot:+rot.toFixed(2)})
@@ -2202,7 +2285,8 @@ export function simulation(map,emit=()=>{}){
 		if(!target)return false
 		const def=basePieces.find(b=>b.key===target.key)
 		if(!fromRemote&&def){
-			for(const [k,v] of Object.entries(def.cost||{}))p.stash[k]=(p.stash[k]||0)+v
+			const dest=distance(p,home)<=YARD_BUILD_RADIUS?p.stash:p.cargo
+			for(const [k,v] of Object.entries(def.cost||{}))dest[k]=(dest[k]||0)+v
 		}
 		if(!fromRemote&&coopRole==='guest'){
 			netSend('buildRemove',{id:target.id})
@@ -2273,8 +2357,8 @@ export function simulation(map,emit=()=>{}){
 		if(p.repairDur>0)return true
 		const q=repairQuote()
 		if(!q.heal){
-			const pool=totalParts()
-			notify('Repair needs Metal, Wires & Wood · you have '+Math.floor(pool.metal||0)+' Metal, '+Math.floor(pool.wires||0)+' Wires, '+Math.floor(pool.wood||0)+' Wood')
+			const pool=p.cargo
+			notify('Repair needs Metal, Wires & Wood in mech cargo · carrying '+Math.floor(pool.metal||0)+' Metal, '+Math.floor(pool.wires||0)+' Wires, '+Math.floor(pool.wood||0)+' Wood')
 			emit('sfx',{kind:'full'})
 			return false
 		}
@@ -2736,8 +2820,8 @@ export function simulation(map,emit=()=>{}){
 		}
 
 		const local=coopRole==='guest'
-			?enemies.filter(e=>!e.dead&&Math.abs(e.x-p.x)<26&&Math.abs(e.z-p.z)<26)
-			:enemies.filter(e=>!e.dead&&squad.some(m=>Math.abs(e.x-m.x)<26&&Math.abs(e.z-m.z)<26))
+			?enemies.filter(e=>!e.dead&&(e.raider||e.poiId||Math.abs(e.x-p.x)<26&&Math.abs(e.z-p.z)<26))
+			:enemies.filter(e=>!e.dead&&(e.raider||e.poiId||squad.some(m=>Math.abs(e.x-m.x)<26&&Math.abs(e.z-m.z)<26)))
 		if(coopRole!=='guest'){
 			const followersNow=npcs.filter(n=>n.state==='follow')
 			for(const e of local){
@@ -2766,14 +2850,11 @@ export function simulation(map,emit=()=>{}){
 					if(nd<td&&nd<12.5){tp=n;tx=n.x;tz=n.z;tr=n.r;td=nd}
 				}
 				if(e.raider){
-					// Night raiders prioritize marching to the Junkyard HQ and smashing barriers/turrets/gates/walls in their path!
-					if(td>11&&map.workshop&&!map.workshop.dead){
-						tp=map.workshop;tx=tp.x;tz=tp.z;tr=3.9;td=Math.hypot(tx-e.x,tz-e.z)
-					}
+					// Night raiders actively hunt the player (and smash any player-built ad-hoc base defenses or Junkyard walls/HQ in their path!).
 					for(const df of defenses){
 						if(df.dead)continue
 						const dd=Math.hypot(df.x-e.x,df.z-e.z)
-						if(dd<Math.min(td,9.5)){tp=df;tx=df.x;tz=df.z;tr=df.r;td=dd}
+						if(dd<Math.min(td,11)){tp=df;tx=df.x;tz=df.z;tr=df.r;td=dd}
 					}
 					for(const w of map.yardWalls||[]){
 						if(w.dead)continue
@@ -2781,13 +2862,16 @@ export function simulation(map,emit=()=>{}){
 						const wd=Math.hypot(wx-e.x,wz-e.z)
 						if(wd<Math.min(td,5.5)){tp=w;tx=wx;tz=wz;tr=.5;td=wd}
 					}
+					if(td>12&&map.workshop&&!map.workshop.dead&&Math.hypot(e.x-home.x,e.z-home.z)<28){
+						tp=map.workshop;tx=tp.x;tz=tp.z;tr=3.9;td=Math.hypot(tx-e.x,tz-e.z)
+					}
 				}
 				const d=td
-				if(d>25&&!e.raider)continue
+				if(d>25&&!e.raider&&!e.poiId)continue
 				const post=map.bases[e.baseId]
 				const perimeter=post?baseRadius(post):0,fromPost=post?distance(post,e):0
-				const targetAtHome=!e.raider&&(tp===p||tp?.isPeer)&&distance(home,tp)<=2.96
-				const chase=e.raider||(d<(11.63+game.night*3.75+(post?2:0))&&!targetAtHome&&(!post||fromPost<perimeter+20.4||d<8))
+				const targetAtHome=!e.raider&&!e.poiId&&(tp===p||tp?.isPeer)&&distance(home,tp)<=2.96
+				const chase=e.raider||!!e.poiId||(d<(11.63+game.night*3.75+(post?2:0))&&!targetAtHome&&(!post||fromPost<perimeter+20.4||d<8))
 				if(chase&&tp===p)callOut(e)
 				const offset=chase?0:Math.sin(e.t*.81)*.018
 				e.yaw=chase?angle(tx-e.x,tz-e.z):e.yaw+offset*dt*60
@@ -2879,6 +2963,7 @@ export function simulation(map,emit=()=>{}){
 
 		tickNPCs(dt)
 		tickPOIs(dt)
+		tickDropships(dt)
 		// Player-built base defenses (auto-gates + auto-turrets) and Night Junkyard Raid Waves!
 		for(let i=defenses.length-1;i>=0;i--){
 			const d=defenses[i]
@@ -2914,30 +2999,46 @@ export function simulation(map,emit=()=>{}){
 		}
 		if(coopRole!=='guest'&&p.hasMech&&!game.hqDestroyed){
 			const dayNum=1+Math.floor(p.elapsed/CYCLE_LEN)
+			const defeated=(map.bases||[]).filter(b=>!b.boss&&!b.active).length
 			if(game.night>.5){
 				if(!game.waveActive){
 					game.waveActive=true;game.waveNum=dayNum;waveClock=2.5;waveSpawned=0
 					if(waveDayAnnounced!==dayNum){
 						waveDayAnnounced=dayNum
-						sharedNotify(`NIGHT WAVE ${dayNum} · Aliens attacking the Junkyard!`)
+						const atYard=distance(p,home)<38
+						sharedNotify(`NIGHT WAVE ${dayNum} · Alien dropships inbound on ${atYard?'the Junkyard':'your position'}!`)
 					}
 				}
-				const maxWave=6+dayNum*4
+				// Scale wave size and enemy power with how many alien sub-bases have been defeated (0..6).
+				const maxWave=5+defeated*3
 				waveClock-=dt
 				if(waveClock<=0&&waveSpawned<maxWave){
-					waveClock=Math.max(10,18-dayNum)
-					const batch=Math.min(3,maxWave-waveSpawned)
-					for(let bi=0;bi<batch;bi++){
-						const a=rng(0,TAU),rad=rng(36,46)
-						const rx=home.x+Math.sin(a)*rad,rz=home.z+Math.cos(a)*rad
-						const k=dayNum>=3&&rng()<.22?2:dayNum>=2&&rng()<.3?0:rng()<.35?1:3
-						if(inland(rx,rz)>3){
-							const tier=Math.min(2,dayNum-1)
-							const {max:hp,speed,r,damage:dmg}=enemyStats(k,tier,false)
-							enemies.push({eid:nextEid++,x:rx,z:rz,k,tier,elite:k===2||tier>=2,baseId:-1,raider:true,hp,max:hp,speed,r,damage:dmg,t:rng(0,TAU),yaw:angle(home.x-rx,home.z-rz),reload:rng(.8,2),flash:0,stun:0})
-							waveSpawned++
-						}
+					waveClock=Math.max(9,16-defeated)
+					const batch=Math.min(3+Math.floor(defeated/2),maxWave-waveSpawned)
+					const anchor=squad[Math.floor(rng(0,squad.length))]||p
+					let dropX=anchor.x,dropZ=anchor.z
+					for(let tries=0;tries<16;tries++){
+						const a=rng(0,TAU),rad=rng(24,34)
+						const rx=anchor.x+Math.sin(a)*rad,rz=anchor.z+Math.cos(a)*rad
+						if(inland(rx,rz)>3){dropX=rx;dropZ=rz;break}
 					}
+					const specs=[]
+					for(let bi=0;bi<batch;bi++){
+						const rRoll=rng()
+						let k=3,tier=0
+						if(defeated===0){
+							k=rRoll<.25?1:3;tier=0
+						}else if(defeated===1){
+							k=rRoll<.15?0:rRoll<.5?1:3;tier=1
+						}else{
+							const crushChance=.1+defeated*.04
+							k=rRoll<crushChance?2:rRoll<crushChance+.3?0:rRoll<crushChance+.6?1:3
+							tier=Math.min(3,defeated-1)
+						}
+						specs.push({k,tier,raider:true})
+						waveSpawned++
+					}
+					callDropship(dropX,dropZ,specs)
 				}
 			}else if(game.waveActive&&game.night<.25){
 				game.waveActive=false

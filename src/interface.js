@@ -9,7 +9,7 @@ import {isMuted,getAudioSettings} from './audio.js'
 import {HOTKEY_DEFS,getKey,keyLabel,keyGlyphName} from './hotkeys.js'
 import {slotSummaries,getActiveSlot,slotDetail,SLOT_COUNT} from './saves.js'
 
-export const GAME_VERSION='v0.6.2'
+export const GAME_VERSION='v0.7.0'
 const ui=document.querySelector('#ui')
 const id=k=>document.getElementById(k)
 
@@ -1164,9 +1164,9 @@ export function hud(game,flash,coop){
 		const showDial=!cineOn&&!building&&!introFoot
 		dialEl.hidden=!showDial
 		if(showDial&&dialImgEl){
-			// 0° = noon (300 s into the 600 s day), +180° = midnight (750 s into the 900 s cycle).
+			// 0° = noon (300 s), +120° = sunrise (left band at top, 0 s), -120° = sunset (right band at top, 600 s), -180° = midnight (750 s).
 			const cyclePhase=(p.elapsed||0)%CYCLE_LEN
-			const deg=((cyclePhase-300)/CYCLE_LEN)*360
+			const deg=-((cyclePhase-300)/CYCLE_LEN)*360
 			dialImgEl.style.transform=`rotate(${deg.toFixed(2)}deg)`
 		}
 		if(showDial&&dayNumEl)dayNumEl.textContent='DAY '+(1+Math.floor((p.elapsed||0)/CYCLE_LEN))

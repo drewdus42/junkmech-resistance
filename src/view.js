@@ -6,7 +6,7 @@ import {pipe,group,PI,ball,cyl,rod,disc,glow,bright,bake,box,hoop,TAU,clamp} fro
 import {shard} from './props.js'
 import {mech,alien,poseAlien} from './actors.js'
 import {crystalDrop} from './power.js'
-import {towerHeight,dropsCrystal,infusions,modules,moduleLevels,compatibleModules,materials,survivorRoles,mechBuildTime,cinematicTime,guns} from './survival.js'
+import {towerHeight,POWER_RADIUS,dropsCrystal,infusions,modules,moduleLevels,compatibleModules,materials,survivorRoles,mechBuildTime,cinematicTime,guns} from './survival.js'
 import {survivor,poseSurvivor} from './npc.js'
 import {salvaged} from './salvage.js'
 
@@ -426,6 +426,86 @@ function updateDefenses(game,show,t){
 		holoView.root.traverse(o=>{if(o.isMesh)o.material=mat})
 	}else if(holoView){
 		holoView.root.visible=false
+	}
+	// Show 30 m power radius rings around all Windmills (and Windmill hologram) while placing pieces!
+	const ringPts=[]
+	if(bp){
+		for(const d of list)if(!d.dead&&d.key==='windmill')ringPts.push({x:d.x,z:d.z,holo:false})
+		if(game.buildPiece==='windmill')ringPts.push({x:bp.x,z:bp.z,holo:true})
+	}
+	while(powerRings.length<ringPts.length){
+		const ring=new T.Mesh(powerRingGeo,powerRingMat)
+		ring.rotation.x=-PI/2
+		ring.renderOrder=4
+		scene.add(ring)
+		powerRings.push(ring)
+	}
+	for(let i=0;i<powerRings.length;i++){
+		const r=powerRings[i],pt=ringPts[i]
+		r.visible=!!pt
+		if(pt){
+			r.position.set(pt.x,elevation(pt.x,pt.z)+.28,pt.z)
+			r.scale.set(POWER_RADIUS,POWER_RADIUS,1)
+		}
+	}
+}
+const powerRings=[]
+const powerRingGeo=new T.RingGeometry(.982,1,64)
+const powerRingMat=new T.MeshBasicMaterial({color:0x63fff0,transparent:true,opacity:.48,side:T.DoubleSide,depthWrite:false})
+
+// Alien Dropships: swoop down from the sky, project a violet tractor drop beam, drop off aliens, and rocket back up!
+const dropshipViews=new Map()
+const dropBeamGeo=new T.CylinderGeometry(.55,2.6,12,16,1,true)
+function makeDropshipMesh(){
+	const root=group(scene)
+	// Sleek alien saucer/dropship hull
+	cyl(root,0x2a2038,0,0,0,4.2,1.1,2.9,14)
+	cyl(root,0x1d1629,0,-.45,0,3.4,.55,4.1,14)
+	ball(root,bright(0xb84cff),0,.68,0,1.55,.78,1.55,10)
+	hoop(root,bright(0xe38aff),0,-.15,0,3.85,.14,true,20)
+	for(let i=0;i<6;i++){
+		const a=i*TAU/6
+		ball(root,bright(0x63fff0),Math.sin(a)*3.5,-.38,Math.cos(a)*3.5,.28,.16,.28,6)
+	}
+	bake(root)
+	const beamMat=new T.MeshBasicMaterial({color:0xc96aff,transparent:true,opacity:.42,side:T.DoubleSide,depthWrite:false})
+	const beam=new T.Mesh(dropBeamGeo,beamMat)
+	beam.position.set(0,-6.2,0)
+	beam.visible=false
+	root.add(beam)
+	const halo=glow(root,0xc864ff,0,-.8,0,6.5,.9)
+	return {root,beam,beamMat,halo}
+}
+function updateDropships(game,show,t){
+	const list=game.dropships||[]
+	const seen=new Set()
+	for(const sh of list){
+		seen.add(sh.id)
+		let v=dropshipViews.get(sh.id)
+		if(!v){v=makeDropshipMesh();dropshipViews.set(sh.id,v)}
+		v.root.visible=show
+		const baseY=elevation(sh.x,sh.z)
+		const pIn=clamp(sh.t/1.05,0,1)
+		const pOut=clamp((sh.t-1.72)/(sh.dur-1.72),0,1)
+		const easeIn=1-(1-pIn)**3
+		const easeOut=pOut*pOut*pOut
+		const alt=pOut>0?(11.5+easeOut*38):(40-(40-11.5)*easeIn)
+		const horiz=pOut>0?(easeOut*22):((1-easeIn)*26)
+		const sx=sh.x+(pOut>0?sh.dirX:-sh.dirX)*horiz
+		const sz=sh.z+(pOut>0?sh.dirZ:-sh.dirZ)*horiz
+		v.root.position.set(sx,baseY+alt+Math.sin(t*7+sh.id)*.22,sz)
+		v.root.rotation.y=t*1.6+sh.id
+		const beaming=sh.t>=.95&&sh.t<=1.75
+		v.beam.visible=show&&beaming
+		if(beaming){
+			const pulse=.32+.2*Math.sin(t*24)
+			v.beamMat.opacity=pulse
+			v.beam.scale.set(1+.12*Math.sin(t*18),alt/12,1+.12*Math.sin(t*18))
+			v.beam.position.y=-alt*.5
+		}
+	}
+	for(const [id,v] of dropshipViews.entries()){
+		if(!seen.has(id)){v.root.removeFromParent();dropshipViews.delete(id)}
 	}
 }
 
@@ -1467,6 +1547,7 @@ export function render(game,mode,t,dt,preview=0){
 
 	updateUnloadFlows(dt,p,game)
 	updateDefenses(game,run,t)
+	updateDropships(game,run,t)
 	updateMissiles(game,run,dt)
 	updateObjects(game,run,t,dt,Math.max(22,radius-6))
 	updateNpcs(game,t,run)

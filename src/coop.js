@@ -3,16 +3,20 @@ import {Peer} from 'peerjs'
 const PIN_PREFIX='junkmech-pin-'
 const PEER_COLORS=[0x63fff0,0x7aff7a,0xff9b54,0xff82e6]
 const PeerClass=()=>globalThis.MockPeer||Peer
-// ICE servers passed to every Peer. PeerJS's built-in default TURN hosts (eu-0/us-0.turn.peerjs.com) no longer resolve,
-// which left only a single Google STUN server and made joins fail on stricter NATs / networks that block it.
+// ICE servers passed to every Peer, including Metered TURN/TURNS (UDP, TCP, and TLS on 443)
+// so cross-internet co-op works behind symmetric NATs, CGNAT, and mobile carrier firewalls.
+const TURN_USER='ba3daae1f38508f304eb5c7c'
+const TURN_CRED='4S9H9LL3amzRu+cW'
 const ICE_SERVERS=[
-	{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun2.l.google.com:19302','stun:stun3.l.google.com:19302','stun:stun4.l.google.com:19302']},
-	{urls:'stun:stun.cloudflare.com:3478'},
-	{urls:'stun:stun.nextcloud.com:443'},
-	{urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'},
+	{urls:'stun:stun.relay.metered.ca:80'},
+	{urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']},
+	{urls:'turn:us-east.relay.metered.ca:80',username:TURN_USER,credential:TURN_CRED},
+	{urls:'turn:us-east.relay.metered.ca:80?transport=tcp',username:TURN_USER,credential:TURN_CRED},
+	{urls:'turn:us-east.relay.metered.ca:443',username:TURN_USER,credential:TURN_CRED},
+	{urls:'turns:us-east.relay.metered.ca:443?transport=tcp',username:TURN_USER,credential:TURN_CRED},
 ]
-const peerOptions=()=>({config:{iceServers:ICE_SERVERS,sdpSemantics:'unified-plan'}})
-const JOIN_ATTEMPT_MS=9000, JOIN_ATTEMPTS=3
+const peerOptions=()=>({config:{iceServers:ICE_SERVERS,iceCandidatePoolSize:2,sdpSemantics:'unified-plan'}})
+const JOIN_ATTEMPT_MS=18000, JOIN_ATTEMPTS=3
 
 function randomPin(){
 	return String(1000+Math.floor(Math.random()*9000))

@@ -2732,7 +2732,14 @@ export function simulation(map,emit=()=>{}){
 		return {eid,x,z,charge,tx:x,tz:z,tYaw:eYaw,k,tier,elite:!!elite,baseId,site:site||undefined,hp,max,speed,r,damage:dmg,t:rng(0,TAU),yaw:eYaw,gait,reload:2,flash:0,stun:0}
 	}
 
+	let netStructKey='',netRescuedKey='',netNpcKey=new Map(),netEnemyKey=new Map(),netSeenEnemies=new Set(),netMechLoadoutKey='',netMechPoseKey=''
+	const resetNetDelta=()=>{
+		netStructKey='';netRescuedKey='';netNpcKey.clear();netEnemyKey.clear();netSeenEnemies.clear();netMechLoadoutKey='';netMechPoseKey=''
+	}
+	game.resetNetDelta=resetNetDelta
+
 	game.prepareHostSession=()=>{
+		resetNetDelta()
 		if(!hasStarted||guestSessionId)start(saved()||null)
 		if((p.onFoot&&!p.hasMech)||p.cinematic>0||p.montage>0){
 			for(const o of map.introPiles||[]){o.dead=true;o.hp=0;o.m.visible=false}
@@ -2745,30 +2752,42 @@ export function simulation(map,emit=()=>{}){
 		}
 	}
 
-	game.exportLocalMech=(callsign='PARTNER',color=0x63fff0,id=myPeerId)=>{
+	game.exportLocalMech=(callsign='PARTNER',color=0x63fff0,id=myPeerId,delta=false)=>{
 		// Peers always see the MECH (its parked/following position while the owner is on foot).
 		const mp=mechPoint()
 		const onFootIntro=!!(p.onFoot&&!p.hasMech)
-		return {
-		id:id||myPeerId||'host',
-		callsign,color,isPeer:true,r:.743,
-		x:+mp.x.toFixed(3),z:+mp.z.toFixed(3),
-		heading:+mechHeadingNow().toFixed(3),yaw:+mechYawNow().toFixed(3),
-		walk:+(p.onFoot&&p.hasMech?p.mechWalk:p.walk).toFixed(3),gait:+(p.onFoot&&p.hasMech?p.mechGait:p.gait).toFixed(3),
-		arms:[p.arms[0],p.arms[1]],
-		legs:p.legs,chassis:p.chassis,
-		levels:{...p.levels},
-		equippedMods:[...p.equippedMods],
-		infusions:{...p.infusions},
-		energy:!!p.energy,
-		punchL:+p.punchAnim[0].toFixed(3),punchR:+p.punchAnim[1].toFixed(3),
-		kickL:+p.kickAnim[0].toFixed(3),kickR:+p.kickAnim[1].toFixed(3),
-		dash:+(p.dash>0?p.dash:0).toFixed(3),
-		carry:+Math.hypot(p.carryX,p.carryZ).toFixed(2),
-		shield:p.shield,shieldMax:p.shieldMax||0,shieldBreak:+(p.shieldBreak||0).toFixed(1),hp:p.hp,max:p.max,fuel:Math.round(p.fuel),
-		turretAim:+(p.turretAim||0).toFixed(2),
-		dead:!!p.dead,onFoot:onFootIntro,hasMech:!!p.hasMech
+		const pose={
+			x:+mp.x.toFixed(2),z:+mp.z.toFixed(2),
+			heading:+mechHeadingNow().toFixed(2),yaw:+mechYawNow().toFixed(2),
+			walk:+(p.onFoot&&p.hasMech?p.mechWalk:p.walk).toFixed(2),gait:+(p.onFoot&&p.hasMech?p.mechGait:p.gait).toFixed(2),
+			punchL:+p.punchAnim[0].toFixed(2),punchR:+p.punchAnim[1].toFixed(2),
+			kickL:+p.kickAnim[0].toFixed(2),kickR:+p.kickAnim[1].toFixed(2),
+			dash:+(p.dash>0?p.dash:0).toFixed(2),
+			carry:+Math.hypot(p.carryX,p.carryZ).toFixed(1),
+			shield:Math.round(p.shield),shieldMax:p.shieldMax||0,shieldBreak:+(p.shieldBreak||0).toFixed(1),
+			hp:Math.round(p.hp),max:p.max,fuel:Math.round(p.fuel),
+			turretAim:+(p.turretAim||0).toFixed(2),
+			dead:!!p.dead,onFoot:onFootIntro,hasMech:!!p.hasMech
 		}
+		const loadout={
+			id:id||myPeerId||'host',
+			callsign,color,isPeer:true,r:.743,
+			arms:[p.arms[0],p.arms[1]],
+			legs:p.legs,chassis:p.chassis,
+			levels:{...p.levels},
+			equippedMods:[...p.equippedMods],
+			infusions:{...p.infusions},
+			energy:!!p.energy
+		}
+		if(!delta)return {...loadout,...pose}
+		const lKey=JSON.stringify(loadout)
+		const pKey=JSON.stringify(pose)
+		const lChanged=lKey!==netMechLoadoutKey
+		const pChanged=pKey!==netMechPoseKey
+		if(!lChanged&&!pChanged)return null
+		netMechLoadoutKey=lKey
+		netMechPoseKey=pKey
+		return lChanged?{...loadout,...pose}:pose
 	}
 
 	game.upsertRemotePeer=(peerId,data)=>{
@@ -2786,7 +2805,10 @@ export function simulation(map,emit=()=>{}){
 		}
 	}
 
-	game.exportSharedSnapshot=()=>({
+	game.exportSharedSnapshot=()=>{
+		// Mark all currently alive enemies as known to the joining guest so subsequent ticks only send compact deltas.
+		for(const e of enemies)if(!e.dead)netSeenEnemies.add(e.eid)
+		return {
 		elapsed:+p.elapsed.toFixed(2),
 		rescued:[...p.rescued],
 		structures:(map.structures||[]).map(o=>o.dead?0:Math.ceil(o.hp)),
@@ -2799,7 +2821,8 @@ export function simulation(map,emit=()=>{}){
 		})),
 		loot:loot.map(l=>({lid:l.lid,x:+l.x.toFixed(2),z:+l.z.toFixed(2),value:l.value,type:l.type,...(l.settled?{settled:true}:{})})),
 		enemies:enemies.filter(e=>!e.dead).map(packEnemy)
-	})
+		}
+	}
 
 	// Joining peers ALWAYS connect already with the base mech assembled, their own inventory/upgrades, and shared progression & NPC unlocks!
 	game.startGuestSession=(sessionId,snap)=>{
@@ -2884,24 +2907,43 @@ export function simulation(map,emit=()=>{}){
 
 	game.buildWorldPacket=()=>{
 		const squad=activeMechs()
-		const nearEnemies=[]
+		const newEnemies=[],deltaEnemies=[]
 		for(const e of enemies){
 			if(e.dead)continue
-			if(e.site||squad.some(m=>Math.abs(e.x-m.x)<56&&Math.abs(e.z-m.z)<56)){
-				nearEnemies.push(packEnemy(e))
+			if(!squad.some(m=>Math.abs(e.x-m.x)<32&&Math.abs(e.z-m.z)<32))continue
+			const x=+e.x.toFixed(1),z=+e.z.toFixed(1),hp=Math.ceil(e.hp)
+			const ey=+(e.yaw||0).toFixed(2),g=+(e.gait||0).toFixed(1),ch=+(e.charge||0).toFixed(1)
+			const key=`${x},${z},${hp},${ey},${g},${ch}`
+			if(!netSeenEnemies.has(e.eid)){
+				netSeenEnemies.add(e.eid)
+				netEnemyKey.set(e.eid,key)
+				newEnemies.push(packEnemy(e))
+			}else if(netEnemyKey.get(e.eid)!==key){
+				netEnemyKey.set(e.eid,key)
+				deltaEnemies.push([e.eid,x,z,hp,ey,g,ch])
 			}
 		}
 		const deadIds=recentDeadEids.splice(0,recentDeadEids.length)
-		return {
-			t:'world',
-			elapsed:+p.elapsed.toFixed(2),
-			hostMech:game.exportLocalMech('HOST',0xffcc48,'host'),
-			rescued:[...p.rescued],
-			structures:(map.structures||[]).map(o=>o.dead?0:Math.ceil(o.hp)),
-			npcs:npcs.map(n=>[n.key,+n.x.toFixed(2),+n.z.toFixed(2),n.state,+(n.heading||0).toFixed(2),n.hp,+(n.downTimer||0).toFixed(2),n.moving||0]),
-			enemies:nearEnemies,
-			deadIds
+		for(const id of deadIds){netSeenEnemies.delete(id);netEnemyKey.delete(id)}
+		const pkt={t:'world',elapsed:+p.elapsed.toFixed(1)}
+		const hostMech=game.exportLocalMech('HOST',0xffcc48,'host',true)
+		if(hostMech)pkt.hostMech=hostMech
+		const rescuedKey=p.rescued.join(',')
+		if(rescuedKey!==netRescuedKey){netRescuedKey=rescuedKey;pkt.rescued=[...p.rescued]}
+		const structs=(map.structures||[]).map(o=>o.dead?0:Math.ceil(o.hp))
+		const sKey=structs.join(',')
+		if(sKey!==netStructKey){netStructKey=sKey;pkt.structures=structs}
+		const changedNpcs=[]
+		for(const n of npcs){
+			const row=[n.key,+n.x.toFixed(1),+n.z.toFixed(1),n.state,+(n.heading||0).toFixed(2),n.hp,+(n.downTimer||0).toFixed(1),n.moving||0]
+			const nk=row.join(',')
+			if(netNpcKey.get(n.key)!==nk){netNpcKey.set(n.key,nk);changedNpcs.push(row)}
 		}
+		if(changedNpcs.length)pkt.npcs=changedNpcs
+		if(newEnemies.length)pkt.enemies=newEnemies
+		if(deltaEnemies.length)pkt.ed=deltaEnemies
+		if(deadIds.length)pkt.deadIds=deadIds
+		return pkt
 	}
 
 	game.applyWorldPacket=(pkt,myId)=>{
@@ -2957,10 +2999,10 @@ export function simulation(map,emit=()=>{}){
 				}
 			}
 		}
-		if(Array.isArray(pkt.enemies)){
+		if(Array.isArray(pkt.enemies)||Array.isArray(pkt.ed)){
 			const byId=new Map()
 			for(const e of enemies)byId.set(e.eid,e)
-			for(const arr of pkt.enemies){
+			if(Array.isArray(pkt.enemies))for(const arr of pkt.enemies){
 				const eid=arr[0],existing=byId.get(eid)
 				if(existing){
 					const [,nx,nz,,,,,nhp,nmax,nyaw,ngait,nsite]=arr
@@ -2969,8 +3011,18 @@ export function simulation(map,emit=()=>{}){
 					existing.hp=nhp;existing.max=nmax;existing.gait=ngait;existing.charge=arr[12]||0
 					if(nsite)existing.site=nsite
 				}else{
-					enemies.push(unpackEnemy(arr))
+					const e=unpackEnemy(arr)
+					enemies.push(e)
+					byId.set(eid,e)
 				}
+			}
+			if(Array.isArray(pkt.ed))for(const arr of pkt.ed){
+				const [eid,nx,nz,nhp,nyaw,ngait,ncharge]=arr
+				const existing=byId.get(eid)
+				if(!existing)continue
+				if(Math.hypot(nx-existing.x,nz-existing.z)>14){existing.x=nx;existing.z=nz}
+				existing.tx=nx;existing.tz=nz;existing.tYaw=nyaw
+				existing.hp=nhp;existing.gait=ngait;existing.charge=ncharge||0
 			}
 		}
 	}

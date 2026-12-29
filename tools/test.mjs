@@ -2016,8 +2016,10 @@ assert(guestGame.p.equippedMods.includes('boost'),'guest module auto-equips when
 guestGame.p.cargo.wood=4
 hostGame.p.stash.metal=77
 hostGame.p.rescued.push('weapons')
-hostCoop.step(.06);await coopWait(50)
+hostCoop.step(.1);await coopWait(50)
 assert(guestGame.p.rescued.includes('weapons'),'shared NPC unlock syncs host -> guest')
+const idlePkt=hostGame.buildWorldPacket()
+assert(!idlePkt.structures&&!idlePkt.rescued&&!idlePkt.npcs&&!idlePkt.enemies&&!idlePkt.ed,'unchanged world ticks omit redundant structures/npcs/enemies')
 assert.equal(guestGame.p.cargo.wood,4,'guest keeps own inventory after world sync')
 assert.equal(hostGame.p.stash.metal,77,'host inventory independent of guest')
 assert(guestGame.p.equippedMods.includes('boost')&&!hostGame.p.equippedMods.includes('boost'),'guest upgrades independent from host')

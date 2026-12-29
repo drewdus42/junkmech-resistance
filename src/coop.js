@@ -31,7 +31,7 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 	let joinAttempt=0
 	const guests=new Map() // peerId -> {conn, callsign, color}
 	let nextGuestNum=1
-	let sendAccum=0,worldAccum=0
+	let sendAccum=0,worldAccum=0,worldIdleAccum=0
 
 	const state={
 		role:'none',       // 'none' | 'host' | 'guest'
@@ -120,6 +120,7 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 			guests.set(peerId,{conn,callsign,color})
 			state.peerCount=guests.size
 			state.status='connected'
+			game.resetNetDelta?.()
 			try{
 				conn.send({
 					t:'welcome',
@@ -128,7 +129,7 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 					color,
 					sessionId:state.sessionId,
 					snapshot:game.exportSharedSnapshot(),
-					hostMech:game.exportLocalMech('HOST',0xffcc48,'host'),
+					hostMech:game.exportLocalMech('HOST',0xffcc48,'host',false),
 					otherPeers:[...game.peers.values()],
 				})
 			}catch{}
@@ -328,8 +329,9 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 						for(const op of msg.otherPeers)if(op?.id&&op.id!==state.myId)game.upsertRemotePeer(op.id,op)
 					}
 					state.peerCount=game.peers.size
+					game.resetNetDelta?.()
 					try{
-						conn.send({t:'mech',m:game.exportLocalMech(state.myCallsign,state.myColor,state.myId)})
+						conn.send({t:'mech',m:game.exportLocalMech(state.myCallsign,state.myColor,state.myId,false)})
 					}catch{}
 					onNotify(`Connected to PIN ${pin}! Base mech ready.`)
 					onUpdate()
@@ -432,19 +434,24 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 
 	function step(dt){
 		if(state.role==='host'&&guests.size>0){
-			worldAccum+=dt
-			if(worldAccum>=.052){
+			worldAccum+=dt;worldIdleAccum+=dt
+			if(worldAccum>=.095){
 				worldAccum=0
 				const pkt=game.buildWorldPacket()
-				sendToAllGuests(pkt)
+				const hasChanges=!!(pkt.hostMech||pkt.rescued||pkt.structures||pkt.npcs||pkt.enemies||pkt.ed||pkt.deadIds)
+				if(hasChanges||worldIdleAccum>=.5){
+					worldIdleAccum=0
+					sendToAllGuests(pkt)
+				}
 			}
 		}else if(state.role==='guest'&&state.status==='connected'&&hostConn?.open){
 			sendAccum+=dt
-			if(sendAccum>=.048){
+			if(sendAccum>=.095){
 				sendAccum=0
-				try{
-					hostConn.send({t:'mech',m:game.exportLocalMech(state.myCallsign,state.myColor,state.myId)})
-				}catch{}
+				const m=game.exportLocalMech(state.myCallsign,state.myColor,state.myId,true)
+				if(m){
+					try{hostConn.send({t:'mech',m})}catch{}
+				}
 			}
 		}
 	}

@@ -9,7 +9,7 @@ import {isMuted,getAudioSettings} from './audio.js'
 import {HOTKEY_DEFS,getKey,keyLabel,keyGlyphName} from './hotkeys.js'
 import {slotSummaries,getActiveSlot,slotDetail,SLOT_COUNT} from './saves.js'
 
-export const GAME_VERSION='v0.8.4'
+export const GAME_VERSION='v0.8.5'
 const ui=document.querySelector('#ui')
 const id=k=>document.getElementById(k)
 

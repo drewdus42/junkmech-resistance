@@ -407,24 +407,36 @@ export function* island(scene){
 		lamp.glow.visible=lv>.03
 	}
 
-	function update(player,t,radius,menu,dt=0,npcs,peers,night=0,cinematic=false){
+	function update(player,t,radius,menu,dt=0,npcs,peers,night=0,cinematic=false,highArc=0){
 		water.time.value=t;water.night.value=night
-		grass.update(player,radius)
+		// During high overhead cinematic swoops, skip distant grass & tiny ground clutter to keep 60 FPS with zero stutter.
+		const grassR=highArc>.2?Math.min(radius,42):Math.min(radius,115)
+		grass.update(player,grassR)
 		pad.visible=!menu
 		pad.rotation.y=t*.11
 		updateGate(player,dt,npcs,peers)
 		bases.update(player,t,radius)
 		workshop.m.rotation.y=menu?PI/2:0
 		const rSq=radius*radius
+		const detailR=highArc>.12?Math.max(32,72*(1-highArc*.55)):Math.min(radius,96)
+		const detailSq=detailR*detailR
+		let addedSmall=0
+		const maxSmallAdds=cinematic&&highArc>.1?36:9999
 		for(const o of objects){
 			const dx=o.x-player.x,dz=o.z-player.z
+			const isMajor=!!(o.rect||o.yard||o.reach||o.district==='port'||(o.height&&o.height>=4))
+			const limitSq=o.reach?(radius+o.reach)**2:o.district==='port'?(radius+22)**2:isMajor?rSq:detailSq
 			// Boolean cast matters: dead props without keepModel must evaluate to false (not undefined), or three.js keeps drawing them.
-			o.m.visible=!!(!o.source||o.source.dead)&&!!(!o.dead||o.keepModel)&&(o.yard?!menu&&distance(home,player)<radius+14:dx*dx+dz*dz<(o.reach?(radius+o.reach)**2:o.district==='port'?(radius+22)**2:rSq))
+			o.m.visible=!!(!o.source||o.source.dead)&&!!(!o.dead||o.keepModel)&&(o.yard?!menu&&distance(home,player)<radius+14:dx*dx+dz*dz<limitSq)
 			if(!o.m.visible){
 				if(o.m.parent===scene)scene.remove(o.m)
 				continue
 			}
-			if(o.m.parent!==scene)scene.add(o.m)
+			if(o.m.parent!==scene){
+				if(!isMajor&&addedSmall>=maxSmallAdds){o.m.visible=false;continue}
+				if(!isMajor)addedSmall++
+				scene.add(o.m)
+			}
 			if(o.propKind==='lamp')applyLampFlicker(o,t)
 			if(menu){
 				if((o.scavenge&&o.x===-6.28)||o.x===-1.26)o.m.visible=false

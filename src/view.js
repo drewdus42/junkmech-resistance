@@ -1464,8 +1464,9 @@ export function render(game,mode,t,dt,preview=0){
 		sp.intensity=night*78
 	}
 
-	const radius=Math.max(58,Math.hypot(visibleHeight*aspect,visibleHeight/Math.sin(pitch))*.5+48)
-	map.update(at,t,cine?Math.max(radius,195):radius,menu,dt,game.npcs,game.peers,night,!!cine)
+	const radius=Math.max(58,Math.hypot(visibleHeight*aspect,visibleHeight/Math.sin(pitch))*.5+42)
+	const cineArc=cine?(cine.arc||0):0
+	map.update(at,t,cine?Math.min(155,Math.max(radius,130)):radius,menu,dt,game.npcs,game.peers,night,!!cine,cineArc)
 	intro.visible=menu
 	if(menu)cast.forEach((a,i)=>poseAlien(a,t+i*1.37,.19,false))
 	if(menu)tracers.forEach(({m,start,end},i)=>{
@@ -1558,7 +1559,7 @@ export function render(game,mode,t,dt,preview=0){
 	updateDefenses(game,run,t)
 	updateDropships(game,run,t)
 	updateMissiles(game,run,dt)
-	updateObjects(game,run,t,dt,Math.max(22,radius-6),at)
+	updateObjects(game,run,t,dt,cineArc>.2?75:Math.max(22,radius-6),at)
 	updateNpcs(game,t,run)
 	updateRemotePeers(game,t,dt,run&&!cine&&!(montage>0),radius)
 	renderer.render(scene,camera)

@@ -131,11 +131,11 @@ function rawHeight(x,z){
 		if(Math.abs(x-a)>36||Math.abs(z-b)>36)continue
 		h=mix(level,h,smooth((Math.hypot(x-a,z-b)-12)/24))
 	}
-	// Level pad for the Junkyard compound on the north side of the highway between Glenview and Sycamore.
-	if(Math.abs(x-64)<=38&&Math.abs(z-136)<=38){
+	// Level pad for the expanded Junkyard compound on the north side of the highway between Glenview and Sycamore.
+	if(Math.abs(x-64)<=44&&Math.abs(z-136)<=44){
 		const yd=Math.hypot(x-64,z-136)
-		if(yd<=20)return 10
-		h=mix(10,h,smooth((yd-20)/18))
+		if(yd<=25)return 10
+		h=mix(10,h,smooth((yd-25)/19))
 	}
 	return h
 }
@@ -264,8 +264,8 @@ for(const [x,z] of districts.slice(2,14)){
 lane([[-452,305],[-478,374],[-454,430],[-416,475],[-390,470],[-413,450],[-446,421],[-409,380],[-353,381],[-347,419],[-362,448],[-333,468],[-290,454],[-259,403],[-201,394]])
 lane([[-353,381],[-355,366]])
 lane([[292,-155],[282,-128],[282,-83],[296,-39]])
-// Short driveway connecting the Junkyard gate (75, 136) to the Glenview-Sycamore highway.
-lane([[75,136],[84,146],[93,155]])
+// Short driveway connecting the expanded Junkyard gate (80, 136) to the Glenview-Sycamore highway.
+lane([[80,136],[87,146],[93,155]])
 lane([[0,430],[49,444],[104,445],[165,445],[221,445],[273,439],[312,400],[320,353]])
 lane([[49,444],[55,403],[111,398],[165,400],[230,398],[273,439]])
 for(const x of [104,165,221])lane([[x,445],[x,x===221?396:400]])

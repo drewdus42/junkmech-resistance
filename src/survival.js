@@ -1931,11 +1931,12 @@ export function simulation(map,emit=()=>{}){
 	// Exit the mech to repair it: stand beside the parked mech, then hold the repair through its timed progress bar.
 	// Cost & time scale with the damage actually repaired. No full-cost gate — it uses whatever Metal/Wires/Wood you have
 	// and repairs as many hull points as those resources cover (rounded up per resource).
-	function damageStructureTarget(t,dmg){
+	function damageStructureTarget(t,dmg,at=null){
 		if(!t||t.dead)return
+		const pos=at&&Number.isFinite(at.x)&&Number.isFinite(at.z)?at:t
 		t.hp=Math.max(0,(t.hp||0)-dmg)
-		hit(t,t.yardHQ?0xff5b3d:0xffbc48,5)
-		emit('sfx',{kind:'hit',arg:t.yardHQ?'metal':'wood',source:t})
+		hit(pos,t.yardHQ?0xff5b3d:0xffbc48,5)
+		emit('sfx',{kind:'hit',arg:t.yardHQ?'metal':'wood',source:pos})
 		if(t.hp<=0){
 			t.dead=true;t.hp=0
 			if(t.yardHQ){
@@ -1946,12 +1947,12 @@ export function simulation(map,emit=()=>{}){
 				emit('gameover')
 			}else if(t.yardWall){
 				if(t.m)t.m.visible=false
-				hit(t,0xd99b52,18)
-				emit('sfx',{kind:'collapse',source:t})
+				hit(pos,0xd99b52,18)
+				emit('sfx',{kind:'collapse',source:pos})
 				sharedNotify('A Junkyard wall was breached!')
 			}else{
-				hit(t,0xd99b52,18)
-				emit('sfx',{kind:'collapse',source:t})
+				hit(pos,0xd99b52,18)
+				emit('sfx',{kind:'collapse',source:pos})
 			}
 			save()
 		}
@@ -2638,7 +2639,7 @@ export function simulation(map,emit=()=>{}){
 							if(coopRole==='host')netSend('meleeHurt',{peerId:tp.id,dmg:e.damage})
 						}
 					}else if(tp?.yardHQ||tp?.yardWall||tp?.key&&basePieces.some(b=>b.key===tp.key)){
-						if(e.stun<=0){damageStructureTarget(tp,e.damage);e.stun=Math.max(e.stun,.35)}
+						if(e.stun<=0){damageStructureTarget(tp,e.damage,{x:tx,z:tz});e.stun=Math.max(e.stun,.35)}
 					}else if(e.stun<=0){
 						damageNPC(tp,e.damage)
 						e.stun=Math.max(e.stun,.35)
@@ -2823,6 +2824,35 @@ export function simulation(map,emit=()=>{}){
 			}
 			else if(!s.friendly&&coopRole!=='guest')for(const n of npcs){
 				if(n.state==='follow'&&distance(s,n)<n.r+.22){damageNPC(n,s.damage);s.life=0;break}
+			}
+			// Placed barriers, gates, turrets, floodlights, and Junkyard walls block alien blasts & bullets!
+			if(s.life>0&&!s.friendly){
+				const sRad=s.arc?.34:.16
+				for(const d of defenses){
+					if(d.dead)continue
+					let hitD=false
+					if(d.key==='barrier'){
+						const c=Math.cos(-(d.rot||0)),sn=Math.sin(-(d.rot||0))
+						const dx=s.x-d.x,dz=s.z-d.z
+						const lx=dx*c-dz*sn,lz=dx*sn+dz*c
+						hitD=Math.abs(lx)<3.0+sRad&&Math.abs(lz)<.5+sRad
+					}else{
+						hitD=Math.hypot(s.x-d.x,s.z-d.z)<(d.r||1)+sRad
+					}
+					if(hitD){
+						if(coopRole!=='guest')damageStructureTarget(d,s.damage,{x:s.x,z:s.z})
+						else hit({x:s.x,z:s.z},0xffbc48,4)
+						s.life=0;break
+					}
+				}
+				if(s.life>0)for(const w of map.yardWalls||[]){
+					if(w.dead)continue
+					if(overlap(w,s,sRad)){
+						if(coopRole!=='guest')damageStructureTarget(w,s.damage,{x:s.x,z:s.z})
+						else hit({x:s.x,z:s.z},0xffbc48,4)
+						s.life=0;break
+					}
+				}
 			}
 			if(s.life>0)for(const o of nearby){
 				if(o.dead||!overlap(o,s,s.flame?.2:.09))continue

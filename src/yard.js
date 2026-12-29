@@ -8,7 +8,7 @@ export const YARD_DX=81, YARD_DZ=119
 export const home={x:-14+YARD_DX,z:17.5+YARD_DZ}
 // Open-top salvage storage container right next to the yellow workshop pad where unloaded resources fly in!
 export const storageBin={x:-18.4+YARD_DX,y:1.55,z:16.2+YARD_DZ}
-export const inYard=(x,z)=>x<-5+YARD_DX&&x>-29+YARD_DX&&z>5+YARD_DZ&&z<29+YARD_DZ
+export const inYard=(x,z)=>x<0+YARD_DX&&x>-34+YARD_DX&&z>0+YARD_DZ&&z<34+YARD_DZ
 
 export function createYard(scene,add,blocks,cars,debris){
 	const baseY=elevation(home.x,home.z)
@@ -33,26 +33,26 @@ export function createYard(scene,add,blocks,cars,debris){
 		blocks.push(w)
 		yardWalls.push(w)
 	}
-	fence(-17,6.03,22)
-	fence(-28,17,22,true)
-	// Fully enclosed perimeter: the automatic double gate is the ONLY way in or out!
-	fence(-23,28,10);fence(-15,28,6);fence(-9,28,6)
-	fence(-6,10,8,true);fence(-6,24,8,true)
+	// Expanded perimeter (+5 m in all directions: x in [-33, -1], z in [1, 33]), keeping the main workshop & pad centered!
+	fence(-17,1.03,32)
+	fence(-33,17,32,true)
+	fence(-27,33,12);fence(-16,33,10);fence(-6,33,10)
+	fence(-1,7.5,13,true);fence(-1,26.5,13,true)
 
-	// Sliding gate with hazard chevrons and wide clearance for any mech frame.
+	// Sliding gate with hazard chevrons and wide clearance for any mech frame (on the expanded east wall x = -1).
 	for(const z of [14,20]){
-		box(yard,0x463d3c,-6,1.99,z,.36,4.17,.36)
-		for(let i=0;i<6;i++)box(yard,0xf5b52e,-6,1.38+i*.43,z,.37,.19,.37).rotation.x=-.22
-		cyl(yard,bright(0xffb434),-6,4.29,z,.15,.34)
+		box(yard,0x463d3c,-1,1.99,z,.36,4.17,.36)
+		for(let i=0;i<6;i++)box(yard,0xf5b52e,-1,1.38+i*.43,z,.37,.19,.37).rotation.x=-.22
+		cyl(yard,bright(0xffb434),-1,4.29,z,.15,.34)
 	}
-	const sign=group(yard,-6,3.72,17);sign.rotation.y=PI/2
+	const sign=group(yard,-1,3.72,17);sign.rotation.y=PI/2
 	box(sign,0x352e3b,0,0,0,6.85,.97,.28)
 	label(sign,'JUNKYARD',0,0,.17,6.57,.87,'#2c3338','#ffcc58')
 	label(sign,'EXIT',0,0,-.17,3.01,.87,'#2c3338','#ffcc58').rotation.y=PI
 
 	// Auto-sliding double gate leaves (closed they meet at gateZ, open they slide onto the fence line).
-	const gateX=-6+YARD_DX,gateZ=17+YARD_DZ
-	const gateGroup=group(yard,-6,0,0)
+	const gateX=-1+YARD_DX,gateZ=17+YARD_DZ
+	const gateGroup=group(yard,-1,0,0)
 	const gateLeaves=[-1,1].map(side=>{
 		const leaf=group(gateGroup,0,0,17+side*1.5)
 		box(leaf,0x5e6a6c,0,2.56,0,.09,.12,3.0)

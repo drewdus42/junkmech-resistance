@@ -879,7 +879,6 @@ addEventListener('keydown',e=>{
 	if(matchesKey('missiles',k))go('missiles')
 	if(matchesKey('recall',k))go('recall')
 	if(matchesKey('energy',k)&&p.infusions.weapon)game.toggleEnergy()
-	if(matchesKey('refuel',k))go('refuel')
 	if(matchesKey('pause',k))go('pause')
 })
 addEventListener('keyup',e=>{

@@ -1348,15 +1348,15 @@ export function hud(game,flash,coop){
 		}
 	}
 
-	// Health bars for damaged Junkyard HQ, Junkyard walls, and placed base defenses.
+	// Always show health bars on damaged Junkyard HQ, Junkyard walls, and placed base defenses (project() adds ground elevation).
 	const structBars=[]
 	if(game.map.workshop&&game.map.workshop.hp<game.map.workshop.max)structBars.push(game.map.workshop)
-	for(const w of game.map.yardWalls||[])if(w.hp<w.max)structBars.push(w)
+	for(const w of game.map.yardWalls||[])if(!w.dead&&w.hp<w.max)structBars.push(w)
 	for(const d of game.defenses||[])if(!d.dead&&d.hp<d.max)structBars.push(d)
 	for(const o of structBars){
-		const [x,y]=project(o.x,elevation(o.x,o.z)+(o.top||2.4),o.z)
+		const [x,y]=project(o.x,o.top||(o.key==='floodlight'?5.6:o.key==='gate'?4.6:2.4),o.z)
 		if(x<0||x>innerWidth||y<0||y>innerHeight)continue
-		const w=o.yardHQ?68:44
+		const w=o.yardHQ?68:46
 		ctx.fillStyle='#211924';ctx.fillRect(x-w/2-2,y-2,w+4,8)
 		ctx.fillStyle=o.yardHQ?'#ffbe48':'#7affb2'
 		ctx.fillRect(x-w/2,y,w*Math.max(0,o.hp)/Math.max(1,o.max),4)
@@ -1369,8 +1369,8 @@ export function hud(game,flash,coop){
 			const mx=64,my=78,mb=148
 			const col='#ffbe48'
 			const lbl=`JUNKYARD ${Math.round(homeDist)}m`
-			const [sx,sy]=project(home.x,elevation(home.x,home.z)+2.6,home.z)
-			const [ndx,ndy,behind]=projectDir(home.x,elevation(home.x,home.z)+2.6,home.z)
+			const [sx,sy]=project(home.x,2.6,home.z)
+			const [ndx,ndy,behind]=projectDir(home.x,2.6,home.z)
 			const onScreen=!behind&&sx>mx&&sx<innerWidth-mx&&sy>my&&sy<innerHeight-mb
 			if(onScreen){
 				ctx.fillStyle=col;ctx.strokeStyle='#1f1722';ctx.lineWidth=2.5
@@ -1405,8 +1405,8 @@ export function hud(game,flash,coop){
 			const col='#'+(wp.color??0x63fff0).toString(16).padStart(6,'0')
 			const distM=Math.round(Math.hypot(wp.x-p.x,wp.z-p.z))
 			const lbl=`MARKER ${distM}m`
-			const [sx,sy]=project(wp.x,elevation(wp.x,wp.z)+2.4,wp.z)
-			const [ndx,ndy,behind]=projectDir(wp.x,elevation(wp.x,wp.z)+2.4,wp.z)
+			const [sx,sy]=project(wp.x,2.4,wp.z)
+			const [ndx,ndy,behind]=projectDir(wp.x,2.4,wp.z)
 			const onScreen=!behind&&sx>mx&&sx<innerWidth-mx&&sy>my&&sy<innerHeight-mb
 			if(onScreen){
 				const pulse=1+.1*Math.sin(s*.007)

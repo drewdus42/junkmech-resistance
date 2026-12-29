@@ -1,5 +1,5 @@
-// Remappable keyboard hotkeys (core controls + separate module action buttons), persisted in localStorage.
-const STORAGE_KEY='junkmech.hotkeys.v1'
+// Remappable keyboard hotkeys (core controls + separate module action & base building buttons), persisted in localStorage.
+const STORAGE_KEY='junkmech.hotkeys.v2'
 
 export const HOTKEY_DEFS=[
 	{id:'up',label:'Move Up',group:'core',def:'KeyW',alt:'ArrowUp'},
@@ -8,22 +8,21 @@ export const HOTKEY_DEFS=[
 	{id:'right',label:'Move Right',group:'core',def:'KeyD',alt:'ArrowRight'},
 	{id:'sprint',label:'Sprint (Hold)',group:'core',def:'ShiftLeft',alt:'ShiftRight'},
 	{id:'use',label:'Scavenge / Interact / Workshop',group:'core',def:'KeyE'},
-	{id:'mech',label:'Exit / Enter Mech',group:'core',def:'KeyX'},
+	{id:'mech',label:'Exit / Enter Mech',group:'core',def:'KeyF'},
 	{id:'repair',label:'Repair Mech (On Foot)',group:'core',def:'KeyR'},
-	{id:'refuel',label:'Pour Stored Gas Can',group:'core',def:'KeyF'},
 	{id:'inventory',label:'Parts Inventory & Cargo',group:'core',def:'Tab'},
 	{id:'map',label:'Island Map',group:'core',def:'KeyM'},
 	{id:'pause',label:'Pause Menu',group:'core',def:'KeyP'},
 	// Separate mappable module action hotkeys
 	{id:'boost',label:'Boost Thrusters',group:'module',def:'Space'},
 	{id:'missiles',label:'Missile Salvo',group:'module',def:'KeyV'},
-	{id:'recall',label:'Return Beacon (Recall)',group:'module',def:'KeyB'},
+	{id:'recall',label:'Return Beacon (Recall)',group:'module',def:'KeyT'},
 	{id:'energy',label:'Energy / Ballistic Mode',group:'module',def:'KeyG'},
 	// Base Building hotkeys
-	{id:'buildToggle',label:'Base Build Menu',group:'build',def:'KeyC'},
+	{id:'buildToggle',label:'Base Build Menu',group:'build',def:'KeyB'},
 	{id:'buildRotL',label:'Rotate Piece Left',group:'build',def:'KeyQ'},
 	{id:'buildRotR',label:'Rotate Piece Right',group:'build',def:'KeyE'},
-	{id:'buildPlace',label:'Place / Remove Piece',group:'build',def:'Enter'},
+	{id:'buildPlace',label:'Place / Remove Piece',group:'build',def:'KeyX'},
 ]
 
 const DEF_BY_ID=Object.fromEntries(HOTKEY_DEFS.map(d=>[d.id,d]))

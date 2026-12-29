@@ -2,7 +2,7 @@ import * as T from 'three'
 import {elevation} from './geography.js'
 
 import {island,world,yaw,cos,sin,home,storageBin,distance} from './island.js'
-import {pipe,group,PI,ball,cyl,disc,glow,bright,bake,box,hoop,TAU,clamp} from './model.js'
+import {pipe,group,PI,ball,cyl,rod,disc,glow,bright,bake,box,hoop,TAU,clamp} from './model.js'
 import {shard} from './props.js'
 import {mech,alien,poseAlien} from './actors.js'
 import {crystalDrop} from './power.js'

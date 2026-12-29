@@ -1,5 +1,6 @@
 import {logo} from './logo.js'
-import {guns,basePieces,moduleLock,blueprintLock,energyGuns,infusions,modules,materials,materialKeys,saved,parts,survivorRoles,mechBuildCost,mechBuildTime,cinematicTime} from './survival.js'
+import {dialImg} from './dial.js'
+import {guns,basePieces,moduleLock,blueprintLock,energyGuns,infusions,modules,materials,materialKeys,saved,parts,survivorRoles,mechBuildCost,mechBuildTime,cinematicTime,CYCLE_LEN} from './survival.js'
 import {home,yaw,distance} from './island.js'
 import {outline,lakeOutline,extent} from './ground.js'
 import {elevation,shore,woodland,routes,piers} from './geography.js'
@@ -8,7 +9,7 @@ import {isMuted,getAudioSettings} from './audio.js'
 import {HOTKEY_DEFS,getKey,keyLabel,keyGlyphName} from './hotkeys.js'
 import {slotSummaries,getActiveSlot,slotDetail,SLOT_COUNT} from './saves.js'
 
-export const GAME_VERSION='v0.6.1'
+export const GAME_VERSION='v0.6.2'
 const ui=document.querySelector('#ui')
 const id=k=>document.getElementById(k)
 
@@ -695,6 +696,7 @@ export function screen(mode,game,preview,coop){
 				<div class="hotkeys" data-layout="inventory"><button class="chip bagChip" data-go="inventory" title="Open Parts Inventory (${keyLabel(getKey('inventory'))})">${icon('cargo')}<b class="in-kbm">${bindGlyph('inventory')}</b><b class="in-pad">${glyph('analog-l-click')}</b><span>Cargo</span></button></div>
 				${square('sound',snd,'Toggle sound','sound')}${square('map','map','Island map (M)','map')}${square('pause','pause','Pause (Esc)','pause')}
 			</div>
+			<div id="dayDial" class="dayDial" aria-hidden="true"><div class="dayDialMask"><img id="dayDialImg" src="${dialImg}" alt=""></div><span id="dayNum">DAY 1</span></div>
 			<div id="baseBuildBar" class="baseBuildBar" hidden></div>
 			<div id="zone" hidden></div><div class="notice" id="notice" hidden></div><div class="hint" id="tip"></div>
 			<div id="dialog" hidden><b id="dlgWho"></b><span id="dlgText"></span><button data-go="dialog" aria-label="Dismiss dialog">×</button></div>
@@ -1156,6 +1158,18 @@ export function hud(game,flash,coop){
 			id('montageBar').style.width=(((step+1)/12)*100).toFixed(1)+'%'
 			id('montageStage').textContent=step<4?'Assembling the legs...':step<8?'Mounting the body, cab & engine...':'Fitting the hydraulic arms...'
 		}
+	}
+	const dialEl=id('dayDial'),dialImgEl=id('dayDialImg'),dayNumEl=id('dayNum')
+	if(dialEl){
+		const showDial=!cineOn&&!building&&!introFoot
+		dialEl.hidden=!showDial
+		if(showDial&&dialImgEl){
+			// 0° = noon (300 s into the 600 s day), +180° = midnight (750 s into the 900 s cycle).
+			const cyclePhase=(p.elapsed||0)%CYCLE_LEN
+			const deg=((cyclePhase-300)/CYCLE_LEN)*360
+			dialImgEl.style.transform=`rotate(${deg.toFixed(2)}deg)`
+		}
+		if(showDial&&dayNumEl)dayNumEl.textContent='DAY '+(1+Math.floor((p.elapsed||0)/CYCLE_LEN))
 	}
 	id('vignette').style.boxShadow=flash>0?`inset 0 0 72px 24px rgba(255,46,13,${flash*2})`:''
 	id('health').style.width=100*p.hp/p.max+'%'

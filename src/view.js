@@ -1482,7 +1482,14 @@ export function render(game,mode,t,dt,preview=0){
 	scene.fog.far=cine?(360+(cine.arc||0)*160):shop?260:275
 
 	const altitude=elevation(at.x,at.z)
-	sun.position.set(at.x+20,29+altitude,at.z-25)
+	const cineArc=cine?(cine.arc||0):0
+	const shadowHalf=cine?Math.round(48+cineArc*125):28
+	if(sun.shadow.camera.right!==shadowHalf){
+		Object.assign(sun.shadow.camera,{left:-shadowHalf,right:shadowHalf,top:shadowHalf,bottom:-shadowHalf,far:120+shadowHalf*1.8})
+		sun.shadow.camera.updateProjectionMatrix()
+	}
+	const sunScale=1+cineArc*2.4
+	sun.position.set(at.x+20*sunScale,29*sunScale+altitude,at.z-25*sunScale)
 	sun.target.position.set(at.x,altitude,at.z)
 	sun.color.copy(daylight).lerp(moon,night)
 	ambient.color.copy(daySky).lerp(nightSky,night)
@@ -1507,7 +1514,6 @@ export function render(game,mode,t,dt,preview=0){
 	}
 
 	const radius=Math.max(58,Math.hypot(visibleHeight*aspect,visibleHeight/Math.sin(pitch))*.5+42)
-	const cineArc=cine?(cine.arc||0):0
 	map.update(at,t,cine?Math.min(155,Math.max(radius,130)):radius,menu,dt,game.npcs,game.peers,night,!!cine,cineArc)
 	intro.visible=menu
 	if(menu)cast.forEach((a,i)=>poseAlien(a,t+i*1.37,.19,false))

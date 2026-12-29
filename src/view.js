@@ -57,7 +57,7 @@ const sky=new T.Mesh(new T.SphereGeometry(390,32,16),new T.ShaderMaterial({
 sky.renderOrder=-5
 scene.add(sky)
 const FOV=34
-const camera=new T.PerspectiveCamera(FOV,innerWidth/innerHeight,.5,460)
+const camera=new T.PerspectiveCamera(FOV,innerWidth/innerHeight,.5,540)
 camera.rotation.order='YXZ'
 camera.rotation.y=yaw
 camera.rotation.x=-.68
@@ -725,9 +725,17 @@ function cineSample(t,p){
 	const L=(A,B)=>A+(B-A)*e
 	const x=L(a.target.x,b.target.x),z=L(a.target.z,b.target.z)
 	const altitude=elevation(x,z)
+	const travel=Math.hypot(b.target.x-a.target.x,b.target.z-a.target.z)
+	const arc=travel>25?Math.sin(e*PI):0
+	const lift=arc*Math.min(165,48+travel*.3)
+	const basePx=L(a.pos.x,b.pos.x),basePz=L(a.pos.z,b.pos.z)
+	// Pull overhead toward a bird's-eye view at the peak of each cross-island transition, then dive into the next shot.
+	const px=basePx+(x+8-basePx)*arc*.55
+	const pz=basePz+(z+14-basePz)*arc*.55
 	return {
-		pos:{x:L(a.pos.x,b.pos.x),y:L(a.pos.y,b.pos.y)+altitude,z:L(a.pos.z,b.pos.z)},
-		target:{x,y:L(a.target.y,b.target.y)+altitude,z}
+		pos:{x:px,y:L(a.pos.y,b.pos.y)+altitude+lift,z:pz},
+		target:{x,y:L(a.target.y,b.target.y)+altitude,z},
+		arc
 	}
 }
 
@@ -1427,8 +1435,8 @@ export function render(game,mode,t,dt,preview=0){
 	sky.position.copy(camera.position);sky.material.uniforms.night.value=night
 	scene.background.copy(dayFog).lerp(nightFog,night)
 	scene.fog.color.copy(scene.background)
-	scene.fog.near=cine?135:shop?95:95
-	scene.fog.far=cine?360:shop?260:275
+	scene.fog.near=cine?(135+(cine.arc||0)*120):shop?95:95
+	scene.fog.far=cine?(360+(cine.arc||0)*160):shop?260:275
 
 	const altitude=elevation(at.x,at.z)
 	sun.position.set(at.x+20,29+altitude,at.z-25)

@@ -2,15 +2,8 @@ import * as T from 'three'
 import {PI,TAU,group,box,cyl,ball,rod,hoop,bake,shadow,glow,bright,texture} from './model.js'
 import {crystalCluster} from './power.js'
 
-// Six alien strongholds spread across the 5x island, from mid-island outposts to deep wasteland citadels!
-export const sites=[
-	['Breakwater',-155,165,1],
-	['Dusty Crossing',175,-150,1],
-	['Ironwood',-340,-315,2],
-	['Red Mesa',345,320,2],
-	['Black Refinery',-485,275,3],
-	['Crown Point',475,-460,3]
-]
+import {sites,elevation} from './geography.js'
+export {sites}
 export const radius=12.6
 const black=0x261c40,alloy=0x5b4b79,shell=0xb28ad3,purple=0x8b39ca,crystal=0xff5cf8,energy=bright(0xff99fa),hot=bright(0xff485f)
 
@@ -105,7 +98,7 @@ export function makeBases(scene,add){
 	for(const [name,x,z,tier] of sites){
 		const base={id:all.length,name,x,z,tier,parts:[],pillars:[],guns:[],active:true,shield:true,clock:4}
 		all.push(base)
-		const ground=group(scene,x,0,z)
+		const ground=group(scene,x,elevation(x,z),z)
 		cyl(ground,0x514263,0,.041,0,radius+.548,.072,radius+.548,48)
 		cyl(ground,0x665876,0,.08,0,radius-.493,.045,radius-.493,48)
 		for(let i=0;i<12;i++){

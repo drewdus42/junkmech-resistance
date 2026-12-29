@@ -123,7 +123,14 @@ export function bush(p,x,y,z,s=1){
 export function tree(p,kind=0){
 	const g=group(p)
 	shadow(g,0,0,4.2,3.7,.48)
-	if(kind<3){
+	if(kind===5){
+		cyl(g,0x5a4334,0,1.25,0,.27,3.12,.16,7)
+		for(let i=0;i<4;i++){
+			const m=cyl(g,[0x294838,0x33593c,0x426c49,0x63834a][i],0,2.02+i*.86,0,1.51-i*.27,2.35,.03,7)
+			m.rotation.y=.63*i
+		}
+		bake(g)
+	}else if(kind<3){
 		const names=['tree_1_b','tree_2_b','tree_3_b']
 		salvaged(g,names[kind],0,0,0,.92,0)
 	}else{

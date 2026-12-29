@@ -1,7 +1,8 @@
 import {logo} from './logo.js'
 import {guns,moduleLock,energyGuns,infusions,modules,materials,materialKeys,saved,parts,survivorRoles,mechBuildCost,mechBuildTime,cinematicTime} from './survival.js'
 import {home,yaw,distance} from './island.js'
-import {outline,roads,extent} from './ground.js'
+import {outline,lakeOutline,extent} from './ground.js'
+import {elevation,shore,woodland,routes,piers} from './geography.js'
 import {project,projectDir} from './view.js'
 import {isMuted} from './audio.js'
 import {slotSummaries,getActiveSlot,slotDetail,SLOT_COUNT} from './saves.js'
@@ -360,6 +361,7 @@ function inventoryModal(game){
 }
 
 function debugPanel(game){
+	const speed=game.debug.mechSpeed
 	const {p}=game
 	const roleRows=Object.entries(survivorRoles).map(([key,info])=>{
 		const on=p.rescued.includes(key)
@@ -371,7 +373,12 @@ function debugPanel(game){
 			<section class="dbgSec"><h3>Unlock roles</h3><div class="rows compactRows">${roleRows}</div>
 				<div class="dbgBtns"><button class="miniAct" data-go="debug-unlock-all">Unlock all roles</button><button class="miniAct" data-go="debug-lock-all">Lock all roles</button></div>
 			</section>
-			<section class="dbgSec"><h3>Cheats</h3><div class="dbgBtns">
+			<section class="dbgSec"><h3>Cheats</h3>
+			<label class="dbgSpeed" for="mechSpeed">Mech speed
+				<output id="mechSpeedValue" for="mechSpeed">${speed}×</output>
+				<input id="mechSpeed" type="range" min="1" max="10" step="0.5" value="${speed}">
+			</label>
+			<div class="dbgBtns">
 				<button class="miniAct" data-go="debug-supplies">+50 all materials</button>
 				<button class="miniAct" data-go="debug-crystals">+30 crystals</button>
 				<button class="miniAct" data-go="debug-refill">Refill hull / fuel / boost</button>
@@ -597,7 +604,7 @@ export function screen(mode,game,preview,coop){
 			<div class="boost" data-layout="boost">${p.equippedMods.includes('boost')?`<button id="dash" data-go="boost">${icon('boost')}<span>Boost</span></button>`:''}</div>
 			<button id="mechToggle" class="mechBtn" data-layout="mechToggle" data-go="mech-exit" hidden></button>
 			<div id="introHud" hidden></div><div id="montage" hidden><b>ASSEMBLING MECH</b><span id="montageStage"></span><div class="montBar"><i id="montageBar"></i></div></div>
-			<div id="cinematic" hidden><div class="cineText"><b id="cineTitle"></b><span id="cineSub"></span></div></div><button id="cineSkip" class="textbtn" data-go="skipcinema" hidden>Skip intro ▸</button>
+			<div id="cinematic" data-go="advancecinema" hidden><div class="cineText"><b id="cineTitle"></b><span id="cineSub"></span><strong id="cineNext" hidden>Tap or click to continue ▸</strong></div></div><button id="cineSkip" class="textbtn" data-go="skipcinema" hidden>Skip intro ▸</button>
 			<canvas id="fx"></canvas>`
 		messageUntil=0
 		dialogUntil=0
@@ -688,10 +695,43 @@ function drawMinimap(game){
 	id('clock').textContent='Day '+day+'  ·  '+(game.night>.41?'Night':'Daylight')
 }
 
-// Oriented with +yaw so map & minimap UP/DOWN/LEFT/RIGHT match the 3D camera 100%!
-// Map/minimap markers are strictly limited to: yellow dots for scavengeable piles/cars, "?" badges for survivors
-// to rescue, the player arrow, the mech marker, co-op partner arrows, and (with the Xeno scanner module) purple alien dots.
-// No bases, loot, or other markers are shown.
+// Bake the static relief once. Only markers, visibility and orientation change in play.
+let relief
+function terrainChart(){
+	if(relief)return relief
+	relief=document.createElement('canvas')
+	relief.width=relief.height=extent*2
+	const c=relief.getContext('2d')
+	c.translate(extent,extent)
+	outline(c);c.fillStyle='#d8c18a';c.fill()
+	c.save();c.clip()
+	for(let z=-extent;z<extent;z+=5)for(let x=-extent;x<extent;x+=5){
+		if(shore(x,z)<10)continue
+		const h=elevation(x,z),s=elevation(x+4,z+3)-elevation(x-4,z-3)
+		const trees=woodland(x,z)
+		const tone=Math.max(23,Math.round((trees?34:h>25?50:48)+s*3-(Math.floor(h/5)!==Math.floor(elevation(x+5,z)/5)?6:0)))
+		c.fillStyle='hsl('+(trees?139:h>25?41:77)+',24%,'+tone+'%)'
+		c.fillRect(x,z,5,5)
+	}
+	c.restore()
+	lakeOutline(c);c.fillStyle='#327c8c';c.fill();c.lineWidth=3;c.strokeStyle='#efd18a';c.stroke()
+	c.lineCap=c.lineJoin='round'
+	for(const {line,width} of routes){
+		c.beginPath()
+		for(const p of line)c.lineTo(p.x,p.z)
+		c.lineWidth=width+2;c.strokeStyle='#cdbf99';c.stroke()
+		c.lineWidth=width-1;c.strokeStyle=width>8?'#535451':'#797668';c.stroke()
+	}
+	c.fillStyle='#bb9c76'
+	for(const [x,z,w,d] of piers)c.fillRect(x-w/2,z-d/2,w,d)
+	return relief
+}
+const districtsOnMap=[
+	['FOUNDRY CITY',-42,-135],['Mill Park',197,15],['Glenview',12,210],
+	['Lake Harbor',-310,26],['Alder Lake',-319,-76],['Pine Hollow',-188,-226],
+	['Eastgate',387,-59],['Shipping Port',514,69],['North Pass',0,-453],
+	['Observatory',-361,354],['Power Station',297,-105],['Sunset Beach',169,474],['Sycamore',155,241],['Highfield',0,458],['Cinder Ridge',270,-286],['Fir Woods',-531,-137]
+]
 export function drawMap(canvas,game,full){
 	const c=canvas.getContext('2d'),w=canvas.width
 	const p=game.p
@@ -703,12 +743,9 @@ export function drawMap(canvas,game,full){
 	c.rotate(yaw)
 	if(!full)c.translate(-p.x,-p.z)
 
-	// Terrain backdrop only: island outline, roads and building footprints.
-	outline(c,-1.5);c.fillStyle='#839753';c.fill();c.lineWidth=full?10:3;c.strokeStyle='#efd18a';c.stroke()
-	c.strokeStyle='#5e625d';c.lineWidth=full?14:8.2
-	c.beginPath();for(const [x,y,u,v] of roads){c.moveTo(x,y);c.lineTo(u,v)}c.stroke()
+	c.drawImage(terrainChart(),-extent,-extent)
 	for(const o of game.map.blocks)if(o.rect&&!o.dead){
-		if(!full&&Math.abs(o.x-p.x)>65&&Math.abs(o.z-p.z)>65)continue
+		if(!full&&(Math.abs(o.x-p.x)>88||Math.abs(o.z-p.z)>88))continue
 		c.fillStyle='#c18555';c.fillRect(o.x-o.r,o.z-(o.rz||o.r),o.r*2,2*(o.rz||o.r))
 	}
 	// Large alien strongholds: ALWAYS shown on the full island map (never gated by the detection radius), not on the minimap.
@@ -734,21 +771,29 @@ export function drawMap(canvas,game,full){
 		c.beginPath();c.arc(o.x,o.z,r,0,Math.PI*2);c.fillStyle=col;c.fill()
 		c.strokeStyle='#292237';c.lineWidth=full?2.6:.72;c.stroke()
 	}
-	// Scavengeable piles & cars: yellow dots within detection radius of the mech. (Full-map sizes: 1840 world units span the canvas.)
+	// Scavengeable piles & cars: yellow dots within detection radius of the mech.
 	for(const o of game.map.scrap)if(!o.dead&&inDetect(o)){
-		dot(o,o.propKind==='vein'?'#ee9aff':'#ffd84a',full?8.5:1.9)
+		dot(o,o.propKind==='vein'?'#ee9aff':'#ffd84a',full?4.7:1.9)
+	}
+	if(full)for(const [name,x,z] of districtsOnMap){
+		c.save();c.translate(x,z);c.rotate(-yaw)
+		c.textAlign='center';c.textBaseline='middle'
+		c.font='bold 23px Arial, sans-serif'
+		c.lineWidth=7;c.strokeStyle='#233031';c.strokeText(name,0,0)
+		c.fillStyle='#ffedc8';c.fillText(name,0,0)
+		c.restore()
 	}
 	// Survivors to rescue: question-mark badges.
 	for(const n of game.npcs||[]){
 		if(n.state==='saved')continue
 		if(!full&&distance(p,n)>58)continue
-		const r=full?52:5.2
+		const r=full?24:5.2
 		const down=n.state==='down'
 		c.beginPath();c.arc(n.x,n.z,r,0,Math.PI*2)
 		c.fillStyle=down?'#571b18':'#3b2a12';c.fill()
-		c.strokeStyle=down?'#ff6b5e':'#ffd24a';c.lineWidth=full?11:1.1;c.stroke()
+		c.strokeStyle=down?'#ff6b5e':'#ffd24a';c.lineWidth=full?7:1.1;c.stroke()
 		c.save();c.translate(n.x,n.z);c.rotate(-yaw)
-		c.fillStyle=down?'#ffb0a8':'#ffe27a';c.font=`900 ${full?82:10.4}px Impact, sans-serif`;c.textAlign='center';c.textBaseline='middle'
+		c.fillStyle=down?'#ffb0a8':'#ffe27a';c.font=`900 ${full?38:10.4}px Impact, sans-serif`;c.textAlign='center';c.textBaseline='middle'
 		c.fillText('?',0,full?5:1)
 		c.restore()
 	}
@@ -757,7 +802,7 @@ export function drawMap(canvas,game,full){
 		for(const o of game.enemies){
 			if(o.dead)continue
 			if(!inDetect(o))continue
-			dot(o,'#b85cff',full?10:2.0)
+			dot(o,'#b85cff',full?6:2.0)
 		}
 	}
 	// Large alien base icons + names on the full map (always visible, drawn above the dot markers).
@@ -771,9 +816,9 @@ export function drawMap(canvas,game,full){
 			c.strokeStyle='#2a1038';c.lineWidth=5
 			c.beginPath();c.moveTo(b.x-18,b.z-18);c.lineTo(b.x+18,b.z+18);c.moveTo(b.x+18,b.z-18);c.lineTo(b.x-18,b.z+18);c.stroke()
 			c.save();c.translate(b.x,b.z);c.rotate(-yaw)
-			c.font='900 56px Impact, sans-serif';c.textAlign='center';c.textBaseline='middle'
-			c.lineWidth=12;c.strokeStyle='rgba(18,8,28,.92)';c.strokeText(b.name,0,-84)
-			c.fillStyle='#ffe6ff';c.fillText(b.name,0,-84)
+			c.font='bold 29px Arial, sans-serif';c.textAlign='center';c.textBaseline='middle'
+			c.lineWidth=8;c.strokeStyle='rgba(18,8,28,.92)';c.strokeText(b.name,0,-57)
+			c.fillStyle='#ffe6ff';c.fillText(b.name,0,-57)
 			c.restore()
 		}
 	}
@@ -783,7 +828,7 @@ export function drawMap(canvas,game,full){
 		if(full||Math.hypot(p.x-mx,p.z-mz)<58){
 			c.save();c.translate(mx,mz);c.rotate(-(p.mechHeading||0))
 			c.fillStyle='#ffb02e';c.strokeStyle='#1d2430';c.lineWidth=full?9:1
-			const r=full?40:3.5
+			const r=full?24:3.5
 			c.beginPath();c.moveTo(0,-r);c.lineTo(r,0);c.lineTo(0,r);c.lineTo(-r,0);c.closePath();c.fill();c.stroke()
 			c.restore()
 		}
@@ -796,7 +841,7 @@ export function drawMap(canvas,game,full){
 			const rx=r.rx??r.x,rz=r.rz??r.z
 			c.save();c.translate(rx,rz);c.rotate(-(r.rYaw??r.yaw??0))
 			c.fillStyle=r.dead?'#ff5b4d':col;c.strokeStyle='#1d2430';c.lineWidth=full?8:.9
-			const rr=full?36:3.0
+			const rr=full?23:3.0
 			c.beginPath();c.moveTo(0,rr*1.35);c.lineTo(-rr*.85,-rr*.9);c.lineTo(rr*.85,-rr*.9);c.closePath()
 			c.fill();c.stroke()
 			c.restore()
@@ -805,7 +850,7 @@ export function drawMap(canvas,game,full){
 	// Player position + facing arrow (teal). While driving, the player arrow IS the mech.
 	c.save();c.translate(p.x,p.z);c.rotate(-p.yaw)
 	c.fillStyle='#63fff0';c.strokeStyle='#1d2430';c.lineWidth=full?9:.9
-	const pr=full?42:3.5
+	const pr=full?27:3.5
 	c.beginPath();c.moveTo(0,pr*1.35);c.lineTo(-pr*.85,-pr*.9);c.lineTo(pr*.85,-pr*.9);c.closePath()
 	c.fill();c.stroke()
 	c.restore()
@@ -829,6 +874,7 @@ export function hud(game,flash,coop){
 		cineEl.hidden=!cineOn
 		if(cineSkip)cineSkip.hidden=!cineOn
 		if(cineOn){
+			id('cineNext').hidden=!p.cineHold
 			const ct=p.cinematic
 			const segs=[
 				[0,3.2,'THE ALIENS HAVE INVADED','The island has fallen. Someone has to stand up and fight back.'],

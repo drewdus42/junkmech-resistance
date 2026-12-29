@@ -1,32 +1,23 @@
 import {weather} from './patina.js'
 import * as T from 'three'
-import {PI,TAU,random,texture,place,mesh} from './model.js'
+import {water} from './water.js'
+import {TAU,random,texture,mesh} from './model.js'
 
-// 5x larger island scale (~1.76 km across, coastline radius ~760 m)
-export const extent=920
-export function coast(a){
-	return 5*Math.sqrt(5)*(70+3.2*Math.cos(5*a-1)+3.3*Math.sin(3*a)+2.2*Math.sin(8*a)+1.12*Math.sin(a*13+4)+1.3*Math.cos(17*a))
-}
-export function inland(x,z){
-	return coast(Math.atan2(z,x))-Math.hypot(x,z)
-}
+import {extent,cell,coastline,inRoad,beachWidth,cities,shore,lake,lakeRadius,groundY,woodland,routes,districts,forests} from './geography.js'
+export {extent,inland,inRoad,roads} from './geography.js'
 
-// Expanded highway & district road grid spanning the 5x island
-export const roads=[
-	[-650,0,650,0],[0,-650,0,650],
-	[-35,-34,35,-34],[-35,34,35,34],[-35,-34,-35,34],[35,-34,35,34],
-	[-185,-185,185,-185],[-185,185,185,185],[-185,-185,-185,185],[185,-185,185,185],
-	[-430,-430,430,-430],[-430,430,430,430],[-430,-430,-430,430],[430,-430,430,430],
-	[-430,-185,430,-185],[-430,185,430,185],[-185,-430,-185,430],[185,-430,185,430]
-]
-export const inRoad=(x,z,m=0)=>roads.some(([a,b,c,d])=>x>a-4.5-m&&x<c+4.5+m&&z>b-4.5-m&&z<d+4.5+m)
-
-export function outline(ctx,r=0){
+export function lakeOutline(ctx){
 	ctx.beginPath()
-	for(let i=0;i<=512;i++){
-		const a=TAU*i/512,dist=coast(a)+r
-		ctx.lineTo(Math.cos(a)*dist,Math.sin(a)*dist)
+	for(let i=0;i<=192;i++){
+		const a=TAU*i/192,r=lakeRadius(a)
+		ctx.lineTo(lake.x+lake.rx*Math.cos(a)*r,lake.z+lake.rz*Math.sin(a)*r)
 	}
+	ctx.closePath()
+}
+
+export function outline(ctx){
+	ctx.beginPath()
+	for(const [x,z] of coastline)ctx.lineTo(x,z)
 	ctx.closePath()
 }
 
@@ -45,89 +36,49 @@ function paint(ctx,width,spots){
 		ctx.closePath()
 		ctx.fill()
 	}
-	ctx.fillStyle='#cfb37c'
+	ctx.fillStyle='#e3c78f'
 	ctx.fillRect(-extent,-extent,extent*2,extent*2)
-	outline(ctx,-8)
-	ctx.lineWidth=10
-	ctx.strokeStyle='#e3ca94';ctx.stroke()
-	ctx.fillStyle='#dcc38e';ctx.fill()
-
-	outline(ctx,-26)
-	ctx.fillStyle='#878b56'
-	ctx.fill()
-
-	// Faceted low-poly biome color patches across the 5x wasteland
-	for(let i=0;i<4200;i++){
-		const x=rand(-820,820),y=rand(-820,820)
-		if(inland(x,y)>24)poly(x,y,rand(8,36),6,pick(['#7a814d55','#9a915e4d','#6d76463f','#b69d6b42']),rand(0,TAU))
+	// Dune margins follow the contour, including interior coves and the lake.
+	ctx.fillStyle='#85894f'
+	for(let z=-extent;z<extent;z+=2)for(let x=-extent;x<extent;x+=2){
+		const d=shore(x,z)-beachWidth(x,z)
+		if(d< -5)continue
+		ctx.globalAlpha=Math.min(1,(d+5)*.098)
+		ctx.fillRect(x-1,z-1,2.45,2.45)
 	}
-	for(let i=0;i<2200;i++){
-		const x=rand(-680,680),y=rand(-680,680)
-		if((Math.abs(x)<42&&Math.abs(y)<40)||inRoad(x,y,7)){
-			poly(x,y,rand(3,14),6,pick(['#a7926f78','#9a866866','#b9a27b5c']),rand(0,TAU))
+	ctx.globalAlpha=1
+	for(const [x,z,w,h] of forests){
+		for(let j=0;j<110;j++){
+			const a=rand(0,TAU),r=Math.sqrt(rand())
+			const u=x+w*Math.cos(a)*r,v=z+h*Math.sin(a)*r
+			if(shore(u,v)>30)poly(u,v,rand(12,39),8,pick(['#354e3548','#465f4048','#46634455']))
 		}
 	}
-
+	for(let i=0;i<11500;i++){
+		const x=rand(-648,648),z=rand(-648,648),h=groundY(x,z)
+		if(shore(x,z)<beachWidth(x,z)+12||x>30&&x<300&&z>423)continue
+		const tones=h>26?['#a0866759','#80736359','#92775f59']:woodland(x,z)?['#4a634855','#334e3848']:['#7a814d55','#b9a76e55','#6d76464f','#bc9c6542']
+		poly(x,z,rand(5,26),6,pick(tones),rand(0,TAU))
+	}
+	// A broad uninterrupted sand strip on the resort side of the boardwalk.
+	ctx.fillStyle='#e3c78f';ctx.fillRect(56,453,216,50)
 	const rect=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
-	// Paved urban block aprons around downtown & outer district hubs
-	for(const [bx,by,bw,bh] of [
-		[5,5,25,24],[-30,-30,25,25],[5,-30,25,25],[-30,5,24.5,23.5],
-		[190,6,34,28],[-224,-34,34,28],[6,190,32,28],[-38,-220,32,28],
-		[190,190,34,30],[-224,190,34,30],[190,-220,34,30],[-224,-220,34,30],
-		[436,6,34,28],[-470,-34,34,28],[6,436,34,28],[-38,-468,34,28]
-	]){
-		rect(bx,by,bw,bh,'#8b847b')
-		rect(bx+.5,by+.5,bw-1,bh-1,'#7d776f')
+	// Paved downtown lots and port hardstand. Outlying villages retain grassy verges.
+	for(const [bx,bz,bw,bh] of [[-84,-109,168,154],...cities.map(([x,z])=>[x-38,z-37,76,74]),[49,399,218,49],[457,2,75,80],[284,-124,35,39],[-341,0,58,18]]){
+		rect(bx,bz,bw,bh,'#a49883')
+		rect(bx+.5,bz+.5,bw-1,bh-1,'#847e77')
+	}
+	for(const [x,z] of districts.slice(2,14)){
+		for(const s of [-1,1])rect(x+6*s-(s<0?18:0),z-15,18,30,'#968a71')
+	}
+	for(const {line,width} of routes){
+		ctx.beginPath()
+		for(const p of line)ctx.lineTo(p.x,p.z)
+		ctx.lineJoin='round';ctx.strokeStyle='#a29272';ctx.lineWidth=width+2;ctx.stroke()
 	}
 	// Dirt floor inside the home Junkyard compound
 	rect(-28.2,5.9,22.4,22.3,'#8e7255')
 	for(let i=0;i<75;i++)poly(rand(-27.2,-6.6),rand(6.8,27.2),rand(.8,2.6),6,pick(['#785d4455','#a88a684a','#664e3b42']),rand(0,TAU))
-
-	function road(fn){
-		for(const [x,y,u,v] of roads){
-			ctx.save()
-			ctx.translate(x,y)
-			if(x===u)ctx.rotate(PI*.5)
-			fn(Math.hypot(u-x,v-y))
-			ctx.restore()
-		}
-	}
-	road(len=>{
-		rect(-4.6,-5.15,len+9.2,10.3,'#9e968b')
-		rect(-4.35,-4.75,len+8.7,9.5,'#4c494b')
-	})
-	road(len=>rect(-4.2,-4.5,len+8.4,9.0,'#5d595b'))
-
-	ctx.save()
-	ctx.beginPath()
-	for(const [x,y,u,v] of roads)ctx.rect(x-4.5,y-4.5,u-x+9,v-y+9)
-	ctx.clip()
-
-	for(let i=0;i<2400;i++){
-		const x=rand(-650,650),y=rand(-650,650)
-		if(inRoad(x,y))poly(x,y,rand(1.2,5.5),6,pick(['#514d5048','#756b603b','#6863643d','#8e806e2e']),rand(0,TAU))
-	}
-	road(len=>{
-		for(let i=4;i<len-4;i+=5.2){
-			rect(i-1.3,-.12,2.6,.24,'#e4be6ec4')
-		}
-	})
-	for(const x of [-430,-185,-35,0,35,185,430])for(const y of [-430,-185,-34,0,34,185,430]){
-		if(!inRoad(x,y))continue
-		ctx.save()
-		ctx.translate(x,y)
-		for(let j=0;j<4;j++){
-			for(let i=-4;i<=4;i++)rect(4.2,i*.84-.23,1.6,.46,'#e5dfd1bf')
-			ctx.rotate(PI/2)
-		}
-		ctx.restore()
-	}
-	for(const [cx,cy,cr] of [[0,0,2.2],[35,0,1.8],[-35,0,1.7],[0,34,1.8],[185,0,2.4],[-185,0,2.3],[0,185,2.4],[0,-185,2.2],[430,0,2.5],[-430,0,2.5]]){
-		poly(cx,cy,cr*1.35,8,'#433f42',.2)
-		poly(cx,cy,cr*.95,7,'#6e5c49',.5)
-		poly(cx,cy,cr*.55,6,'#3a332e',.9)
-	}
-	ctx.restore()
 
 	for(let i=0;i<spots.length;i+=2){
 		const o=spots[i]
@@ -137,7 +88,7 @@ function paint(ctx,width,spots){
 
 // Dedicated high-resolution road surface + crisp markings layered over the 4096px island map.
 function roadLayers(scene){
-	const roadWidth=10.3,half=roadWidth/2
+	const roadWidth=10.3
 	const rng=random(9137)
 	const tile=texture(1024,512,(c,w,h)=>{
 		const shoulder=Math.round(w*(.65/roadWidth)),asphalt=['#605c5d','#625e5f','#504d4e','#555152','#6a6667']
@@ -183,157 +134,128 @@ function roadLayers(scene){
 			}
 			for(const y of [h*.25,h*.75]){c.fillStyle='#00000026';c.fillRect(x0,y-1,x1-x0,2)}
 		}
-		c.fillStyle='#353234';c.fillRect(shoulder-2,0,3,h);c.fillRect(w-shoulder-1,0,3,h)
-		c.fillStyle='#b8b1a5';c.fillRect(shoulder+1,0,2,h);c.fillRect(w-shoulder-3,0,2,h)
+		c.fillStyle='#e4be75'
+		c.fillRect(w*.92,0,w*.08,h)
 	})
 	tile.wrapS=T.ClampToEdgeWrapping;tile.wrapT=T.RepeatWrapping
 	tile.anisotropy=8
 
-	const hs=[],vs=[]
-	for(const [x,z,u,v] of roads){
-		if(z===v)hs.push({c:z,x1:Math.min(x,u),x2:Math.max(x,u)})
-		else vs.push({c:x,z1:Math.min(z,v),z2:Math.max(z,v)})
-	}
-	const crossings=[]
-	for(const hr of hs)for(const vr of vs){
-		if(vr.c>=hr.x1-half&&vr.c<=hr.x2+half&&hr.c>=vr.z1-half&&hr.c<=vr.z2+half)crossings.push([vr.c,hr.c])
-	}
-
-	// Road surface mesh: horizontal strips run full width, vertical strips butt cleanly into them.
-	const pos=[],uvs=[],idx=[]
-	const addStrip=(x1,z1,x2,z2,y,horizontal)=>{
-		const i=pos.length/3,v=(horizontal?x2-x1:z2-z1)/5
-		pos.push(x1,y,z1, x1,y,z2, x2,y,z2, x2,y,z1)
-		if(horizontal)uvs.push(0,0, 1,0, 1,v, 0,v)
-		else uvs.push(0,0, 0,v, 1,v, 1,0)
-		idx.push(i,i+1,i+2,i,i+2,i+3)
-	}
-	for(const hr of hs)addStrip(hr.x1-half,hr.c-half,hr.x2+half,hr.c+half,.02,true)
-	for(const vr of vs){
-		const cuts=crossings.filter(([cx,cz])=>cx===vr.c&&cz>=vr.z1-half&&cz<=vr.z2+half).map(([,cz])=>cz).sort((a,b)=>a-b)
-		let start=vr.z1
-		for(const cut of cuts){
-			const end=Math.min(vr.z2,cut-half)
-			if(end>start+.01)addStrip(vr.c-half,start,vr.c+half,end,.02,false)
-			start=Math.max(start,cut+half)
+	// Each strip is split along the same grid lines and diagonals as the ground.
+	// This keeps the full road, including its shoulders, flush over sharp crests.
+	const bins=new Map()
+	function ribbon(poly,level){
+		const cx=poly[0][0],cz=poly[0][1],id=Math.floor(cx/80)*64+Math.floor(cz/80)
+		if(!bins.has(id))bins.set(id,{pos:[],uv:[],idx:[]})
+		const {pos,uv,idx}=bins.get(id)
+		function split(face,axis){
+			if(axis===3){
+				const base=pos.length/3
+				for(const [x,z,u,v] of face){pos.push(x,groundY(x,z)+level,z);uv.push(u,v)}
+				for(let i=2;i<face.length;i++)idx.push(base,base+i-1,base+i)
+				return
+			}
+			const val=p=>axis===2?p[0]+p[1]:p[axis]
+			let min=Infinity,max=-Infinity
+			for(const p of face){const n=val(p);min=Math.min(min,n);max=Math.max(max,n)}
+			const cut=(Math.floor((min+.00001)/cell)+1)*cell
+			if(cut>=max-.00001)return split(face,axis+1)
+			const lower=[],upper=[]
+			let a=face.at(-1)
+			for(const b of face){
+				const da=val(a)-cut,db=val(b)-cut
+				if(da*db<0){
+					const t=da/(da-db),cross=a.map((n,k)=>n+t*(b[k]-n))
+					lower.push(cross);upper.push(cross)
+				}
+				if(db<=0)lower.push(b)
+				if(db>=0)upper.push(b)
+				a=b
+			}
+			split(lower,axis+1);split(upper,axis)
 		}
-		if(vr.z2>start+.01)addStrip(vr.c-half,start,vr.c+half,vr.z2,.02,false)
+		split(poly,0)
 	}
-	const rg=new T.BufferGeometry()
-	rg.setAttribute('position',new T.Float32BufferAttribute(pos,3))
-	rg.setAttribute('uv',new T.Float32BufferAttribute(uvs,2))
-	rg.setIndex(idx);rg.computeVertexNormals()
-	const road=new T.Mesh(rg,new T.MeshStandardMaterial({map:tile,roughness:.93,metalness:0,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}))
-	road.receiveShadow=true;road.castShadow=false;road.matrixAutoUpdate=false
-	scene.add(road)
-
-	// Crisp painted lane dashes and crosswalk bars.
-	const mp=[],mc=[],mi=[]
-	const pushQuad=(x1,z1,x2,z2,y,c,tint=1)=>{
-		const i=mp.length/3
-		mp.push(x1,y,z1, x1,y,z2, x2,y,z2, x2,y,z1)
-		for(let k=0;k<4;k++)mc.push(c.r*tint,c.g*tint,c.b*tint)
-		mi.push(i,i+1,i+2,i,i+2,i+3)
-	}
-	const nearCross=(x,z)=>crossings.some(([cx,cz])=>Math.hypot(cx-x,cz-z)<7.1)
-	const dashColor=new T.Color(0xe4be6e),stripeColor=new T.Color(0xe7e0d2)
-	for(const hr of hs)for(let d=hr.x1+4;d<=hr.x2-4;d+=5.2){
-		if(nearCross(d,hr.c))continue
-		pushQuad(d-1.3,hr.c-.12,d+1.3,hr.c+.12,.027,dashColor,rng(.72,.98))
-	}
-	for(const vr of vs)for(let d=vr.z1+4;d<=vr.z2-4;d+=5.2){
-		if(nearCross(vr.c,d))continue
-		pushQuad(vr.c-.12,d-1.3,vr.c+.12,d+1.3,.027,dashColor,rng(.72,.98))
-	}
-	for(const [cx,cz] of crossings){
-		for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
-			if(!inRoad(cx+dx*9,cz+dz*9,0))continue
-			for(let i=-4;i<=4;i++){
-				const o=i*.84,tint=rng(.72,.92)
-				if(dx)pushQuad(cx+dx*6.1-.72,cz+o-.23,cx+dx*6.1+.72,cz+o+.23,.029,stripeColor,tint)
-				else pushQuad(cx+o-.23,cz+dz*6.1-.72,cx+o+.23,cz+dz*6.1+.72,.029,stripeColor,tint)
+	for(const [i,{line,width}] of routes.entries()){
+		// All curbs sit below all asphalt. An intersecting street cuts its own
+		// opening regardless of angle or road width, including at T junctions.
+		function strip(a,b,h,u,v,y){
+			const edge=(p,s)=>[p.x+p.nx*h*s,p.z+p.nz*h*s,s<0?u:v,p.d/5]
+			ribbon([edge(a,1),edge(a,-1),edge(b,-1),edge(b,1)],y)
+		}
+		for(let j=1;j<line.length;j++){
+			const a=line[j-1],b=line[j]
+			strip(a,b,width/2,.01,.05,.009+i*.00015)
+			strip(a,b,width/2-.54,.105,.87,.021+i*.00015)
+		}
+		// Round the ends of access roads away from junctions.
+		for(const p of [line[0],line.at(-1)]){
+			if(inRoad(p.x,p.z,0,i))continue
+			for(const [r,u,y] of [[width*.5,.025,.009],[width*.5-.54,.25,.021]]){
+				const pt=a=>[p.x+r*Math.cos(a),p.z+r*Math.sin(a),u,.5]
+				for(let k=0;k<18;k++)ribbon([[p.x,p.z,u,.5],pt(TAU*k/18),pt(TAU*(k+1)/18)],y+i*.00015)
 			}
 		}
+		let k=1
+		function sample(d){
+			while(line[k].d<d)k++
+			const a=line[k-1],b=line[k],t=(d-a.d)/(b.d-a.d)
+			const lerp=key=>a[key]+(b[key]-a[key])*t
+			return {x:lerp('x'),z:lerp('z'),nx:lerp('nx'),nz:lerp('nz'),d}
+		}
+		for(let d=2;d+2.55<line.at(-1).d;d+=5.3){
+			const a=sample(d),b=sample(d+2.55)
+			if([a,b].some(p=>inRoad(p.x,p.z,2.6,i)))continue
+			strip(a,b,width>8?.095:.073,.945,.975,.033)
+		}
 	}
-	const mg=new T.BufferGeometry()
-	mg.setAttribute('position',new T.Float32BufferAttribute(mp,3))
-	mg.setAttribute('color',new T.Float32BufferAttribute(mc,3))
-	mg.setIndex(mi);mg.computeVertexNormals()
-	const marks=new T.Mesh(mg,new T.MeshStandardMaterial({vertexColors:true,roughness:.85,metalness:0,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}))
-	marks.receiveShadow=true;marks.castShadow=false;marks.matrixAutoUpdate=false
-	scene.add(marks)
+	const material=new T.MeshStandardMaterial({map:tile,roughness:.93,side:T.DoubleSide})
+	for(const {pos,uv,idx} of bins.values()){
+		const g=new T.BufferGeometry()
+		g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+		g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+		g.setIndex(idx);g.computeVertexNormals()
+		const road=mesh(scene,g,material,0,0,0)
+		road.castShadow=false
+	}
+	// Zebra crossings only in the pedestrian city centre.
+	const bars=[]
+	for(const z of [0,-34,-68])for(const sign of [-1,1])for(let i=-4;i<=4;i++){
+		const x=i*.86
+		for(const swap of [true,false]){
+			const pt=(u,v)=>swap?[u,.036,z+v]:[v,.036,z+u]
+			const a=pt(x-.22,sign*6-.75),b=pt(x+.22,sign*6-.75),c=pt(x+.22,sign*6+.75),d=pt(x-.22,sign*6+.75)
+			bars.push(...a,...b,...c,...a,...c,...d)
+		}
+	}
+	const stripes=new T.BufferGeometry()
+	stripes.setAttribute('position',new T.Float32BufferAttribute(bars,3));stripes.computeVertexNormals()
+	mesh(scene,stripes,new T.MeshStandardMaterial({color:0xeaddc9,side:T.DoubleSide}),0,0,0).castShadow=false
 }
 
 export function terrain(scene,spots){
-	const step=12,half=864,n=Math.round(half*2/step)
-	const positions=[],uvs=[],indices=[]
-	const grid=Array.from({length:n+1},()=>new Int32Array(n+1).fill(-1))
-	const rng=random(409)
-	let count=0
-	for(let iy=0;iy<=n;iy++){
-		for(let ix=0;ix<=n;ix++){
-			const jx=(ix>0&&ix<n)?rng(-1.8,1.8):0
-			const jz=(iy>0&&iy<n)?rng(-1.8,1.8):0
-			let x=-half+ix*step+jx,z=-half+iy*step+jz
-			const dist=inland(x,z)
-			if(dist<-18)continue
-			if(dist<0){
-				const a=Math.atan2(z,x),r=coast(a)
-				x=Math.cos(a)*r;z=Math.sin(a)*r
-			}
-			const flat=inRoad(x,z,8)||(Math.abs(x)<42&&Math.abs(z)<40)||dist<12
-			const y=dist<=0?-.05:flat?0:rng(-.04,.18)*Math.min(1,(dist-12)/24)
-			grid[iy][ix]=count++
-			positions.push(x,y,z)
-			uvs.push(.5+.5*x/extent,.5-.5*z/extent)
-		}
-	}
-	for(let iy=0;iy<n;iy++){
-		for(let ix=0;ix<n;ix++){
-			const a=grid[iy][ix],b=grid[iy][ix+1],c=grid[iy+1][ix],d=grid[iy+1][ix+1]
-			if(a>=0&&b>=0&&c>=0)indices.push(a,c,b)
-			if(b>=0&&d>=0&&c>=0)indices.push(b,c,d)
-		}
-	}
-	const g=new T.BufferGeometry()
-	g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
-	g.setAttribute('uv',new T.Float32BufferAttribute(uvs,2))
-	g.setIndex(indices)
-	g.computeVertexNormals()
-
 	const earth=texture(4096,4096,(c,w)=>paint(c,w,spots))
 	earth.magFilter=T.LinearFilter
 	earth.minFilter=T.LinearMipmapLinearFilter
 	earth.anisotropy=8
-	const floor=mesh(scene,g,weather(new T.MeshStandardMaterial({map:earth,roughness:.94,metalness:0,flatShading:true}),true),0,0,0)
-	floor.castShadow=false
+	const mat=weather(new T.MeshStandardMaterial({map:earth,roughness:.94,metalness:0,flatShading:true}),true)
+	const size=23
+	for(let tx=-extent;tx<extent;tx+=cell*size)for(let tz=-extent;tz<extent;tz+=cell*size){
+		const pos=[],uv=[],idx=[]
+		for(let j=0;j<=size;j++)for(let i=0;i<=size;i++){
+			const x=tx+i*cell,z=tz+j*cell,k=j*(size+1)+i
+			pos.push(x,groundY(x,z),z)
+			uv.push(.5+.5*x/extent,.5-.5*z/extent)
+			if(j&&i&&shore(x,z)>-13)
+				idx.push(k-size-2,k-1,k-size-1,k-size-1,k-1,k)
+		}
+		if(!idx.length)continue
+		const g=new T.BufferGeometry()
+		g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+		g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+		g.setIndex(idx);g.computeVertexNormals()
+		mesh(scene,g,mat,0,0,0).castShadow=false
+	}
 	roadLayers(scene)
 
-	const sea=new T.ShaderMaterial({
-		uniforms:{time:{value:0}},
-		vertexShader:`varying vec2 v;
-			void main(){v=vec2(position.x,-position.y);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-		fragmentShader:`varying vec2 v;
-		uniform float time;
-		void main(){
-			float a=atan(v.y,v.x);
-			float d=length(v)-5.*sqrt(5.)*(70.+3.2*cos(5.*a-1.)+3.3*sin(3.*a)+2.2*sin(8.*a)+1.12*sin(a*13.+4.)+1.3*cos(17.*a));
-			float t=time*.95;
-			vec2 p=floor(v*2.5)/2.5;
-			float wave=sin(1.4*p.x+t)*sin(p.y*1.8-t*.65);
-			d+=.22*wave+.28*sin(t+a*17.);
-			vec3 shallow=vec3(.22,.56,.58);
-			vec3 mid=vec3(.11,.32,.44);
-			vec3 deep=vec3(.06,.16,.27);
-			vec3 c=mix(shallow,mid,smoothstep(.0,16.,d));
-			c=mix(c,deep,smoothstep(12.,42.,d));
-			float foam=1.-smoothstep(.15,.85,d);
-			foam+=.28*step(.92,cos(d*1.8+t+wave))*(1.-smoothstep(0.,6.,d));
-			gl_FragColor=vec4(mix(c,vec3(.92,.95,.91),clamp(foam,0.,1.)),1.);
-			#include <colorspace_fragment>
-		}`
-	})
-	const ocean=place(scene,new T.Mesh(new T.PlaneGeometry(2400,2400),sea),0,-.075,0)
-	ocean.rotation.x=-PI/2
-	return sea.uniforms.time
+	return water(scene)
 }

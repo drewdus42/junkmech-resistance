@@ -190,7 +190,9 @@ body.building .action,body.building .notice{display:none!important}
 .montBar{height:10px;border-radius:6px;border:1px solid #08060c;background:#1b1424;overflow:hidden}
 .montBar i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#ffe579,#ff9e2a);transition:width .08s linear}
 
-#cinematic{position:absolute;inset:0;pointer-events:none;z-index:9;display:flex;align-items:flex-end;justify-content:center;padding:0 5vw 10vh;background:linear-gradient(rgba(6,5,12,.55) 0%,transparent 18%,transparent 58%,rgba(6,5,12,.86) 100%)}
+#cineNext{display:block;text-transform:uppercase;letter-spacing:.16em;font-size:clamp(10px,1.7vh,15px);color:#ffce75;margin-top:1em}
+#cineNext[hidden]{display:none}
+#cinematic{position:absolute;inset:0;pointer-events:auto;cursor:pointer;z-index:9;display:flex;align-items:flex-end;justify-content:center;padding:0 5vw 10vh;background:linear-gradient(rgba(6,5,12,.55) 0%,transparent 18%,transparent 58%,rgba(6,5,12,.86) 100%)}
 #cinematic:before,#cinematic:after{content:"";position:absolute;left:0;right:0;height:6vh;background:#07060c;pointer-events:none}
 #cinematic:before{top:0}#cinematic:after{bottom:0}
 .cineText{position:relative;max-width:min(92vw,1100px);text-align:center;transition:opacity .12s linear;padding:12px 22px 14px;background:radial-gradient(ellipse at center,rgba(8,7,14,.8),rgba(8,7,14,0) 74%)}
@@ -295,6 +297,10 @@ body.cinematic .meters,body.cinematic .minimap,body.cinematic #clock,body.cinema
 .dbgGrid{display:grid;grid-template-columns:1.1fr .9fr;gap:clamp(8px,1.8vw,16px);align-items:start}
 .dbgSec{margin:0}
 .dbgSec h3{margin:0 0 5px;color:var(--teal);font-size:clamp(10px,1.85vh,12px);letter-spacing:1.2px;text-transform:uppercase}
+.dbgSpeed{display:grid;grid-template-columns:1fr auto;align-items:center;padding:7px 11px 2px;background:#17131f;border:1px solid #50425e;border-radius:9px;font-size:clamp(12px,2vh,15px);font-weight:700}
+.dbgSpeed output{color:var(--teal);font-variant-numeric:tabular-nums}
+.dbgSpeed input{grid-column:1/-1;width:100%;margin:0;height:30px;accent-color:var(--teal);cursor:pointer;touch-action:none}
+.dbgSpeed input:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
 .dbgBtns{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
 .dbgBtns .miniAct{flex:1 1 45%;padding:6px 7px;min-height:clamp(30px,6.6vh,38px);font-size:clamp(10.5px,1.95vh,13px)}
 .debugPanel .compactRows{max-height:min(34vh,250px);overflow:auto;margin:0;gap:4px}

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {random,TAU} from './model.js'
-import {inland,inRoad} from './ground.js'
+import {beachWidth,inland,inRoad,elevation,onQuay} from './geography.js'
 import {inYard} from './yard.js'
 import {sites,radius} from './strongholds.js'
 
@@ -44,12 +44,12 @@ export function makeGrass(scene){
 		const field=[]
 		function patch(x,z,size,y=0){
 			const edge=inland(x,z)
-			if(edge<8||sites.some(([,u,v])=>(x-u)**2+(z-v)**2<(radius+2)**2))return
+			if((Math.abs(x)<84&&z> -109&&z<45)||(x>53&&x<275&&z>451)||edge<beachWidth(x,z)-1||inRoad(x,z,size*.78)||onQuay(x,z)||sites.some(([,u,v])=>(x-u)**2+(z-v)**2<(radius+2)**2))return
 			if(inYard(x,z)&&Math.min(x+28,-6-x,z-6,28-z)>.67)return
 			const record={x,z,size,y,rotation:rng(0,TAU),height:rng(.59,1.22),hue:rng()}
 			field.push(record);spots.push(record)
 		}
-		for(let k=0;k<36;k++){
+		for(let k=0;k<47;k++){
 			const x=cx+rng(-24,24),z=cz+rng(-24,24)
 			if(inRoad(x,z,-.55))continue
 			const edge=inRoad(x,z,1.2)
@@ -66,7 +66,7 @@ export function makeGrass(scene){
 		if(!field.length)continue
 		const m=new T.InstancedMesh(blade,mat,field.length)
 		field.forEach((o,k)=>{
-			transform.position.set(o.x-cx,o.y,o.z-cz)
+			transform.position.set(o.x-cx,elevation(o.x,o.z)+o.y,o.z-cz)
 			transform.rotation.y=o.rotation
 			transform.scale.set(o.size,o.size*o.height,o.size)
 			transform.updateMatrix()

@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {elevation} from './geography.js'
+
 import {island,world,yaw,cos,sin,home,storageBin,distance} from './island.js'
 import {pipe,group,PI,ball,cyl,disc,glow,bright,bake,box,hoop,TAU,clamp} from './model.js'
 import {shard} from './props.js'
@@ -9,6 +11,19 @@ import {survivor,poseSurvivor} from './npc.js'
 import {salvaged} from './salvage.js'
 
 const canvas=document.querySelector('#game')
+// Sample across the footprint so a tread or foot crossing a triangle edge
+// does not snap the suspension. Keep the chassis upright on very steep banks.
+function followSlope(m,x,z,r=1){
+	const a=m.rotation.y,dx=r*Math.cos(a),dz=r*Math.sin(a)
+	const rise=(u,v)=>Math.atan((elevation(x+u,z+v)-elevation(x-u,z-v))/(2*r))
+	m.rotation.set(-rise(dz,dx),a,rise(dx,-dz),'YXZ')
+}
+function layFlat(m,x,z){
+	const u=(elevation(x+2,z)-elevation(x-2,z))*.25
+	const v=(elevation(x,z+2)-elevation(x,z-2))*.25
+	m.rotation.set(-PI/2-Math.atan(v),0,Math.atan(u),'ZXY')
+}
+
 const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})
 renderer.shadowMap.enabled=true
 renderer.shadowMap.type=T.PCFSoftShadowMap
@@ -20,6 +35,27 @@ const dayFog=new T.Color(0xd5b999),nightFog=new T.Color(0x1f2138)
 scene.background=dayFog.clone()
 scene.fog=new T.Fog(dayFog.clone(),52,152)
 
+const sky=new T.Mesh(new T.SphereGeometry(230,32,16),new T.ShaderMaterial({
+	side:T.BackSide,depthWrite:false,uniforms:{night:{value:0}},
+	vertexShader:`varying vec3 dir;
+	void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+	fragmentShader:`varying vec3 dir;
+	uniform float night;
+	void main(){
+		vec3 v=normalize(dir);
+		float h=smoothstep(0.,.38,v.y);
+		vec3 col=mix(vec3(.666,.485,.319),vec3(.109,.389,.72),sqrt(h));
+		float sun=max(dot(v,normalize(vec3(.6,.39,-.7))),0.);
+		col+=vec3(1.,.72,.31)*(.45*pow(sun,30.)+step(.998,sun));
+		vec2 p=floor(v.xz/max(.05,v.y)*145.);
+		float stars=step(.9983,fract(sin(dot(p,vec2(7.7,41.9)))*4375.4))*h;
+		col=mix(col,mix(vec3(.014,.015,.039),vec3(.003,.006,.022),h)+stars,night);
+		gl_FragColor=vec4(col,1.);
+		#include <colorspace_fragment>
+	}`
+}))
+sky.renderOrder=-5
+scene.add(sky)
 const FOV=34
 const camera=new T.PerspectiveCamera(FOV,innerWidth/innerHeight,.5,270)
 camera.rotation.order='YXZ'
@@ -200,7 +236,7 @@ function updateNpcs(game,t,show){
 		if(n.state==='saved'){
 			// Rescued survivors stay at the Junkyard, standing around the pad & workshop and turning to watch the mech.
 			m.root.visible=true
-			m.root.position.set(n.x,.036,n.z)
+			m.root.position.set(n.x,elevation(n.x,n.z)+.036,n.z)
 			let heading=n.heading||0
 			const pl=game.p
 			if(pl){const dx=pl.x-n.x,dz=pl.z-n.z;if(dx*dx+dz*dz<144)heading+=(Math.atan2(dx,dz)-heading)*(1-Math.exp(-2.4))}
@@ -211,7 +247,7 @@ function updateNpcs(game,t,show){
 		}
 		m.root.visible=true
 		if(n.state==='stranded'){
-			m.root.position.set(n.x,(n.site?.roofY??n.roofY??0)+.02,n.z)
+			m.root.position.set(n.x,elevation(n.x,n.z)+(n.site?.roofY??n.roofY??0)+.02,n.z)
 			m.root.rotation.y=n.heading
 			poseSurvivor(m,false,t,false)
 			m.beacon.visible=true
@@ -219,7 +255,7 @@ function updateNpcs(game,t,show){
 			m.beacon.material.color.setHex(info?.color??0xffd24a)
 			m.beacon.material.opacity=.5+.25*Math.sin(t*4.2+m.phase)
 		}else{
-			m.root.position.set(n.x,.03,n.z)
+			m.root.position.set(n.x,elevation(n.x,n.z)+.03,n.z)
 			m.root.rotation.y=n.heading
 			if(n.state==='down'){
 				const amt=1-Math.max(0,Math.min(1,n.downTimer/Math.max(.1,n.downMax||7)))
@@ -294,10 +330,11 @@ function updateRemotePeers(game,t,dt,show,radius){
 
 		const onWalk=Math.min(Math.abs(r.rx),Math.abs(r.rz))>4.41&&Math.max(Math.abs(r.rx),Math.abs(r.rz))<15.4&&Math.min(Math.abs(r.rx),Math.abs(r.rz))<7.7
 		const padH=.149*clamp((2.89-distance({x:r.rx,z:r.rz},home))/.33,0,1)
-		const posY=onWalk?.198:.036+padH
+		const posY=elevation(r.rx,r.rz)+(onWalk?.198:.036+padH)
 		v.rig.root.scale.setScalar(.78)
 		v.rig.root.position.set(r.rx,posY,r.rz)
 		v.rig.root.rotation.y=r.rHeading
+		followSlope(v.rig.root,r.rx,r.rz)
 		v.rig.body.position.y=v.rig.base.pose(r.rWalk/.78,r.gait||0,r.rHeading)+Math.sin(t*2.1+1.3)*.017
 		const pTwist=v.rig.poseArms?v.rig.poseArms(r.rWalk/.78,r.gait||0,r.legs||0,r.punchL||0,r.punchR||0,r.kickL||0,r.kickR||0,t):0
 		v.rig.body.rotation.y=(r.rYaw-r.rHeading)+pTwist
@@ -312,7 +349,7 @@ function updateRemotePeers(game,t,dt,show,radius){
 
 		v.ring.position.set(r.rx,posY+.06,r.rz)
 		if(v.shield.visible){
-			v.shield.position.set(r.rx,1.55+padH,r.rz)
+			v.shield.position.set(r.rx,elevation(r.rx,r.rz)+1.55+padH,r.rz)
 			v.shield.rotation.y=t*.55
 			v.shield.rotation.x=t*.23
 			v.shield.material.opacity=.08+.1*((r.shield||0)/Math.max(1,r.shieldMax||40))
@@ -356,7 +393,7 @@ function updateAmbientDust(t,ax,az){
 		const d=dustData[i]
 		const wx=d.bx+DUST_TILE*Math.round((ax-d.bx)/DUST_TILE)+Math.sin(t*.33+d.ph)*d.sw
 		const wz=d.bz+DUST_TILE*Math.round((az-d.bz)/DUST_TILE)+Math.cos(t*.27+d.ph)*d.sw
-		const wy=d.y+Math.sin(t*.5+d.ph*1.7)*.35
+		const wy=elevation(wx,wz)+d.y+Math.sin(t*.5+d.ph*1.7)*.35
 		dustDummy.position.set(wx,wy,wz)
 		dustDummy.rotation.set(t*.4+d.ph,t*.3+d.ph,0)
 		dustDummy.scale.setScalar(d.sz)
@@ -379,7 +416,7 @@ function spawnDustPuff(x,y,z,vx,vy,vz,size,ttl,opacity,tint=0xd8c5a0){
 		q={m,life:0,ttl:1,vx:0,vy:0,vz:0,size:.3,grow:.9,op:0.4,spin:0}
 		dustPuffs.push(q)
 	}
-	q.m.visible=true;q.m.position.set(x,y,z)
+	q.m.visible=true;q.m.position.set(x,elevation(x,z)+y,z)
 	q.m.material.color.setHex(tint)
 	q.m.rotation.set(Math.random()*3,Math.random()*3,Math.random()*3)
 	q.m.scale.setScalar(size)
@@ -434,11 +471,11 @@ function cineSample(t,p){
 	const fp={x:p.x-cfx*dist,y:.85-cfy*dist,z:p.z-cfz*dist}
 	const keys=[
 		{t:0,   pos:{x:19,y:21,z:27},              target:{x:0,y:1.2,z:2}},
-		{t:2.4, pos:{x:7,y:8,z:14},               target:{x:0,y:1.2,z:0}},
+		{t:2.4, pos:{x:2,y:4.7,z:14},               target:{x:0,y:3.42,z:0}},
 		{t:3.9, pos:{x:base0.x+22,y:13,z:base0.z+25}, target:{x:base0.x,y:2.6,z:base0.z}},
 		{t:6.0, pos:{x:base0.x+10,y:7.4,z:base0.z+16}, target:{x:base0.x,y:2.8,z:base0.z}},
 		{t:7.3, pos:{x:site.x+14,y:9.4,z:site.z+16},   target:{x:sx,y:sy,z:sz}},
-		{t:9.2, pos:{x:site.x+6.2,y:6.6,z:site.z+9.4}, target:{x:sx,y:sy+.15,z:sz}},
+		{t:9.2, pos:{x:site.x+4.2,y:7.3,z:site.z+7.9}, target:{x:sx,y:sy+.15,z:sz}},
 		{t:10.6,pos:{x:home.x+17,y:19,z:home.z+24}, target:{x:home.x,y:1.2,z:home.z}},
 		{t:13.4,pos:fp, target:{x:p.x,y:.85,z:p.z}},
 		{t:cinematicTime,pos:fp,target:{x:p.x,y:.85,z:p.z}}
@@ -449,9 +486,11 @@ function cineSample(t,p){
 	const u=Math.max(0,Math.min(1,(t-a.t)/Math.max(.001,b.t-a.t)))
 	const e=u*u*(3-2*u)
 	const L=(A,B)=>A+(B-A)*e
+	const x=L(a.target.x,b.target.x),z=L(a.target.z,b.target.z)
+	const altitude=elevation(x,z)
 	return {
-		pos:{x:L(a.pos.x,b.pos.x),y:L(a.pos.y,b.pos.y),z:L(a.pos.z,b.pos.z)},
-		target:{x:L(a.target.x,b.target.x),y:L(a.target.y,b.target.y),z:L(a.target.z,b.target.z)}
+		pos:{x:L(a.pos.x,b.pos.x),y:L(a.pos.y,b.pos.y)+altitude,z:L(a.pos.z,b.pos.z)},
+		target:{x,y:L(a.target.y,b.target.y)+altitude,z}
 	}
 }
 
@@ -459,13 +498,13 @@ const v3=new T.Vector3(),rayOrigin=new T.Vector3(),rayDir=new T.Vector3()
 const camForward=new T.Vector3(),camRight=new T.Vector3(),camUp=new T.Vector3()
 
 export function project(x,y,z){
-	v3.set(x,y,z).project(camera)
+	v3.set(x,y+elevation(x,z),z).project(camera)
 	return [(v3.x*.5+.5)*innerWidth,(.5-v3.y*.5)*innerHeight]
 }
 // Screen-space direction (dx right, dy down, unit length) toward a world point — robust even when the point is
 // behind the camera (where project() would mirror the coordinates). Third value = behind the camera.
 export function projectDir(x,y,z){
-	v3.set(x,y,z).applyMatrix4(camera.matrixWorldInverse)
+	v3.set(x,y+elevation(x,z),z).applyMatrix4(camera.matrixWorldInverse)
 	const behind=v3.z>0
 	const dx=v3.x,dy=-v3.y,len=Math.hypot(dx,dy)
 	if(len<1e-3)return [0,behind?1:-1,behind]
@@ -500,7 +539,12 @@ export function aimAngle(p,mouse){
 	rayOrigin.copy(camera.position)
 	rayDir.set(nx,ny,.5).unproject(camera).sub(rayOrigin).normalize()
 	if(Math.abs(rayDir.y)>1e-4){
-		const t=(.95-rayOrigin.y)/rayDir.y
+		// Intersect the sight ray at chest height over the local hillside.
+		let t=(elevation(p.x,p.z)+.95-rayOrigin.y)/rayDir.y
+		for(let i=0;i<5;i++){
+			const h=elevation(rayOrigin.x+rayDir.x*t,rayOrigin.z+rayDir.z*t)
+			t=(h+.95-rayOrigin.y)/rayDir.y
+		}
 		if(t>0){
 			const tx=rayOrigin.x+rayDir.x*t,tz=rayOrigin.z+rayDir.z*t
 			return Math.atan2(tx-p.x,tz-p.z)
@@ -536,7 +580,7 @@ export function effect(type,data){
 				progress:0,
 				sx:from.x+(Math.random()-.5)*(toMech?spread:.45),
 				sz:from.z+(Math.random()-.5)*(toMech?spread:.45),
-				sy:.62+Math.random()*.55,
+				sy:elevation(from.x,from.z)+.62+Math.random()*.55,
 				tx:storageBin.x+(Math.random()-.5)*.7,
 				tz:storageBin.z+(Math.random()-.5)*1.4,
 				ox:(Math.random()-.5)*.55,
@@ -558,13 +602,13 @@ export function effect(type,data){
 			}
 			m.visible=true
 			m.material=bright(data.color)
-			m.position.set(data.x,.73+Math.random()*.56,data.z)
+			m.position.set(data.x,elevation(data.x,data.z)+.73+Math.random()*.56,data.z)
 			const a=Math.random()*TAU,vel=1+Math.random()*4.2
 			m.userData={dx:Math.sin(a)*vel,dz:Math.cos(a)*vel,v:Math.random()*5,ttl:.19+Math.random()*.37}
 		}
 		if(data.n>7){
 			spark.material.color.setHex(data.color)
-			spark.position.set(data.x,1,data.z)
+			spark.position.set(data.x,elevation(data.x,data.z)+1,data.z)
 			hitLight.color.setHex(data.color)
 			hitLight.position.copy(spark.position)
 			hitLight.intensity=8.5
@@ -604,7 +648,7 @@ export function effect(type,data){
 		const R=data.radius||4.6
 		shake=Math.max(shake,.36)
 		spark.material.color.setHex(0xffb347)
-		spark.position.set(data.x,1.1,data.z)
+		spark.position.set(data.x,elevation(data.x,data.z)+1.1,data.z)
 		hitLight.color.setHex(0xffb347)
 		hitLight.position.copy(spark.position)
 		hitLight.intensity=14
@@ -616,7 +660,7 @@ export function effect(type,data){
 			let m=particles.find(q=>!q.visible)
 			if(!m){if(particles.length>=120)break;m=box(scene,bright(0xffffff),0,0,0,.1,.1,.1);m.castShadow=false;particles.push(m)}
 			m.visible=true;m.material=bright(i%2?0xffb347:0xff6a2a)
-			m.position.set(data.x,.8+Math.random()*.8,data.z)
+			m.position.set(data.x,elevation(data.x,data.z)+.8+Math.random()*.8,data.z)
 			const a=Math.random()*TAU,vel=3+Math.random()*7
 			m.userData={dx:Math.sin(a)*vel,dz:Math.cos(a)*vel,v:2.5+Math.random()*6,ttl:.35+Math.random()*.45}
 		}
@@ -636,7 +680,7 @@ function updateUnloadFlows(dt,p){
 		if(f.toMech){
 			// Scavenged parts arc from the wreck into the moving mech.
 			const tx=p.x+f.ox,tz=p.z+f.oz
-			f.m.position.set(f.sx+(tx-f.sx)*u,f.sy*(1-u)+1.42*u+Math.sin(u*PI)*(1.45+f.arc),f.sz+(tz-f.sz)*u)
+			f.m.position.set(f.sx+(tx-f.sx)*u,f.sy*(1-u)+(1.42+elevation(tx,tz))*u+Math.sin(u*PI)*(1.45+f.arc),f.sz+(tz-f.sz)*u)
 			f.m.rotation.x+=dt*f.spinX
 			f.m.rotation.y+=dt*f.spinY
 			f.m.scale.setScalar(.88-.3*u)
@@ -747,7 +791,7 @@ function updateMissiles(game,show,dt){
 		n++
 		const a=missilePoint(m,u-.03),b=missilePoint(m,u+.008)
 		g.visible=true
-		g.position.set(b.x,b.y,b.z)
+		g.position.set(b.x,b.y+elevation(b.x,b.z),b.z)
 		const vx=b.x-a.x,vy=b.y-a.y,vz=b.z-a.z
 		g.rotation.y=Math.atan2(vx,vz)
 		g.rotation.x=-Math.atan2(vy,Math.hypot(vx,vz))
@@ -769,13 +813,9 @@ function updateObjects(game,show,t,dt,radius){
 		const bin=pool[e.k],i=count[e.k]++
 		const m=bin[i]??(bin[i]=alien(scene,e.k,crystal))
 		m.root.visible=true
-		m.root.position.set(e.x,.02,e.z)
+		m.root.position.set(e.x,elevation(e.x,e.z)+.038,e.z)
 		m.root.rotation.y=e.yaw
-		if(m.warning){
-			m.warning.visible=e.charge>0
-			m.chargeLight.scale.setScalar(1.4+3*(1-(e.charge||0)/.76))
-		}
-		poseAlien(m,e.t,e.gait??.25,e.flash>0||(e.burn||0)>0)
+		poseAlien(m,e.t,e.gait??.25,e.flash>0||(e.burn||0)>0,e.charge)
 	}
 	for(let k=0;k<4;k++){
 		for(let j=counts[k];j<enemies[k].length;j++)enemies[k][j].root.visible=false
@@ -791,7 +831,7 @@ function updateObjects(game,show,t,dt,radius){
 			const u=clamp(1-o.life/total,0,1)
 			const sz=(.24+.69*u)*(.88+.16*Math.sin((o.x+o.z)*2.7+o.age*21))
 			fp.g.visible=true
-			fp.g.position.set(o.x,o.y??.92,o.z)
+			fp.g.position.set(o.x,o.y??(elevation(o.x,o.z)+.92),o.z)
 			fp.g.rotation.set(-Math.atan2(o.dy||0,Math.hypot(o.dx,o.dz)),o.angle,o.age*4+o.angle,'YXZ')
 			fp.g.scale.set(sz,sz,Math.min(1.6+u,.32+o.age*32))
 			fp.outer.material.color.setHex(o.color)
@@ -807,10 +847,10 @@ function updateObjects(game,show,t,dt,radius){
 		if(o.footShot||o.turretShot){
 			// Player pistol rounds & roof-turret rounds are already in world space at hand/turret height.
 			const h=o.turretShot?2.86:1.02
-			g.position.set(o.x,h,o.z)
+			g.position.set(o.x,elevation(o.x,o.z)+h,o.z)
 			g.scale.set(o.turretShot?.5:.56,o.turretShot?.5:.56,o.turretShot?.7:.72)
 		}else{
-			g.position.set(o.x,o.y??.91,o.z)
+			g.position.set(o.x,o.y??(elevation(o.x,o.z)+.91),o.z)
 			g.scale.set(o.friendly?(o.energy?.96:.78):1.32,o.friendly?.88:1.32,o.friendly?(o.energy?1.18:1.05):1.32)
 		}
 		if(o.arc&&!g.arc){
@@ -835,14 +875,14 @@ function updateObjects(game,show,t,dt,radius){
 			const c=crystals[cIdx]??(crystals[cIdx]=crystalDrop(scene))
 			cIdx++
 			c.g.visible=true
-			c.g.position.set(o.x,0,o.z)
+			c.g.position.set(o.x,elevation(o.x,o.z),o.z)
 			c.step(t,o.x*1.7+o.z)
 		}else{
 			const key=lootPools[o.type]?o.type:'metal'
 			const bin=lootPools[key],idx=poolCounts[key]++
 			const g=bin[idx]??(bin[idx]=createPartLoot(key))
 			g.visible=true
-			g.position.set(o.x,.31+.06*Math.sin(t*3.1+o.x),o.z)
+			g.position.set(o.x,elevation(o.x,o.z)+.31+.06*Math.sin(t*3.1+o.x),o.z)
 			g.rotation.y=o.z+t*.85
 		}
 	}
@@ -859,7 +899,7 @@ function updateObjects(game,show,t,dt,radius){
 		m.rotation.x+=dt*6;m.rotation.z+=dt*8
 		m.position.x+=q.dx*dt;m.position.y+=q.v*dt;m.position.z+=q.dz*dt
 		m.scale.setScalar(Math.min(.185,q.ttl*.68))
-		if(!show||q.ttl<=0||m.position.y<.02)m.visible=false
+		if(!show||q.ttl<=0||m.position.y<elevation(m.position.x,m.position.z)+.02)m.visible=false
 	}
 }
 
@@ -1025,9 +1065,10 @@ export function render(game,mode,t,dt,preview=0){
 	const heroWalk=outerFoot?p.mechWalk:p.walk
 	const onWalk=run&&Math.min(Math.abs(heroAt.x),Math.abs(heroAt.z))>4.41&&Math.max(Math.abs(heroAt.x),Math.abs(heroAt.z))<15.4&&Math.min(Math.abs(heroAt.x),Math.abs(heroAt.z))<7.7
 	const padHeight=shop?.149:run?.149*clamp((2.89-distance(heroAt,home))/.33,0,1):0
-	const basePosY=onWalk?.198:.036+padHeight
+	const basePosY=elevation(heroAt.x,heroAt.z)+(onWalk?.198:.036+padHeight)
 	hero.root.position.set(heroAt.x,basePosY,heroAt.z)
 	hero.root.rotation.y=menu?yaw+.45+.042*Math.sin(t*.72):shop?yaw+.08+(game.previewYaw||0):heroHeading
+	followSlope(hero.root,heroAt.x,heroAt.z,1.25)
 	const montage=run&&p.montage>0?Math.min(1,p.montage/mechBuildTime):0
 	const montageStep=montage>0?Math.min(11,Math.floor(p.montage/.27)):0
 	const montageStage=montage>0?Math.floor(montageStep/4):-1
@@ -1123,7 +1164,7 @@ export function render(game,mode,t,dt,preview=0){
 	}else{
 		visibleHeight=menu?Math.max(14.5,13.2/aspect):run&&p.onFoot?Math.max(12.2,10.6/aspect):Math.max(19.8,17.4/aspect)
 		const dist=visibleHeight/(2*tanHalf)
-		const targetY=run?(p.onFoot?.85:1.15):2.25
+		const targetY=run?elevation(at.x,at.z)+(p.onFoot?.85:1.15):2.25
 		const s=run?shake:0
 		camera.position.set(at.x+s*(Math.random()-.5),targetY+s*(Math.random()-.5),at.z+s*(Math.random()-.5))
 			.addScaledVector(camForward,-dist)
@@ -1142,13 +1183,15 @@ export function render(game,mode,t,dt,preview=0){
 	}
 	camera.updateMatrixWorld()
 
+	sky.position.copy(camera.position);sky.material.uniforms.night.value=night
 	scene.background.copy(dayFog).lerp(nightFog,night)
 	scene.fog.color.copy(scene.background)
 	scene.fog.near=shop?70:56
 	scene.fog.far=shop?190:155
 
-	sun.position.set(at.x+20,29,at.z-25)
-	sun.target.position.set(at.x,0,at.z)
+	const altitude=elevation(at.x,at.z)
+	sun.position.set(at.x+20,29+altitude,at.z-25)
+	sun.target.position.set(at.x,altitude,at.z)
 	sun.color.copy(daylight).lerp(moon,night)
 	ambient.color.copy(daySky).lerp(nightSky,night)
 	ambient.groundColor.copy(dayGround).lerp(nightGround,night)
@@ -1166,13 +1209,13 @@ export function render(game,mode,t,dt,preview=0){
 		const ya=outerFoot?p.mechYaw:p.yaw??p.heading
 		const fx=Math.sin(ya),fz=Math.cos(ya),rx=Math.cos(ya),rz=-Math.sin(ya)
 		const ox=beamAt.x+fx*1.05+rx*s*.52,oz=beamAt.z+fz*1.05+rz*s*.52
-		sp.position.set(ox,2.32,oz)
-		sp.target.position.set(ox+fx*16,.75,oz+fz*16)
+		sp.position.set(ox,elevation(ox,oz)+2.32,oz)
+		sp.target.position.set(ox+fx*16,elevation(ox+fx*16,oz+fz*16)+.75,oz+fz*16)
 		sp.intensity=night*78
 	}
 
 	const radius=Math.max(32,Math.hypot(visibleHeight*aspect,visibleHeight/Math.sin(pitch))*.5+16)
-	map.update(at,t,radius,menu,dt,game.npcs,game.peers)
+	map.update(at,t,cine?Math.max(radius,89):radius,menu,dt,game.npcs,game.peers,night,!!cine)
 	intro.visible=menu
 	if(menu)cast.forEach((a,i)=>poseAlien(a,t+i*1.37,.19,false))
 	if(menu)tracers.forEach(({m,start,end},i)=>{
@@ -1192,7 +1235,7 @@ export function render(game,mode,t,dt,preview=0){
 	if(hero.driver)hero.driver.visible=!(run&&p.onFoot)
 	playerModel.root.visible=showPerson
 	if(showPerson){
-		const personY=buildMode?basePosY:(.036+.149*clamp((2.89-distance(p,home))/.33,0,1))
+		const personY=buildMode?basePosY:elevation(p.x,p.z)+(.036+.149*clamp((2.89-distance(p,home))/.33,0,1))
 		playerModel.root.position.set(buildMode?home.x:p.x,personY,buildMode?home.z:p.z)
 		playerModel.root.rotation.y=buildMode?yaw+.45+.03*Math.sin(t*.8):p.heading
 		const walking=!buildMode&&(p.moving||0)>.3
@@ -1223,7 +1266,7 @@ export function render(game,mode,t,dt,preview=0){
 
 	shieldBubble.visible=run&&(!p.onFoot||p.hasMech)&&p.shield>0
 	if(shieldBubble.visible){
-		shieldBubble.position.set(heroAt.x,1.55+padHeight,heroAt.z)
+		shieldBubble.position.set(heroAt.x,elevation(heroAt.x,heroAt.z)+1.55+padHeight,heroAt.z)
 		shieldBubble.rotation.y=t*.55
 		shieldBubble.rotation.x=t*.23
 		shieldBubble.material.opacity=.08+.11*(p.shield/Math.max(1,p.shieldMax||40))+(p.iframes>0?.22:0)
@@ -1232,7 +1275,8 @@ export function render(game,mode,t,dt,preview=0){
 	const near=game.near
 	marker.visible=!!(run&&near&&near!==home)
 	if(marker.visible){
-		marker.position.set(near.x,.215,near.z)
+		marker.position.set(near.x,elevation(near.x,near.z)+.215,near.z)
+		layFlat(marker,near.x,near.z)
 		const pulse=p.scavengeTarget===near?(1-.22*p.scavengeProgress+.04*Math.sin(t*18)):1
 		marker.scale.setScalar(near.r*.8*pulse)
 		marker.material=bright(p.scavengeTarget===near?0xffae2b:0xffde66)
@@ -1245,8 +1289,10 @@ export function render(game,mode,t,dt,preview=0){
 	if(showMechCircle){
 		const inside=Math.hypot(p.x-p.mechX,p.z-p.mechZ)<=mechR
 		const pulse=inside?1+.012*Math.sin(t*6.5):1
-		mechRing.position.set(p.mechX,.245,p.mechZ)
-		mechZone.position.set(p.mechX,.2,p.mechZ)
+		mechRing.position.set(p.mechX,basePosY+.21,p.mechZ)
+		layFlat(mechRing,p.mechX,p.mechZ)
+		mechZone.rotation.copy(mechRing.rotation)
+		mechZone.position.set(p.mechX,basePosY+.165,p.mechZ)
 		mechRing.scale.set(mechR*pulse,mechR*pulse,1)
 		mechZone.scale.copy(mechRing.scale)
 		const col=inside?0xffd35a:0x63fff0

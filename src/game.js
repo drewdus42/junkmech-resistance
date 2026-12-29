@@ -140,7 +140,7 @@ function padNeighbour(items,from,dx,dy){
 }
 function padMenu(){
 	if(!document.querySelectorAll)return
-	const items=[...document.querySelectorAll('#ui [data-go]')].filter(el=>!el.disabled&&el.getClientRects&&el.getClientRects().length>0)
+	const items=[...document.querySelectorAll('#ui [data-go], #mechSpeed')].filter(el=>!el.disabled&&el.getClientRects&&el.getClientRects().length>0)
 	if(!items.length){padFocusEl=null;return}
 	if(padFocusEl&&!items.includes(padFocusEl))padFocusEl=null
 	const focus=el=>{try{el.focus?.({preventScroll:true})}catch{}}
@@ -165,6 +165,12 @@ function padMenu(){
 		return
 	}
 	const dx=pad.edgeX,dy=pad.edgeY
+	if(dx&&padFocusEl?.id==='mechSpeed'){
+		if(dx>0)padFocusEl.stepUp()
+		else padFocusEl.stepDown()
+		updateSpeed(padFocusEl,true)
+		return
+	}
 	if(!padFocusEl){
 		const start=primary()
 		if(pad.just[0]){focus(start);start.click?.();return}
@@ -192,6 +198,7 @@ function pollPadActions(dt=0){
 	if(!pad.active)return
 	setInputMode('pad')
 	if(mode==='play'){
+		if(game.p.cinematic>0){if(pad.just[0])go('advancecinema');return}
 		if(pad.just[0])go('use')                 // A — scavenge / rescue / workshop / repair context
 		if(pad.just[1])go('boost')               // B — boost
 		if(pad.just[2]){if(p.onFoot)game.enterMech();else game.exitMech()} // X — exit / enter mech
@@ -286,6 +293,7 @@ function startNewInSlot(n){
 	game.hostSlot=slot
 	started=false
 	try{
+		if(!started&&p.cheats.mechSpeed&&!saved())sessionStorage.setItem('junkmech.startSpeed',String(p.cheats.mechSpeed))
 		sessionStorage.setItem('junkmech.startNew','1')
 		sessionStorage.setItem('junkmech.startNewSlot',String(slot))
 	}catch{}
@@ -417,7 +425,11 @@ function go(action){
 		coopFrom='saves'
 		change('coop')
 	}
-	else if(action==='debug'){sfx('ui');debugFrom=mode==='title'?'title':mode==='debug'?'pause':mode;change('debug')}
+	else if(action==='debug'){
+		sfx('ui')
+		debugFrom=mode==='title'?'title':mode==='debug'?'pause':mode
+		change('debug')
+	}
 	else if(action.startsWith('debug-')&&mode==='debug'){
 		const a=action.slice(6)
 		if(a.startsWith('role-')){
@@ -491,6 +503,7 @@ function go(action){
 	else if(action==='power'&&mode==='weapons'){if(game.toggleEnergy())screen(mode,game,preview,coop)}
 	else if(action==='menu'){sfx('ui');if(coop.isActive())coop.disconnect(true);game.save();change('title')}
 	else if(action==='dialog')hideDialog()
+	else if(action==='advancecinema')game.advanceCinematic()
 	else if(action==='skipcinema'){sfx('ui');game.skipCinematic?.()}
 	else if(action==='map'&&['play','map'].includes(mode)){sfx('ui');change(mode==='map'?'play':'map')}
 	else if(action==='boost'&&mode==='play')game.boost()
@@ -501,6 +514,15 @@ function go(action){
 	}else if(action==='help'){sfx('ui');helpFrom=mode==='pause'?'pause':'title';change('help')}
 	else if(action==='build'||action==='pause'){sfx('ui');change(action)}
 }
+
+// Preview the multiplier while dragging and write the world once on release.
+function updateSpeed(input,commit){
+	if(mode!=='debug'||input.id!=='mechSpeed')return
+	document.getElementById('mechSpeedValue').textContent=input.value+'×'
+	if(commit)game.debug.setMechSpeed(input.value)
+}
+ui.addEventListener('input',e=>updateSpeed(e.target,false))
+ui.addEventListener('change',e=>updateSpeed(e.target,true))
 
 ui.addEventListener('click',e=>{
 	const btn=e.target.closest?.('[data-go]')
@@ -593,6 +615,11 @@ addEventListener('keydown',e=>{
 	unlockAudio()
 	setInputMode('kbm')
 	const k=e.code
+	if(mode==='play'&&game.p.cinematic>0&&(k==='Space'||k==='Enter')){
+		e.preventDefault()
+		if(!e.repeat)game.advanceCinematic()
+		return
+	}
 	if(k==='Tab'){
 		e.preventDefault()
 		if(mode==='play'||mode==='inventory')go('inventory')
@@ -778,6 +805,13 @@ try{
 	}
 }catch{}
 game.hostSlot=getActiveSlot()
-if(autoNew)startNewGame()
+if(autoNew){
+	startNewGame()
+	try{
+		const speed=sessionStorage.getItem('junkmech.startSpeed')
+		sessionStorage.removeItem('junkmech.startSpeed')
+		if(speed)game.debug.setMechSpeed(speed)
+	}catch{}
+}
 else change('title')
 frame(last)

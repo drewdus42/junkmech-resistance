@@ -1,7 +1,7 @@
 import {home,yaw,distance} from './island.js'
 import {radius as fieldRadius,syncBase} from './strongholds.js'
 import {inYard} from './yard.js'
-import {inland} from './ground.js'
+import {inland,elevation} from './geography.js'
 import {clamp,random,TAU} from './model.js'
 import {getActiveSlot,slotKey} from './saves.js'
 
@@ -162,6 +162,8 @@ function enemyStats(k,tier,guard){
 }
 // Saves live in slots (see saves.js); these helpers read/write the active slot unless another slot is passed.
 export function clearSave(slot=getActiveSlot()){try{localStorage.removeItem(slotKey(slot))}catch{}}
+
+const mechSpeed=value=>clamp(Math.round((Number(value)||1)*2)/2,1,10)
 
 export function saved(slot=getActiveSlot()){
 	try{
@@ -586,7 +588,7 @@ export function simulation(map,emit=()=>{}){
 				energy:!!dp.energy,
 				shield:dp.shield||0,shieldMax:0,shieldDelay:0,shieldBreak:dp.shieldBreak||0,
 				hp:dp.hp??50,max:dp.max??50,
-				rescued:[...(dp.rescued||[])],radioSeen:!!dp.radioSeen,cheats:{invincible:false,infiniteFuel:false,...(dp.cheats||{})},
+				rescued:[...(dp.rescued||[])],radioSeen:!!dp.radioSeen,cheats:{invincible:false,infiniteFuel:false,...(dp.cheats||{}),mechSpeed:mechSpeed(dp.cheats?.mechSpeed)},
 				hasMech:dp.hasMech??!dp.onFoot,
 				mechX:dp.mechX??dp.x??home.x,mechZ:dp.mechZ??dp.z??home.z,
 				mechHeading:dp.mechHeading??dp.heading??dp.yaw??yaw+.41,mechYaw:dp.mechYaw??dp.yaw??dp.heading??yaw+.41,
@@ -615,7 +617,7 @@ export function simulation(map,emit=()=>{}){
 				if(st){
 					const [hp,ox,oz]=st
 					if(Number.isFinite(ox)&&Number.isFinite(oz)&&(ox!==o.x||oz!==o.z)){
-						o.x=ox;o.z=oz;o.m.position.set(ox,0,oz)
+						o.x=ox;o.z=oz;o.m.position.set(ox,elevation(ox,oz),oz)
 					}
 					o.hp=hp
 					o.dead=hp<=0
@@ -662,7 +664,7 @@ export function simulation(map,emit=()=>{}){
 				playerHp:PLAYER_MAX,playerMax:PLAYER_MAX,playerIframes:0,pistolCool:0,
 				recallCool:0,missileCool:0,turretCool:0,turretAim:0,mechDefendCool:0,
 				repairing:0,repairDur:0,repairHeal:0,repairCost:null,
-				montage:0,montageTick:0,introGreeted:false,cinematic:.0001,r:.34,
+				montage:0,montageTick:0,introGreeted:false,cineHold:false,cinematic:.0001,r:.34,
 				rescued:[],radioSeen:false,carryX:0,carryZ:0,
 				cheats:{invincible:false,infiniteFuel:false},
 				elapsed:0,kills:0,salvaged:0,dead:false,walk:0,
@@ -682,9 +684,11 @@ export function simulation(map,emit=()=>{}){
 			for(const b of map.bases){
 				for(let i=0;i<10+b.tier*2;i++)reinforce(b,i*2.39996)
 			}
-			// Populate patrols across the 5x island
-			for(let i=0;i<920;i++){
-				const span=i<180?180:690
+			// The far docks lie outside the inland patrol spawn square.
+			for(const [x,z,k] of [[472,27,1],[484,66,3],[498,34,2],[522,46,3],[505,17,0],[459,42,1]])spawn(x,z,k)
+			// Populate patrols across the island
+			for(let i=0;i<550;i++){
+				const span=i<125?180:580
 				const x=rng(-span,span),z=rng(-span,span)
 				if(Math.hypot(x,z)>21)spawn(x,z,Math.floor(rng(0,4)))
 			}
@@ -961,6 +965,15 @@ export function simulation(map,emit=()=>{}){
 		if(inland(u.x,u.z)<u.r+.116){u.x=oldX;u.z=oldZ}
 	}
 
+	// Scale displacement only. At high multipliers, keep each collision check
+	// closer than a mech radius so even a boosted dash hits narrow obstacles.
+	function drive(x,z){
+		const factor=p.cheats?.mechSpeed??1
+		if(factor===1)return move(p,x,z)
+		const n=Math.max(1,Math.ceil(Math.hypot(x,z)*factor/.6))
+		for(let i=0;i<n;i++)move(p,x*factor/n,z*factor/n)
+	}
+
 	function canSiphonWhenFull(item){
 		return item?.propKind==='vein'||p.fuel<p.maxFuel-.5&&(item?.propKind==='car'||item?.propKind==='tank'||item?.propKind==='station')
 	}
@@ -1006,6 +1019,7 @@ export function simulation(map,emit=()=>{}){
 	function dropItem(origin,type,value=1,scatter=0,settled=false){
 		const a=rng(0,TAU),d=scatter?rng(.25,scatter):0
 		const item={lid:nextLid++,x:+(origin.x+Math.sin(a)*d).toFixed(3),z:+(origin.z+Math.cos(a)*d).toFixed(3),value,type}
+		if(inland(item.x,item.z)<.25){item.x=origin.x;item.z=origin.z}
 		if(settled)item.settled=true
 		loot.push(item)
 		if(coopRole==='host')netSend('lootAdd',{items:[item]})
@@ -1904,7 +1918,7 @@ export function simulation(map,emit=()=>{}){
 		const reach=[1.51,1.38,1.68,1.43][gunId]
 		const muzzle=game.gunMuzzle?.(armSide,gunId,base,yaw)??{
 			x:base.x+Math.sin(yaw)*reach+Math.cos(yaw)*lat,
-			z:base.z+Math.cos(yaw)*reach-Math.sin(yaw)*lat,y:1.65
+			z:base.z+Math.cos(yaw)*reach-Math.sin(yaw)*lat,y:elevation(base.x,base.z)+1.65
 		}
 		const {x:ox,y:oy,z:oz}=muzzle
 		const range=w.range*sightRange+.82
@@ -1926,8 +1940,10 @@ export function simulation(map,emit=()=>{}){
 		// One offset barrel may already line up with a second alien even
 		// when the shared sight misses. Correct only pitch in that case.
 		const aimed=target??firingTarget(muzzle,direction(bore),travel,local)
-		const endY=aimed?Math.min(oy,[1.04,1.02,1.31,.66][aimed.k]??.92):oy
-		const dy=aimed?(endY-oy)*w.speed/Math.max(.25,distance(muzzle,aimed)):0
+		const dist=aimed?Math.max(.25,distance(muzzle,aimed)):Math.min(12,travel)
+		const endY=aimed?elevation(aimed.x,aimed.z)+([1.04,1.02,1.31,.66][aimed.k]??.92):
+			oy+elevation(ox+Math.sin(bore)*dist,oz+Math.cos(bore)*dist)-elevation(ox,oz)
+		const dy=(endY-oy)*w.speed/dist
 		const netShots=[]
 		const isFlame=!!w.flame
 		const spread=w.spread??.116
@@ -2004,20 +2020,24 @@ export function simulation(map,emit=()=>{}){
 	}
 
 	function finishCinematic(){
-		p.cinematic=0;p.introGreeted=false
+		p.cinematic=0;p.cineHold=false;p.introGreeted=false
 		updateNear();save()
 		emit('briefing')
 	}
 	function tickCinematic(dt){
-		p.cinematic+=dt
-		p.elapsed+=dt
+		const stop=[2.4,6,9.2,10.6,13.4].find(t=>p.cinematic<t&&p.cinematic+dt>=t)
+		if(!p.cineHold){
+			p.cinematic=stop??p.cinematic+dt
+			p.cineHold=!!stop
+		}
+		if(!p.cineHold)p.elapsed+=dt
 		const t=p.cinematic
 		const homeSite=rescueSites[0]
 		for(const e of enemies){
 			if(e.dead)continue
 			if(homeSite&&e.site===homeSite.key){
 				if(e.cinePhase===undefined)e.cinePhase=e.phase||0
-				const ang=t*.33+e.cinePhase
+				const ang=e.t*.33+e.cinePhase
 				e.x=homeSite.x+Math.sin(ang)*(homeSite.r+4.2)
 				e.z=homeSite.z+Math.cos(ang)*(homeSite.r+4.2)
 				e.yaw=ang+Math.PI*.5
@@ -2027,7 +2047,7 @@ export function simulation(map,emit=()=>{}){
 			if(!e.site&&!inYard(e.x,e.z)&&Math.hypot(e.x,e.z)<48){
 				if(!e.cineHome)e.cineHome={x:e.x,z:e.z,a:(e.x*1.3+e.z*2.1)%TAU,s:1.15+Math.abs(e.x*7+e.z*3)%1.5}
 				e.t+=dt;e.gait=.62;e.flash=0
-				const a=e.cineHome.a+Math.sin(t*.55+e.cineHome.s*2.1)*1.1
+				const a=e.cineHome.a+Math.sin(e.t*.55+e.cineHome.s*2.1)*1.1
 				const nx=e.cineHome.x+Math.cos(a)*e.cineHome.s,nz=e.cineHome.z+Math.sin(a)*e.cineHome.s
 				e.yaw=Math.atan2(nx-e.x||1,nz-e.z||0)
 				e.x=nx;e.z=nz
@@ -2107,17 +2127,17 @@ export function simulation(map,emit=()=>{}){
 			if(boosting){
 				// Direct boost thrust (flames in view.js) — no blue particle bursts!
 				const d=direction(p.dir)
-				move(p,d.x*dt*22,d.z*dt*22)
+				drive(d.x*dt*22,d.z*dt*22)
 			}else{
-				if(walking>0)move(p,speed*dx,speed*dz)
+				if(walking>0)drive(speed*dx,speed*dz)
 				// Thrust momentum bleeds off smoothly into normal walking speed after the boost ends.
 				const carry=Math.hypot(p.carryX,p.carryZ)
 				if(carry>.05){
 					const ox=p.x,oz=p.z
-					move(p,p.carryX*dt,p.carryZ*dt)
+					drive(p.carryX*dt,p.carryZ*dt)
 					const carried=Math.hypot(p.x-ox,p.z-oz)
 					const decay=Math.exp(-6.5*dt)
-					if(carried<carry*dt*.3){p.carryX=0;p.carryZ=0}
+					if(carried<carry*dt*.3*(p.cheats?.mechSpeed??1)){p.carryX=0;p.carryZ=0}
 					else{p.carryX*=decay;p.carryZ*=decay}
 				}else{p.carryX=0;p.carryZ=0}
 			}
@@ -2430,10 +2450,10 @@ export function simulation(map,emit=()=>{}){
 				s.x+=s.dx*dt;s.z+=s.dz*dt
 			}
 			if(s.dy){
-				s.y=Math.max(s.endY,s.y+s.dy*dt)
+				s.y=(s.dy<0?Math.max:Math.min)(s.endY,s.y+s.dy*dt)
 				if(s.y===s.endY)s.dy=0
 			}
-			if(s.life<=0){shots.splice(i,1);continue}
+			if(s.life<=0||s.y!=null&&s.y<elevation(s.x,s.z)){shots.splice(i,1);continue}
 			const shield=map.bases.find(b=>b.shield&&distance(s,b)<fieldRadius+.035)
 			if(shield){
 				const post=shield.pillars.find(o=>!o.dead&&overlap(o,s,.14))
@@ -2585,6 +2605,22 @@ export function simulation(map,emit=()=>{}){
 	}
 	game.debug={
 		setRole:debugSetRole,
+		get mechSpeed(){
+			return mechSpeed(hasStarted?p.cheats.mechSpeed:saved()?.p.cheats?.mechSpeed??p.cheats.mechSpeed)
+		},
+		setMechSpeed(value){
+			const speed=mechSpeed(value)
+			p.cheats.mechSpeed=speed
+			if(hasStarted)save()
+			else{
+				// Title screen: edit only the setting, never save an unstarted world.
+				const data=saved()
+				if(data){
+					data.p.cheats={...data.p.cheats,mechSpeed:speed}
+					try{localStorage.setItem(slotKey(getActiveSlot()),JSON.stringify(data))}catch{}
+				}
+			}
+		},
 		unlockAll(){
 			for(const key of Object.keys(survivorRoles)){
 				if(!p.rescued.includes(key))p.rescued.push(key)
@@ -2775,7 +2811,7 @@ export function simulation(map,emit=()=>{}){
 			if(st){
 				const [hp,ox,oz]=st
 				if(Number.isFinite(ox)&&Number.isFinite(oz)&&(ox!==o.x||oz!==o.z)){
-					o.x=ox;o.z=oz;o.m.position.set(ox,0,oz)
+					o.x=ox;o.z=oz;o.m.position.set(ox,elevation(ox,oz),oz)
 				}
 				o.hp=hp;o.dead=hp<=0
 				if(o.dead)map.destroyProp?.(o)
@@ -2915,7 +2951,7 @@ export function simulation(map,emit=()=>{}){
 			if(Number.isFinite(msg.x)&&Number.isFinite(msg.z)){
 				o.x=msg.x;o.z=msg.z
 				if(Number.isFinite(msg.angle))o.angle=msg.angle
-				o.m.position.set(o.x,0,o.z)
+				o.m.position.set(o.x,elevation(o.x,o.z),o.z)
 				o.m.rotation.set(0,o.angle||0,0)
 			}
 			o.hp=msg.hp??o.max
@@ -2998,7 +3034,8 @@ export function simulation(map,emit=()=>{}){
 	game.emitSharedDialog=dlg=>emit('dialog',dlg)
 	game.emitSharedNotice=title=>notify(title)
 
-	game.skipCinematic=()=>{if(p.cinematic>0){p.cinematic=0;p.introGreeted=false;updateNear();save();emit('briefing')}}
+	game.advanceCinematic=()=>{p.cineHold=false}
+	game.skipCinematic=()=>{if(p.cinematic>0){p.cinematic=0;p.cineHold=false;p.introGreeted=false;updateNear();save();emit('briefing')}}
 	game.refresh=()=>syncStats()
 	return game
 }

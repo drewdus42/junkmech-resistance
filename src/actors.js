@@ -224,22 +224,45 @@ export function alien(parent,k,infused=false){
 	if(k===2){
 		const warning=a.warning=group(root)
 		warning.visible=false
-		box(warning,plasma,0,.12,6.15,.065,.025,12.3)
-		for(let j=1;j<=6;j++)for(const s of sides)
-			box(warning,plasmaHot,s*.14,.13,j*2,.36,.035,.055).rotation.y=s*.54
-		a.chargeLight=glow(warning,0xd661ff,0,1.34,.65,2.6,.95)
+		// Three alternate discharge paths bridge each shoulder hub to the crest.
+		a.arcs=[]
+		for(let i=0;i<3;i++){
+			const arc=group(warning)
+			for(const s of sides){
+				const j=(s+i+3)%3
+				pipe(arc,plasmaHot,[[1.27*s,1.69,0],[(1.46+.08*j)*s,2.1,.28-j*.26],
+					[1.08*s,2.05+.16*j,.12],[s*(.93+.16*j),2.57,-.12],
+					[.65*s,2.29,-.24],[.31*s,2.59+.13*j,-.35],[0,2.25,-.35]],.032)
+			}
+			a.arcs.push(arc)
+		}
+		a.chargeLight=glow(warning,0xd661ff,0,1.8,.52,2.6,.95)
 	}
 	a.main=bake(head,true)
 	a.main.material=cloneFinish(a.main.material)
 	if(infused)a.main.material.emissive.setHex(0x32104d)
 	return a
 }
-export function poseAlien(a,time,moving,flash){
+export function poseAlien(a,time,moving,flash,charge=0){
 	const {head,limbs,k}=a
 	const phase=time*[2.7,9,6.4,12.5][k]
 	const gait=k===0?1:moving
 	for(const l of limbs)l.pivot.rotation.x=Math.sin(phase+l.phase)*l.amplitude*gait
+	if(a.warning){
+		a.warning.visible=charge>0
+		if(charge>0){
+			const f=Math.max(0,1-charge/.76)
+			a.arcs.forEach((m,i)=>m.visible=i===Math.floor(time*18)%3)
+			a.chargeLight.scale.setScalar(2.6+2.3*f+.23*Math.sin(time*47))
+		}
+	}
 	head.position.y=k===0?.066*Math.sin(phase):.041*Math.abs(Math.sin(phase))*gait
 	head.rotation.x=flash?-.134:Math.cos(time*2.7)*.019
 	a.main.material.emissive.setHex(flash?0xff8d57:(a.infused?0x32104d:0))
+	if(charge>0&&a.warning){
+		const f=Math.max(0,1-charge/.76)
+		a.main.material.emissive.setRGB(.18+.62*f,.016+.14*f,.11+.39*f)
+		head.rotation.x+=f*.25
+		head.position.y-=f*.18
+	}
 }

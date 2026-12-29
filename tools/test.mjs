@@ -54,6 +54,9 @@ Object.defineProperty(globalThis,'localStorage',{value:{setItem:(k,v)=>store.set
 const result=await build({
 	entryPoints:['src/game.js'],bundle:true,format:'iife',write:false,platform:'browser',
 	plugins:[{name:'headless-test',setup(b){
+		b.onLoad({filter:/geography[.]js$/},({path})=>({
+			contents:readFileSync(path,'utf8')+'\nglobalThis.geoDebug={groundY,waterline,elevation,inland,shore,inRoad,routes,lake,piers};'
+		}))
 		b.onLoad({filter:/[\\/]view\.js$/},({path})=>({
 			contents:readFileSync(path,'utf8').replace('new T.WebGLRenderer(', 'fakeRenderer(')+
 				'\nglobalThis.activeRig=()=>hero;globalThis.bayCamera=camera;globalThis.activeFlows=()=>flyingFlows.length;globalThis.viewDebug={scene,headlightBeams,npcModels,flameShotPool,enemies,infusedEnemies,playerModel,mechRing,mechZone,mechRingMat,mechZoneMat,dustMesh,missilePool};globalThis.viewDebug.modelKey=()=>lastModel;function fakeRenderer(){return {shadowMap:{},setPixelRatio(){},setSize(){},render(scene,camera){scene.updateMatrixWorld();camera.updateMatrixWorld()}}}'
@@ -143,6 +146,16 @@ assert(id('ui').innerHTML.includes('data-go="newgame"'),'title New Game button s
 globalThis.test.startNewGame();step();screen('play')
 assert.equal(p.onFoot,true,'new game must start on foot with no mech')
 assert(p.cinematic>0,'new game goes straight into the story cinematic')
+for(const stop of [2.4,6,9.2,10.6,13.4]){
+	p.cinematic=stop-.004
+	step(4)
+	assert(p.cineHold&&p.cinematic===stop,'camera holds at '+stop)
+	const elapsed=p.elapsed
+	step(2)
+	assert.equal(p.elapsed,elapsed,'waiting on a shot does not spend daylight')
+	click('advancecinema')
+	assert(!p.cineHold&&p.cinematic>stop,'click releases camera')
+}
 game.skipCinematic();step()
 assert.equal(p.cinematic,0,'skipping ends the cinematic')
 screen('build')
@@ -244,6 +257,17 @@ const start={x:p.x,z:p.z}
 	globalThis.test.change('garage');step()
 	assert.equal(globalThis.viewDebug.scene.background.getHex(),nightColor,'night carries into workshop')
 	globalThis.test.change('pause')
+	click('debug');screen('debug')
+	assert.match(id('ui').innerHTML,/id="mechSpeed" type="range" min="1" max="10" step="0.5" value="1"/)
+	const slider={id:'mechSpeed',value:'4.5'}
+	id('ui').input({target:slider})
+	assert.equal(id('mechSpeedValue').textContent,'4.5×')
+	id('ui').change({target:slider})
+	assert.equal(globalThis.test.saved().p.cheats.mechSpeed,4.5)
+	click('back');click('debug')
+	assert.match(id('ui').innerHTML,/id="mechSpeed"[^>]*value="4.5"/)
+	id('ui').change({target:{...slider,value:'1'}})
+	click('back');screen('pause')
 	game.hostSlot=4
 	click('coop')
 	assert(!id('ui').innerHTML.includes('coop-slot-')&&id('ui').innerHTML.includes('data-go="coop-host"'))
@@ -768,6 +792,31 @@ Object.assign(fp,{x:40,z:0,heading:Math.PI/2,fuel:100,iframes:1e9,cool:0,dash:0,
 fuelSim.tick(.2,{dx:1,dz:0,sprint:true});const sprintDist=fp.x-40,sprintFuel=100-fp.fuel
 assert(Math.abs(sprintDist/walkDist-1.45)<.03,'sprinting moves ~1.45x faster')
 assert(Math.abs((sprintFuel/sprintDist)/(walkFuel/walkDist)-1.25)<.03,'sprinting drains fuel 1.25x faster per metre')
+// The speed slider scales travel only, including sprint and boost.
+{
+	const sim=globalThis.test.simulation({structures:[],scrap:[],destructibles:[],blocks:[],bases:[],stepFlashes(){}})
+	sim.start(null);sim.debug.completeIntro();sim.enemies.length=0
+	const q=sim.p
+	function distanceAt(multiplier,sprint=false,foot=false,boost=false){
+		Object.assign(q,{x:40,z:0,heading:Math.PI/2,onFoot:foot,dir:Math.PI/2,dash:boost?.5:0,carryX:0,carryZ:0,fuel:100})
+		sim.debug.setMechSpeed(multiplier)
+		sim.tick(.05,{dx:1,dz:0,sprint})
+		return q.x-40
+	}
+	for(const args of [[],[true],[false,false,true]]){
+		const normal=distanceAt(1,...args)
+		assert(normal>0)
+		for(const factor of [2.5,10])assert(Math.abs(distanceAt(factor,...args)/normal-factor)<.001)
+	}
+	assert.equal(distanceAt(1,false,true),distanceAt(10,false,true))
+	assert.equal(distanceAt(0),distanceAt(1))
+	assert.equal(distanceAt(20),distanceAt(10))
+	sim.map.blocks.push({x:42,z:0,r:.25})
+	sim.tick(1/75,{}) // Refresh nearby collision candidates after inserting the obstacle.
+	distanceAt(10,false,false,true)
+	assert(q.x<42,'fast boosts cannot pass through a narrow obstacle')
+	console.log('PASS  Debug mech speed slider, saved setting, sprint, boost, collision and on-foot speed')
+}
 // Wrecking a mech: mech is lost, cargo drops at the wreck, ~half of the resources invested in the base mech and its
 // upgrades plus half the infusion crystals drop at the wreck as recoverable loot; respawn is a fresh base mech
 // at the Junkyard with NO upgrades. Junkyard storage (stash) and unspent crystals are safe.
@@ -1573,7 +1622,7 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 		step(2)
 		const ring=globalThis.viewDebug.mechRing,zone=globalThis.viewDebug.mechZone,ringMat=globalThis.viewDebug.mechRingMat
 		assert.equal(zone.geometry.type,'CircleGeometry')
-		assert.equal(zone.rotation.x,-Math.PI/2)
+		assert(Math.abs(zone.rotation.x+Math.PI/2)<.4&&zone.rotation.equals(ring.rotation),'interaction disc follows the terrain slope')
 		assert(zone.scale.equals(ring.scale),'flat interaction fill pulses with ground ring')
 		assert(ring.visible&&zone.visible,'an interaction circle is drawn around the mech while the player is on foot')
 		assert(Math.abs(ring.position.x-p.mechX)<.01&&Math.abs(ring.position.z-p.mechZ)<.01,'the circle is centred on the mech')
@@ -1820,13 +1869,69 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 	console.log('PASS  Gear dependencies, stale saves and '+veins.length+' finite crystal outcrops')
 }
 
-// 8. 5x Expanded Map Strongholds (6 bases, 3x pillar/core HP)
-assert.equal(game.available(),6,'5x expanded island should have 6 strongholds')
+// Navigation, the ground mesh and both charts must agree about trails and water.
+{
+	const {groundY,waterline,elevation,inland,shore,inRoad,routes,lake,piers}=globalThis.geoDebug
+	for(const [x,z] of piers){
+		assert(groundY(x,z)<waterline&&waterline<elevation(x,z),'seabed, water and pier are vertically separated')
+	}
+	const districts=key=>game.map.objects.filter(o=>o.district===key)
+	assert(districts('city').length>=75)
+	for(const [x,z] of [[-185,-185],[185,185],[0,-430]]){
+		assert(districts('metro').filter(o=>Math.hypot(x-o.x,z-o.z)<74).length>=10,'outer city at '+[x,z])
+	}
+	assert(districts('suburb').length>=45&&districts('hotel').length>=4&&districts('resort').length>=6)
+	assert(districts('palm').length>=150&&districts('beach').length>=20)
+	assert(districts('grid').length>=20&&districts('plant').length===3)
+	assert(districts('observatory')[0].m.position.y>=20)
+	const trees=game.map.destructibles.filter(o=>o.propKind==='tree')
+	assert(trees.length>=4500&&trees.some(o=>o.m.scale.x>2.4)&&trees.some(o=>o.m.scale.x<.75))
+	for(const o of game.map.scrap){
+		if(o.propKind==='car')assert(inRoad(o.x,o.z,6)||Math.hypot(o.x,o.z)<42,'vehicles follow roads')
+		if(o.scavengeLabel==='Scrap pile')assert(inRoad(o.x,o.z,22),'piles stay near streets')
+	}
+	let area=0
+	for(let z=-650;z<=650;z+=5)for(let x=-650;x<=650;x+=5)if(shore(x,z)>0)area+=25
+	assert(Math.abs(area/1901188-.5)<.005,'island has half the former land area')
+	assert(shore(lake.x,lake.z)<-60&&inland(lake.x,lake.z)<-50)
+	assert.equal(elevation(0,0),0)
+	let high=0
+	for(const {line,width} of routes){
+		for(const {x,z} of line){
+			assert(shore(x,z)>width/2,'road clears both shores at '+[x,z])
+			assert(inRoad(x,z),'placement recognises the rendered centreline')
+			assert(game.map.bases.every(b=>Math.hypot(x-b.x,z-b.z)>12.6+width/2))
+			assert(Math.hypot(elevation(x+1,z)-elevation(x,z),elevation(x,z+1)-elevation(x,z))<.28)
+			high=Math.max(high,elevation(x,z))
+		}
+	}
+	assert(high>30,'pass climbs at least 30m above the port')
+	for(const base of game.map.bases){
+		for(const part of base.parts)assert(Math.abs(part.m.position.y-base.floor.position.y)<.01,'level shield and buildings')
+	}
+	for(const district of ['city','town','suburb','harbor','port']){
+		assert(game.map.objects.filter(o=>o.district===district).length>=10,district+' has buildings and landmarks')
+	}
+	assert(game.map.scrap.filter(o=>o.district==='port'&&o.propKind==='container').length>=10)
+	for(const [x,z,w,d] of piers){
+		assert(shore(x,z)<0&&inland(x,z)>1,'piers are walkable over water')
+		const sim=globalThis.test.simulation({structures:[],scrap:[],destructibles:[],blocks:[],bases:[]})
+		sim.start(null);sim.debug.completeIntro();sim.enemies.length=0
+		const east=x>0
+		Object.assign(sim.p,{x:east?x-w/2-3:x,z:east?z:z+d/2+3,fuel:100})
+		for(let i=0;i<500;i++)sim.tick(.02,east?{dx:1}:{dz:-1})
+		assert(inland(sim.p.x,sim.p.z)>.83&&shore(sim.p.x,sim.p.z)<-5,'mech reaches the end of the pier and stops before open water')
+	}
+	console.log('PASS  Terrain grades, curved road clearance, level strongholds, settlements and walkable docks')
+}
+
+// 8. Island Strongholds (6 bases, 3x pillar/core HP)
+assert.equal(game.available(),6,'island should have 6 strongholds')
 const active=game.map.bases[0]
 assert.equal(active.pillars[0].max,155+65*active.tier,'shield pillar scaling')
 assert.equal(active.core.max,740+320*active.tier,'power core scaling')
-console.log('5x Island:',game.map.objects.length,'props,',game.map.destructibles.length,'destructibles,',game.enemies.length,'aliens')
-console.log('PASS  5x expanded map, 6 strongholds, tiered alien & pillar HP, and full simulation integrity')
+console.log('Island:',game.map.objects.length,'props,',game.map.destructibles.length,'destructibles,',game.enemies.length,'aliens')
+console.log('PASS  Coastal map, 6 strongholds, tiered alien & pillar HP, and full simulation integrity')
 
 // 9. PeerJS 4-PIN Co-op: host/guest connect with base mechs, separate inventories/upgrades, shared NPC unlocks & shots.
 const mockRegistry=new Map()

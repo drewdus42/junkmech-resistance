@@ -251,7 +251,7 @@ globalThis.test.change('play');step();screen('play')
 const start={x:p.x,z:p.z}
 {
 	const previousTime=p.elapsed
-	p.elapsed=126;step(2)
+	p.elapsed=650;step(2)
 	const nightColor=globalThis.viewDebug.scene.background.getHex()
 	assert.equal(game.night,1)
 	globalThis.test.change('garage');step()
@@ -367,8 +367,9 @@ key('Space');step();assert(p.cool>1,'Space boosts once Boost thrusters are equip
 key('KeyM');screen('map');key('Escape');step();screen('play')
 console.log('PASS  Hydraulic punches, slow leg-turn lerp, lumbering arm swing, halved gas burn and boost')
 
-// 5. Indestructible rocks & buildings vs destructible trees + 4.2s car scavenge & off-screen respawn!
-assert(!game.map.destructibles.some(o=>o.propKind==='rock'||o.propKind==='building'),'rocks and buildings must NOT be destructible')
+// 5. Indestructible rocks vs destructible buildings & trees + 4.2s car scavenge!
+assert(!game.map.destructibles.some(o=>o.propKind==='rock'),'rocks must NOT be destructible')
+assert(game.map.destructibles.some(o=>o.propKind==='building'),'non-rescue buildings are now destructible')
 const carWreck=game.map.scrap.find(o=>!o.dead&&o.propKind==='car'&&Math.hypot(o.x-start.x,o.z-start.z)>10)
 const pileWreck=game.map.scrap.find(o=>!o.dead&&o.propKind==='appliance'&&Math.hypot(o.x-start.x,o.z-start.z)>10)
 assert.equal(carWreck.scavengeTime,4.2,'vehicles must take 2x longer (4.2 s) to scavenge')
@@ -855,15 +856,15 @@ assert(Math.abs((sprintFuel/sprintDist)/(walkFuel/walkDist)-1.25)<.03,'sprinting
 	// Combined recipe totals are 42 metal, 16 wood, 14 wires, 8 glass and 7 batteries.
 	const nearWreck=l=>Math.hypot(l.x-wreckX,l.z-wreckZ)<9
 	const dropSum=type=>deathSim.loot.filter(l=>l.type===type&&nearWreck(l)).reduce((n,l)=>n+l.value,0)
-	assert.equal(dropSum('metal'),9+53,'cargo + half base/upgrade Metal drops at the wreck')
-	assert.equal(dropSum('wood'),3+20,'cargo + half base/upgrade Wood drops at the wreck')
-	assert.equal(dropSum('wires'),16,'half of invested Wires drops at the wreck')
-	assert.equal(dropSum('glass'),9,'half of invested Glass drops at the wreck')
-	assert.equal(dropSum('battery'),9,'half of invested Battery drops at the wreck')
+	assert.equal(dropSum('metal'),9+47,'cargo + half base/upgrade Metal drops at the wreck')
+	assert.equal(dropSum('wood'),3+18,'cargo + half base/upgrade Wood drops at the wreck')
+	assert.equal(dropSum('wires'),15,'half of invested Wires drops at the wreck')
+	assert.equal(dropSum('glass'),7,'half of invested Glass drops at the wreck')
+	assert.equal(dropSum('battery'),8,'half of invested Battery drops at the wreck')
 	assert.equal(dropSum('gas'),2,'carried Gas cans spill as recoverable loot')
 	assert.equal(dropSum('crystal'),3,'half the crystals spent on infusions (6→3) drop as crystal loot')
 	assert(deathSim.loot.every(nearWreck),'all wreck drops scatter around the wreck site, not at the Junkyard')
-	assert.equal(deathSim.loot.length,62+23+16+9+9+2+1,'only cargo + about half the build/upgrade investment drops, never a full refund')
+	assert.equal(deathSim.loot.length,56+21+15+7+8+2+1,'only cargo + about half the build/upgrade investment drops, never a full refund')
 	const lootAfterDeath=deathSim.loot.length
 	// Rebuild: fresh base mech at the Junkyard, no upgrades, no weapons, no infusions, empty cargo
 	deathSim.respawn()
@@ -1071,7 +1072,7 @@ console.log('PASS  Boost duration/carry, fuel economizer, role gating, rooftop r
 	// Headlights: removed the old always-on mech point light; the Twin headlights module turns on twin beams at night.
 	assert(globalThis.viewDebug.headlightBeams.length===2,'twin headlight beams exist')
 	assert(!globalThis.viewDebug.scene.children.some(o=>o.isPointLight&&o.intensity>.1&&Math.hypot(o.position.x-p.x,o.position.z-p.z)<6),'no default point light is attached to / follows the mech')
-	p.elapsed=128.5 // deep night
+	p.elapsed=650 // deep night (10m day / 5m night cycle)
 	step()
 	assert(!p.equippedMods.includes('headlights'),'headlights module is not equipped yet')
 	assert(globalThis.viewDebug.headlightBeams.every(s=>!s.visible&&s.intensity===0),'no headlight beams without the Twin headlights module')
@@ -2001,7 +2002,7 @@ assert.equal(guestPeerOnHost.color,guestGame.coopTint,'host sees the guest in ex
 assert.equal(guestGame.peers.get('host').color,hostGame.coopTint,'guest sees the host in the host colour the host sees for themselves')
 // Independent inventory & upgrades
 const boostIdx=globalThis.survivalDefs.modules.findIndex(m=>m.key==='boost')
-guestGame.p.stash.metal=15;guestGame.p.stash.wires=9;guestGame.p.stash.battery=6
+guestGame.p.stash.metal=18;guestGame.p.stash.wires=10;guestGame.p.stash.battery=6
 assert(guestGame.assemble('modules',boostIdx),'guest assembles own module')
 assert(guestGame.p.equippedMods.includes('boost'),'guest module auto-equips when assembled')
 guestGame.p.cargo.wood=4
@@ -2061,7 +2062,7 @@ console.log('PASS  PeerJS 4-PIN host/join, assembled base mechs, independent inv
 	assert.equal(localStorage.getItem('junkmech.island.v4'),null,'legacy save key is removed after migration')
 	assert.equal(S.slotSummary(1)?.hasMech,true,'legacy save migrated into slot 1')
 	assert.equal(S.slotSummary(1)?.crystals,7)
-	assert.equal(S.slotSummary(1)?.day,3,'slot summary reports the in-game day (elapsed / 205)')
+	assert.equal(S.slotSummary(1)?.day,1,'slot summary reports the in-game day (elapsed / 900)')
 	assert.equal(S.firstEmptySlot(),2,'next new game goes to the first empty slot')
 	assert(S.anyCoopSlot(),'a slot with a built mech unlocks co-op')
 	// Two independent slots: saving while slot 2 is active never touches slot 1.

@@ -1,4 +1,4 @@
-import {simulation,materials,saved,clearSave} from './survival.js'
+import {simulation,basePieces,materials,saved,clearSave} from './survival.js'
 import {world} from './island.js'
 import {map,render,effect,aimAngle,gunMuzzle,canvas} from './view.js'
 import {screen,message,hud,dialog,hideDialog,atlasClientToWorld,drawMap,getMapView,resetMapView,panMapByPixels,zoomMapAtClient,panMapWorld} from './interface.js'
@@ -17,6 +17,7 @@ let loadedSlot=getActiveSlot()
 const game=simulation(map,(type,data)=>{
 	if(type==='garage'){sfx('ui');change('garage')}
 	else if(type==='wrecked')change('wrecked')
+	else if(type==='gameover')change('gameover')
 	else if(type==='message')message(data.title)
 	else if(type==='picked'){
 		sfx(data.type==='crystal'?'crystal':data.type==='gas'?'refuel':'scrap',data.type)
@@ -42,6 +43,16 @@ game.settingsTab='layout'
 game.rebinding=''
 game.debugPin=''
 game.debugPinErr=''
+game.buildPiece=''
+game.buildRot=0
+game.buildPreviewPos=()=>{
+	const def=basePieces.find(b=>b.key===game.buildPiece)
+	if(!def)return null
+	const ang=p.yaw||0
+	const bx=p.x+Math.sin(ang)*4.4,bz=p.z+Math.cos(ang)*4.4
+	const ok=!(game.defenses||[]).some(d=>!d.dead&&Math.hypot(d.x-bx,d.z-bz)<d.r+def.r-.35)&&Math.hypot(bx+14,bz-17.5)>=3.6
+	return {x:bx,z:bz,rot:game.buildRot,r:def.r,ok}
+}
 const coop=createCoop(game,{
 	onUpdate:()=>{if(mode==='coop')screen(mode,game,preview,coop)},
 	onNotify:title=>message(title),
@@ -494,8 +505,26 @@ function go(action){
 		else if(a==='infinite-fuel')game.debug.toggleInfiniteFuel()
 		sfx('ui');screen(mode,game,preview,coop)
 	}
+	else if(action==='basebuild-toggle'&&mode==='play'){
+		sfx('ui');game.buildPiece=game.buildPiece?'':'barrier';game.buildRot=p.yaw||0
+		const bar=document.getElementById('baseBuildBar');if(bar)bar.dataset.key=''
+	}
+	else if(action.startsWith('basebuild-pick-')&&mode==='play'){
+		sfx('ui');game.buildPiece=action.slice(15)
+		const bar=document.getElementById('baseBuildBar');if(bar)bar.dataset.key=''
+	}
+	else if(action==='basebuild-rot'&&mode==='play'){
+		sfx('ui');game.buildRot=(game.buildRot||0)+Math.PI/4
+	}
+	else if(action==='basebuild-place'&&mode==='play'){
+		const bp=game.buildPreviewPos()
+		if(bp)game.placeDefense(game.buildPiece,bp.x,bp.z,game.buildRot)
+	}
 	else if(action==='respawn'){sfx('repair');game.respawn();change('play')}
-	else if(action==='use'&&mode==='play')game.interact()
+	else if(action==='use'&&mode==='play'){
+		if(game.buildPiece){const bp=game.buildPreviewPos();if(bp)game.placeDefense(game.buildPiece,bp.x,bp.z,game.buildRot)}
+		else game.interact()
+	}
 	else if(action==='repair'&&mode==='play')game.repair()
 	else if(action==='mech-exit'&&mode==='play'){game.exitMech()}
 	else if(action==='mech-enter'&&mode==='play'){game.enterMech()}
@@ -788,7 +817,11 @@ addEventListener('keydown',e=>{
 	if(k==='Space'||k==='Tab'||matchesKey('sprint',k)||matchesKey('boost',k)||isMoveCode(k))e.preventDefault()
 	if(e.repeat)return
 	if(k==='Enter'&&e.target?.tagName==='BUTTON')return
-	if(k==='Escape'){if(mode!=='title')go('back');return}
+	if(k==='Escape'){
+		if(mode==='play'&&game.buildPiece){game.buildPiece='';sfx('ui');return}
+		if(mode!=='title')go('back')
+		return
+	}
 	if(mode==='debug-lock'){
 		if(/^(Digit|Numpad)\d$/.test(k)){e.preventDefault();go('dbgpin-'+k.slice(-1));return}
 		if(k==='Backspace'){e.preventDefault();go('dbgpin-back');return}
@@ -820,6 +853,8 @@ addEventListener('keydown',e=>{
 	if(matchesKey('use',k)&&workshop.includes(mode)){go('back');return}
 	if(mode!=='play')return
 	keys.add(k)
+	if(k==='KeyC'&&p.hasMech){go('basebuild-toggle');return}
+	if(k==='KeyQ'&&game.buildPiece){go('basebuild-rot');return}
 	if(matchesKey('boost',k))go('boost')
 	if(matchesKey('use',k))go('use')
 	if(matchesKey('repair',k))go('repair')

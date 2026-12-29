@@ -9,9 +9,11 @@ export const inYard=(x,z)=>x<-5&&x>-29&&z>5&&z<29
 
 export function createYard(scene,add,blocks,cars,debris){
 	const workshop=add(garage(scene),-14,10.45,3.89,0,true,5.08)
+	workshop.yardHQ=true;workshop.hp=600;workshop.max=600;workshop.dead=false;workshop.top=5.5;workshop.label='Junkyard HQ'
 	const yard=group(scene)
+	const yardWalls=[]
 	function fence(x,z,length,vertical=false){
-		const f=group(yard,x,0,z)
+		const f=group(scene,x,0,z)
 		if(vertical)f.rotation.y=PI/2
 		for(let i=0;i<length*2;i++){
 			const j=i*.5-length*.5+.25
@@ -21,7 +23,10 @@ export function createYard(scene,add,blocks,cars,debris){
 			if(i%5===0)box(f,0x6e442f,j,1,.11,.17,2.06,.22)
 		}
 		box(f,0x704630,0,.5,-.12,length,.14,.16)
-		blocks.push({x,z,r:vertical?.16:length*.5,rz:vertical?length*.5:.16,rect:true})
+		bake(f)
+		const w={x,z,r:vertical?.24:length*.5,rz:vertical?length*.5:.24,rect:true,m:f,yardWall:true,hp:180,max:180,dead:false,top:2.2,label:'Junkyard Wall'}
+		blocks.push(w)
+		yardWalls.push(w)
 	}
 	fence(-17,6.03,22)
 	fence(-28,17,22,true)
@@ -127,5 +132,5 @@ export function createYard(scene,add,blocks,cars,debris){
 	}
 	shadow(pad,0,0,5.0,4.95,.36,.044,0xffa000)
 	bake(pad)
-	return {workshop,pad,gate,updateGate}
+	return {workshop,pad,gate,updateGate,yardWalls}
 }

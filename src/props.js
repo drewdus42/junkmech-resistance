@@ -23,10 +23,10 @@ export function lamp(p,x,z,angle){
 	const g=group(p,x,0,z)
 	g.rotation.y=angle
 	salvaged(g,'lamp_1',0,0,0,.66,0)
-	// Per-lamp bulb & glow materials so individual streetlights can flicker independently.
-	const bulb=ball(g,bright(0xffe19c),0,4.08,.82,.14,.06,.24)
+	// Per-lamp bulb & glow materials seated right under the lamp head so individual streetlights can flicker independently.
+	const bulb=ball(g,bright(0xffe19c),0,4.02,.42,.11,.05,.18)
 	bulb.material=bulb.material.clone()
-	const halo=glow(g,0xffb454,0,3.98,.84,1.05,.38)
+	const halo=glow(g,0xffb454,0,3.92,.42,1.05,.38)
 	halo.material=halo.material.clone()
 	g.userData.lamp={bulb,glow:halo}
 	shadow(g,0,0,1.1,1.1,.42)

@@ -122,7 +122,7 @@ export function island(scene){
 	for(const sx of [-1,1])for(const sz of [-1,1]){
 		add(sidewalk(scene,sx,sz),0,0)
 	}
-	const {workshop,pad,gate,updateGate}=createYard(scene,add,blocks,cars,(x,z,isCar,a)=>debris(x,z,isCar,a))
+	const {workshop,pad,gate,updateGate,yardWalls}=createYard(scene,add,blocks,cars,(x,z,isCar,a)=>debris(x,z,isCar,a))
 
 	// Rooftop rescue sites spread across the island in unlock order:
 	// Weapons Specialist (west diner hub, ~158m) -> Engineer (NE town, ~278m) -> Scientist (east diner hub, ~431m).
@@ -155,18 +155,20 @@ export function island(scene){
 		[14,444,0x7d8a8e,0xc24c3c,6.3],
 		[-14,-444,0xb47252,0xe2a238,5.9]
 	]
+	const isRescueBldg=(x,z)=>rescueSites.some(s=>Math.hypot(s.x-x,s.z-z)<5)
 	for(const [x,z,c,a,h,name] of shops){
-		add(shop(scene,c,a,h,name),x,z,3.78,x>0?-PI*.5:0,true,h)
+		const ob=add(shop(scene,c,a,h,name),x,z,3.78,x>0?-PI*.5:0,true,h)
+		if(!isRescueBldg(x,z))makeDestructible(ob,'building',220,{top:h+.4})
 	}
 
-	// Featured apocalypse landmarks (buildings stay indestructible!)
-	add(diner(scene),18.9,-11.2,3.95,0,true,4.8)
-	add(pharmacyLandmark(scene),11.4,-20.2,4.1,-PI*.5,true,4.6)
-	add(motel(scene),25.2,11.6,4.1,-PI*.5,true,5.2)
-	// Outer-highway diner, pharmacy & motel hubs (gas stations are placed below, one per town area!)
+	// Featured apocalypse landmarks (non-rescue buildings are destructible!)
+	makeDestructible(add(diner(scene),18.9,-11.2,3.95,0,true,4.8),'building',240,{top:5.2})
+	makeDestructible(add(pharmacyLandmark(scene),11.4,-20.2,4.1,-PI*.5,true,4.6),'building',240,{top:5.0})
+	makeDestructible(add(motel(scene),25.2,11.6,4.1,-PI*.5,true,5.2),'building',260,{top:5.6})
+	// Outer-highway diner, pharmacy & motel hubs (rescue rooftops stay solid so stranded survivors stay supported!)
 	add(diner(scene),-172,15,3.95,0,true,4.8)
-	add(pharmacyLandmark(scene),16,172,4.1,0,true,4.6)
-	add(motel(scene),-16,-172,4.1,PI*.5,true,5.2)
+	makeDestructible(add(pharmacyLandmark(scene),16,172,4.1,0,true,4.6),'building',240,{top:5.0})
+	makeDestructible(add(motel(scene),-16,-172,4.1,PI*.5,true,5.2),'building',260,{top:5.6})
 	add(diner(scene),416,-16,3.95,PI,true,4.8)
 
 	// Indestructible houses, bunkers, towers & windmills + scavengeable containers & explosive fuel tanks
@@ -213,6 +215,8 @@ export function island(scene){
 			})
 			// Tanker trailers & oil tanks hold LOTS of Gas (each can = 40 Fuel; tank fills first, overflow goes to inventory).
 			if(pKind==='tank')ob.fuelCans=name==='tanker_trailer_1'?12:name==='OilTank1'?6:4
+		}else{
+			makeDestructible(ob,'building',name==='Bunker1'?300:180,{top:Math.min(6.4,h+.4)})
 		}
 	}
 
@@ -560,7 +564,7 @@ export function island(scene){
 	}
 
 	return {
-		objects,blocks,scrap,destructibles,rescueSites,gate,introPiles,gasStations,veins,towns:townCenters,worldSig,
+		objects,blocks,scrap,destructibles,rescueSites,gate,introPiles,gasStations,veins,towns:townCenters,worldSig,workshop,yardWalls,
 		bases:bases.all,structures:bases.structures,
 		update,pad,destroyProp,flashProp,stepFlashes
 	}

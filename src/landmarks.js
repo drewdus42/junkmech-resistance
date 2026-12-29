@@ -229,7 +229,7 @@ export function landmarks(scene,add,valid,makeDestructible){
 		}
 		bake(board);add(board,x,453)
 		plant(x,456,rng(.78,1.29))
-		if(x%3===1)add(lamp(scene,0,0),x,450,.32,PI,false,5)
+		if(x%3===1)makeDestructible(add(lamp(scene,0,0),x,450,.32,PI,false,5),'lamp',20,{top:4.2})
 	}
 	for(let x=60;x<269;x+=9){
 		let z=456

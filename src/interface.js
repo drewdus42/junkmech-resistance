@@ -1,5 +1,5 @@
 import {logo} from './logo.js'
-import {guns,moduleLock,energyGuns,infusions,modules,materials,materialKeys,saved,parts,survivorRoles,mechBuildCost,mechBuildTime,cinematicTime} from './survival.js'
+import {guns,basePieces,moduleLock,energyGuns,infusions,modules,materials,materialKeys,saved,parts,survivorRoles,mechBuildCost,mechBuildTime,cinematicTime} from './survival.js'
 import {home,yaw,distance} from './island.js'
 import {outline,lakeOutline,extent} from './ground.js'
 import {elevation,shore,woodland,routes,piers} from './geography.js'
@@ -671,9 +671,11 @@ export function screen(mode,game,preview,coop){
 			${moduleButtons()}
 			<div class="topright">
 				<button id="coopHud" class="chip coopChip" data-go="coop" hidden></button>
+				<button id="baseBuildBtn" class="chip bagChip" data-go="basebuild-toggle" title="Base Building: Barriers, Gates &amp; Auto-Turrets (C)">${icon('tool')}<span>Build</span></button>
 				<div class="hotkeys" data-layout="inventory"><button class="chip bagChip" data-go="inventory" title="Open Parts Inventory (Tab)">${icon('cargo')}<b class="in-kbm">${glyph('keyboard-tab')}</b><b class="in-pad">${glyph('analog-l-click')}</b><span>Cargo</span></button></div>
 				${square('sound',snd,'Toggle sound','sound')}${square('map','map','Island map (M)','map')}${square('pause','pause','Pause (Esc)','pause')}
 			</div>
+			<div id="baseBuildBar" class="baseBuildBar" hidden></div>
 			<div id="zone" hidden></div><div class="notice" id="notice" hidden></div><div class="hint" id="tip"></div>
 			<div id="dialog" hidden><b id="dlgWho"></b><span id="dlgText"></span><button data-go="dialog" aria-label="Dismiss dialog">×</button></div>
 			<button id="action" class="action" data-go="use" data-layout="action" hidden><i id="scavBar"></i><span id="actionTxt"></span></button>
@@ -746,6 +748,8 @@ export function screen(mode,game,preview,coop){
 		drawMap(id('atlas'),game,true)
 	}else if(mode==='wrecked'){
 		ui.innerHTML=`<div class="cover"><div class="panel wreckPanel">${close}<small>WRECKED</small><h2>Mech destroyed</h2><p>Your mech is lost. Its cargo hold and <b>about half</b> of the resources spent on the base mech, its weapons and its upgrades — plus half the crystals spent on infusions — are scattered at the wreck site. Drive back to recover them.</p><p class="wreckNote">You rebuild at the Junkyard in a fresh <b>base mech with no upgrades</b>. Junkyard storage, crystals and rescued survivors are safe.</p>${btn('respawn','Rebuild at Junkyard','tool')}</div></div>`
+	}else if(mode==='gameover'){
+		ui.innerHTML=`<div class="cover"><div class="panel wreckPanel"><small>DEFEAT</small><h2>Junkyard Destroyed</h2><p>The alien swarm tore down your Junkyard headquarters. Without the workshop, the resistance cannot rebuild.</p><div class="menuBtns">${btn('continue','Load Last Save','play')}${btn('newgame','New Game','tool')}</div></div></div>`
 	}
 	if(savedScroll?.length){
 		const nextEls=ui.querySelectorAll?.('.rows,.panel')||[]
@@ -776,8 +780,9 @@ export function hideDialog(){
 
 function drawMinimap(game){
 	drawMap(id('mini'),game,false)
-	const day=1+Math.floor(game.p.elapsed/205)
-	id('clock').textContent='Day '+day+'  ·  '+(game.night>.41?'Night':'Daylight')
+	const day=1+Math.floor(game.p.elapsed/900)
+	const waveTag=game.night>.41&&game.waveActive?` · Wave ${game.waveNum||day}`:''
+	id('clock').textContent='Day '+day+'  ·  '+(game.night>.41?'Night'+waveTag:'Daylight')
 }
 
 // Bake the static relief once. Only markers, visibility and orientation change in play.
@@ -829,10 +834,10 @@ export function panMapByPixels(canvas,dxPx,dyPx){
 	if(!canvas)return
 	const rect=canvas.getBoundingClientRect()
 	if(!rect.width||!rect.height)return
-	const w=canvas.width
-	const scale=w/((extent*2)/mapView.zoom)
+	const w=canvas.width,h=canvas.height
+	const scale=Math.min(w,h)/((extent*2)/mapView.zoom)
 	const sx=(dxPx*(w/rect.width))/scale
-	const sy=(dyPx*(w/rect.height))/scale
+	const sy=(dyPx*(h/rect.height))/scale
 	const c=Math.cos(-yaw),s=Math.sin(-yaw)
 	mapView.panX-=sx*c-sy*s
 	mapView.panZ-=sx*s+sy*c
@@ -863,22 +868,27 @@ export function atlasClientToWorld(canvas,clientX,clientY){
 	if(!canvas)return null
 	const rect=canvas.getBoundingClientRect()
 	if(!rect.width||!rect.height)return null
-	const w=canvas.width
+	const w=canvas.width,h=canvas.height
 	const cx=(clientX-rect.left)*(w/rect.width)
-	const cy=(clientY-rect.top)*(w/rect.height)
-	const scale=w/((extent*2)/mapView.zoom)
-	const dx=(cx-w/2)/scale,dz=(cy-w/2)/scale
+	const cy=(clientY-rect.top)*(h/rect.height)
+	const scale=Math.min(w,h)/((extent*2)/mapView.zoom)
+	const dx=(cx-w/2)/scale,dz=(cy-h/2)/scale
 	const c=Math.cos(-yaw),s=Math.sin(-yaw)
 	return {x:dx*c-dz*s+mapView.panX,z:dx*s+dz*c+mapView.panZ}
 }
 
 export function drawMap(canvas,game,full){
-	const c=canvas.getContext('2d'),w=canvas.width
+	if(full&&canvas.clientWidth>0&&canvas.clientHeight>0){
+		const dpr=Math.min(globalThis.devicePixelRatio||1,1.5)
+		const tw=Math.round(canvas.clientWidth*dpr),th=Math.round(canvas.clientHeight*dpr)
+		if(canvas.width!==tw||canvas.height!==th){canvas.width=tw;canvas.height=th}
+	}
+	const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height
 	const p=game.p
-	c.setTransform(1,0,0,1,0,0);c.fillStyle='#327c8c';c.fillRect(0,0,w,w)
-	c.translate(w/2,w/2)
+	c.setTransform(1,0,0,1,0,0);c.fillStyle='#327c8c';c.fillRect(0,0,w,h)
+	c.translate(w/2,h/2)
 	const viewSpan=full?(extent*2)/mapView.zoom:110
-	const scale=w/viewSpan
+	const scale=Math.min(w,h)/viewSpan
 	c.scale(scale,scale)
 	c.rotate(yaw)
 	if(full)c.translate(-mapView.panX,-mapView.panZ)
@@ -1000,7 +1010,7 @@ export function drawMap(canvas,game,full){
 			c.fillStyle=col;c.strokeStyle='#1d2430';c.lineWidth=full?6:1.1
 			c.beginPath();c.moveTo(0,-r);c.lineTo(r*.75,0);c.lineTo(0,r);c.lineTo(-r*.75,0);c.closePath();c.fill();c.stroke()
 			if(full){
-				const lbl=owner==='self'?'WP':(wp.label||'WP')
+				const lbl='MARKER'
 				c.font='bold 24px Arial, sans-serif';c.textAlign='center';c.textBaseline='middle'
 				c.lineWidth=7;c.strokeStyle='rgba(18,12,28,.92)';c.strokeText(lbl,0,-r-20)
 				c.fillStyle=col;c.fillText(lbl,0,-r-20)
@@ -1228,8 +1238,24 @@ export function hud(game,flash,coop){
 		gasStockEl.hidden=storedGas<=0
 		if(storedGas>0)gasStockEl.innerHTML=`${icon('gas')}<b>${storedGas}</b>`
 	}
+	const bbBtn=id('baseBuildBtn'),bbBar=id('baseBuildBar')
+	if(bbBtn)bbBtn.hidden=!p.hasMech||building||cineOn
+	if(bbBar){
+		const activeKey=game.buildPiece||''
+		bbBar.hidden=!activeKey||!p.hasMech||building||cineOn
+		if(!bbBar.hidden&&bbBar.dataset.key!==activeKey){
+			bbBar.dataset.key=activeKey
+			bbBar.innerHTML=basePieces.map(bp=>{
+				const costStr=Object.entries(bp.cost).map(([k,n])=>`${n} ${materials[k].name}`).join(', ')
+				return `<button class="bbPick${activeKey===bp.key?' on':''}" data-go="basebuild-pick-${bp.key}"><b>${bp.name}</b><small>${costStr}</small></button>`
+			}).join('')+`<button class="bbAct" data-go="basebuild-rot">Rotate (Q)</button><button class="bbAct place" data-go="basebuild-place">Place (E)</button><button class="bbAct" data-go="basebuild-toggle">Done</button>`
+		}
+	}
+	const damagedBldg=game.findDamagedBuilding?.(5.8)
 	let tipText=''
-	if(p.onFoot&&p.hasMech){
+	if(game.buildPiece)tipText='BASE BUILD MODE  ·  Press E / tap Place to build  ·  Q to rotate  ·  C or Esc to exit'
+	else if(damagedBldg)tipText=`Press ${keyPrompt('keyboard-r','xbox-y')} to repair ${damagedBldg.label||basePieces.find(b=>b.key===damagedBldg.key)?.name||'Structure'} (FREE)`
+	else if(p.onFoot&&p.hasMech){
 		if(p.hp<p.max)tipText=`Stand beside your mech and press ${keyPrompt('keyboard-r','xbox-y')} to repair it (Metal + Wires + Wood)`
 		else if((p.playerHp??100)<(p.playerMax||100))tipText=`Pistol: unlimited ammo · board your mech (${keyPrompt('keyboard-x','xbox-x')}) to stay safe`
 	}else if(p.fuel<=.5)tipText=storedGas>0?`OUT OF GAS  ·  Press ${keyPrompt('keyboard-f','xbox-left-shoulder')} to pour stored Gas into the tank`:'OUT OF GAS  ·  Scavenge a car, fuel tanker or town gas station for Gas!'
@@ -1307,6 +1333,20 @@ export function hud(game,flash,coop){
 		}
 	}
 
+	// Health bars for damaged Junkyard HQ, Junkyard walls, and placed base defenses.
+	const structBars=[]
+	if(game.map.workshop&&game.map.workshop.hp<game.map.workshop.max)structBars.push(game.map.workshop)
+	for(const w of game.map.yardWalls||[])if(w.hp<w.max)structBars.push(w)
+	for(const d of game.defenses||[])if(!d.dead&&d.hp<d.max)structBars.push(d)
+	for(const o of structBars){
+		const [x,y]=project(o.x,elevation(o.x,o.z)+(o.top||2.4),o.z)
+		if(x<0||x>innerWidth||y<0||y>innerHeight)continue
+		const w=o.yardHQ?68:44
+		ctx.fillStyle='#211924';ctx.fillRect(x-w/2-2,y-2,w+4,8)
+		ctx.fillStyle=o.yardHQ?'#ffbe48':'#7affb2'
+		ctx.fillRect(x-w/2,y,w*Math.max(0,o.hp)/Math.max(1,o.max),4)
+	}
+
 	// Junkyard (Home) always-on HUD indicator so you always know which way back to base.
 	if(!p.dead&&p.hasMech){
 		const homeDist=Math.hypot(home.x-p.x,home.z-p.z)
@@ -1343,14 +1383,13 @@ export function hud(game,flash,coop){
 		}
 	}
 
-	// Waypoint HUD beacons & edge-of-screen directional arrows (local + co-op partner waypoints).
+	// Waypoint HUD beacons & edge-of-screen diamond markers (distinct from player arrows; labeled MARKER in owner's color).
 	if(game.waypoints?.size){
 		const mx=64,my=78,mb=148
-		for(const [owner,wp] of game.waypoints.entries()){
+		for(const [,wp] of game.waypoints.entries()){
 			const col='#'+(wp.color??0x63fff0).toString(16).padStart(6,'0')
 			const distM=Math.round(Math.hypot(wp.x-p.x,wp.z-p.z))
-			const baseLbl=owner==='self'?'WP':(wp.label||'WP')
-			const lbl=`${baseLbl} ${distM}m`
+			const lbl=`MARKER ${distM}m`
 			const [sx,sy]=project(wp.x,elevation(wp.x,wp.z)+2.4,wp.z)
 			const [ndx,ndy,behind]=projectDir(wp.x,elevation(wp.x,wp.z)+2.4,wp.z)
 			const onScreen=!behind&&sx>mx&&sx<innerWidth-mx&&sy>my&&sy<innerHeight-mb
@@ -1369,11 +1408,12 @@ export function hud(game,flash,coop){
 				const ty=Math.abs(dy)>.001?(dy>0?(innerHeight-mb-cy):(my-cy))/dy:1e9
 				const t=Math.min(tx,ty),ax=cx+dx*t,ay=cy+dy*t
 				const pulse=1+.1*Math.sin(s*.007)
-				ctx.save();ctx.translate(ax,ay);ctx.rotate(Math.atan2(dy,dx))
+				ctx.save();ctx.translate(ax,ay)
+				ctx.beginPath();ctx.arc(0,0,13*pulse,0,Math.PI*2);ctx.strokeStyle=col;ctx.lineWidth=2;ctx.stroke()
 				ctx.fillStyle=col;ctx.strokeStyle='#1f1722';ctx.lineWidth=2.5
-				ctx.beginPath();ctx.moveTo(19*pulse,0);ctx.lineTo(-7,-10);ctx.lineTo(-2,0);ctx.lineTo(-7,10);ctx.closePath();ctx.fill();ctx.stroke()
+				ctx.beginPath();ctx.moveTo(0,-10*pulse);ctx.lineTo(8*pulse,0);ctx.lineTo(0,10*pulse);ctx.lineTo(-8*pulse,0);ctx.closePath();ctx.fill();ctx.stroke()
 				ctx.restore()
-				const lx=Math.max(mx+46,Math.min(innerWidth-mx-46,ax-dx*28)),ly=Math.max(my+12,Math.min(innerHeight-mb-12,ay-dy*28))
+				const lx=Math.max(mx+52,Math.min(innerWidth-mx-52,ax-dx*30)),ly=Math.max(my+12,Math.min(innerHeight-mb-12,ay-dy*30))
 				ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle'
 				const tw=(ctx.measureText(lbl)?.width??lbl.length*6.8)+12
 				ctx.fillStyle='#191422e0';ctx.fillRect(lx-tw/2,ly-9,tw,18)

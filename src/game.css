@@ -287,8 +287,8 @@ body.cinematic .meters,body.cinematic .minimap,body.cinematic #clock,body.cinema
 .legend b{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
 .legend b:nth-child(1){color:#66efdb}.legend b:nth-child(2){color:#ffb220}.legend b:nth-child(3){color:#ffdb68}.legend b:nth-child(4){color:#ec85ff}
 .legend .icon{width:1.05em;height:1.05em;color:inherit;vertical-align:-.1em}
-.mapStage{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center}
-#atlas{max-width:100%;max-height:100%;width:auto;height:auto;aspect-ratio:1;display:block;border-radius:14px;border:2px solid #4c3d5d;box-shadow:0 6px 0 #08060e,0 14px 32px #000a;background:#327c8c}
+.mapStage{flex:1 1 auto;min-height:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#atlas{width:100%;height:100%;max-width:none;max-height:none;display:block;border-radius:10px;border:2px solid #4c3d5d;box-shadow:0 6px 0 #08060e,0 14px 32px #000a;background:#327c8c}
 
 /* debug panel */
 .debugPanel{width:min(860px,95vw);text-align:left;padding:clamp(12px,2.6vh,20px) clamp(12px,2.4vw,20px)}
@@ -782,3 +782,9 @@ body[data-input="pad"] button:focus{outline:2px solid #ffd052;outline-offset:3px
 .mapZoomBtn{padding:4px 9px;font-size:12px;min-width:30px}
 #atlas{cursor:grab;touch-action:none}
 #atlas:active{cursor:grabbing}
+.baseBuildBar{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7;pointer-events:auto;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:8px 10px;border-radius:14px;background:#161221e8;border:1.5px solid #4c3f63;box-shadow:0 8px 24px #000a;max-width:94vw}
+.bbPick,.bbAct{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 10px;border-radius:9px;border:1px solid #3c4857;background:#1d232c;color:#f0e6d2;font-size:12px;font-weight:700;cursor:pointer}
+.bbPick small{font-size:10px;font-weight:500;color:#c9bea8}
+.bbPick.on{background:#e8a93c;color:#1a130c;border-color:#ffe08a}
+.bbPick.on small{color:#2d2010}
+.bbAct.place{background:#34b88a;color:#0f2019;border-color:#7affd4}

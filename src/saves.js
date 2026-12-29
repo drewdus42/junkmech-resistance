@@ -46,7 +46,7 @@ export function slotSummary(n){
 		const parts=(p.cargo&&p.stash)?['metal','wood','wires','glass','battery','gas'].reduce((sum,k)=>sum+(p.stash[k]||0)+(p.cargo[k]||0),0):0
 		return {
 			slot:clampSlot(n),hasMech,elapsed,kills:p.kills||0,salvaged:p.salvaged||0,
-			crystals:p.crystals||0,parts,day:1+Math.floor(elapsed/205),savedAt:d.savedAt||0,
+			crystals:p.crystals||0,parts,day:1+Math.floor(elapsed/900),savedAt:d.savedAt||0,
 			rescued:Array.isArray(p.rescued)?p.rescued.length:0,
 		}
 	}catch{return null}

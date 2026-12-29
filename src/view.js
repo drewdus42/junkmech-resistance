@@ -272,6 +272,75 @@ function updateNpcs(game,t,show){
 	}
 }
 
+const defenseViews=new Map()
+const buildGhost=hoop(scene,bright(0x63fff0),0,.15,0,1.5,.12,true,28)
+buildGhost.visible=false
+function makeDefenseMesh(key){
+	const root=group(scene)
+	let head=null,leaves=null
+	if(key==='barrier'){
+		box(root,0x6e7b7e,0,.95,0,3.0,1.9,.55)
+		for(let i=-2;i<=2;i++)box(root,0x8f5536,i*.62,.95,.3,.14,1.86,.14)
+		for(let i=-1;i<=1;i++)box(root,0xf5b52e,i*.85,1.45,.31,.42,.18,.08).rotation.z=.4
+		box(root,0x49403e,0,.22,0,3.15,.44,.75)
+	}else if(key==='gate'){
+		for(const s of [-1,1]){
+			box(root,0x473f3d,s*1.7,1.45,0,.32,2.9,.32)
+			cyl(root,bright(0xffb434),s*1.7,3.05,0,.13,.24)
+		}
+		box(root,0x37313d,0,2.78,0,3.6,.24,.28)
+		leaves=[-1,1].map(s=>{
+			const lf=group(root,s*.82,0,0)
+			box(lf,0x637074,0,1.25,0,1.55,2.2,.14)
+			box(lf,0xf5b52e,0,1.65,.09,1.2,.16,.06)
+			return lf
+		})
+	}else if(key==='turret'){
+		cyl(root,0x4c484f,0,.45,0,.92,.9,.74,10)
+		cyl(root,0x707b80,0,1.08,0,.62,.42,.56,10)
+		head=group(root,0,1.52,0)
+		box(head,0x58656c,0,0,0,.78,.54,.92)
+		cyl(head,0x333940,-.22,.02,.78,.08,.95,.08,8).rotation.x=PI/2
+		cyl(head,0x333940,.22,.02,.78,.08,.95,.08,8).rotation.x=PI/2
+		box(head,bright(0x7affd4),0,.16,.46,.32,.14,.1)
+	}
+	return {root,key,head,leaves}
+}
+function updateDefenses(game,show,t){
+	const list=game.defenses||[]
+	const seen=new Set()
+	for(const d of list){
+		if(d.dead)continue
+		seen.add(d.id)
+		let v=defenseViews.get(d.id)
+		if(!v||v.key!==d.key){
+			if(v)v.root.removeFromParent()
+			v=makeDefenseMesh(d.key)
+			defenseViews.set(d.id,v)
+		}
+		v.root.visible=show
+		v.root.position.set(d.x,elevation(d.x,d.z),d.z)
+		v.root.rotation.y=d.rot||0
+		if(v.head)v.head.rotation.y=(d.aim||0)-(d.rot||0)
+		if(v.leaves){
+			const slide=(d.open||0)*1.38
+			v.leaves[0].position.x=-.82-slide
+			v.leaves[1].position.x=.82+slide
+		}
+	}
+	for(const [id,v] of defenseViews.entries()){
+		if(!seen.has(id)){v.root.removeFromParent();defenseViews.delete(id)}
+	}
+	const bp=show&&game.buildPiece&&game.buildPreviewPos?.()
+	buildGhost.visible=!!bp
+	if(bp){
+		buildGhost.position.set(bp.x,elevation(bp.x,bp.z)+.18,bp.z)
+		const s=1+.04*Math.sin(t*7)
+		buildGhost.scale.set(bp.r*s,bp.r*s,1)
+		buildGhost.material=bright(bp.ok?0x7affb2:0xff5b4d)
+	}
+}
+
 const remotePeerViews=new Map()
 function updateRemotePeers(game,t,dt,show,radius){
 	const peers=game.peers
@@ -330,7 +399,7 @@ function updateRemotePeers(game,t,dt,show,radius){
 
 		const onWalk=Math.min(Math.abs(r.rx),Math.abs(r.rz))>4.41&&Math.max(Math.abs(r.rx),Math.abs(r.rz))<15.4&&Math.min(Math.abs(r.rx),Math.abs(r.rz))<7.7
 		const padH=.149*clamp((2.89-distance({x:r.rx,z:r.rz},home))/.33,0,1)
-		const posY=elevation(r.rx,r.rz)+(onWalk?.198:.036+padH)
+		const posY=elevation(r.rx,r.rz)+(onWalk?.198:.036+padH)+(r.climbY||0)
 		v.rig.root.scale.setScalar(.78)
 		v.rig.root.position.set(r.rx,posY,r.rz)
 		v.rig.root.rotation.y=r.rHeading
@@ -1067,7 +1136,7 @@ export function render(game,mode,t,dt,preview=0){
 	const heroWalk=outerFoot?p.mechWalk:p.walk
 	const onWalk=run&&Math.min(Math.abs(heroAt.x),Math.abs(heroAt.z))>4.41&&Math.max(Math.abs(heroAt.x),Math.abs(heroAt.z))<15.4&&Math.min(Math.abs(heroAt.x),Math.abs(heroAt.z))<7.7
 	const padHeight=shop?.149:run?.149*clamp((2.89-distance(heroAt,home))/.33,0,1):0
-	const basePosY=elevation(heroAt.x,heroAt.z)+(onWalk?.198:.036+padHeight)
+	const basePosY=elevation(heroAt.x,heroAt.z)+(onWalk?.198:.036+padHeight)+(run&&!outerFoot?(p.climbY||0):0)
 	hero.root.position.set(heroAt.x,basePosY,heroAt.z)
 	hero.root.rotation.y=menu?yaw+.45+.042*Math.sin(t*.72):shop?yaw+.08+(game.previewYaw||0):heroHeading
 	followSlope(hero.root,heroAt.x,heroAt.z,1.25)
@@ -1307,6 +1376,7 @@ export function render(game,mode,t,dt,preview=0){
 	updateDustPuffs(dt)
 
 	updateUnloadFlows(dt,p,game)
+	updateDefenses(game,run,t)
 	updateMissiles(game,run,dt)
 	updateObjects(game,run,t,dt,Math.max(22,radius-6))
 	updateNpcs(game,t,run)

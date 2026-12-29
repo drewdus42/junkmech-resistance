@@ -56,7 +56,7 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 		error:'',
 		sessionId:'',
 		myId:'host',
-		myCallsign:'HOST',
+		myCallsign:'Player 1',
 		myColor:0xffcc48,
 		peerCount:0,
 		joinAttempt:0,
@@ -131,7 +131,7 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 		const idx=nextGuestNum++
 		const peerId='p'+idx
 		const color=PEER_COLORS[(idx-1)%PEER_COLORS.length]
-		const callsign='PARTNER'+(idx>1?' '+idx:'')
+		const callsign='Player '+(idx+1)
 		let welcomed=false
 
 		const finishWelcome=()=>{
@@ -149,7 +149,7 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 					color,
 					sessionId:state.sessionId,
 					snapshot:game.exportSharedSnapshot(),
-					hostMech:game.exportLocalMech('HOST',0xffcc48,'host',false),
+					hostMech:game.exportLocalMech('Player 1',0xffcc48,'host',false),
 					otherPeers:[...game.peers.values()],
 					waypoints:game.exportWaypoints?.()||[],
 				})
@@ -188,9 +188,16 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 				game.spawnRemoteFlow?.(peerId,msg)
 				sendToAllGuests({t:'flow',peerId,kind:msg.kind,from:msg.from,items:msg.items},peerId)
 			}else if(msg.t==='waypoint'){
-				const wp={...msg,color,label:callsign}
+				const wp={...msg,color,label:'MARKER'}
 				game.setRemoteWaypoint?.(peerId,wp)
 				sendToAllGuests({t:'waypoint',peerId,...wp},peerId)
+			}else if(msg.t==='peerSfx'){
+				game.playRemoteSfx?.(msg)
+				sendToAllGuests({t:'peerSfx',kind:msg.kind,arg:msg.arg,extra:msg.extra,x:msg.x,z:msg.z},peerId)
+			}else if(msg.t==='buildPlace'){
+				game.applyRemoteBuild?.(msg)
+			}else if(msg.t==='buildRepair'){
+				game.applyRemoteRepair?.(msg)
 			}
 		})
 
@@ -217,7 +224,7 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 		state.pin=pin
 		state.error=''
 		state.myId='host'
-		state.myCallsign='HOST'
+		state.myCallsign='Player 1'
 		state.myColor=0xffcc48
 		// The host's own mech is tinted with the same host colour every guest sees for it.
 		game.coopTint=state.myColor
@@ -412,6 +419,8 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 						game.spawnRemoteFlow?.(msg.peerId||'host',msg)
 					}else if(msg.t==='waypoint'){
 						game.setRemoteWaypoint?.(msg.peerId||'host',msg)
+					}else if(msg.t==='peerSfx'){
+						game.playRemoteSfx?.(msg)
 					}
 				})
 
@@ -487,7 +496,7 @@ export function createCoop(game,{onUpdate=()=>{},onNotify=()=>{},onJoined=()=>{}
 			if(worldAccum>=.095){
 				worldAccum=0
 				const pkt=game.buildWorldPacket()
-				const hasChanges=!!(pkt.hostMech||pkt.rescued||pkt.structures||pkt.npcs||pkt.enemies||pkt.ed||pkt.deadIds)
+				const hasChanges=!!(pkt.hostMech||pkt.rescued||pkt.structures||pkt.npcs||pkt.enemies||pkt.ed||pkt.deadIds||pkt.defenses)
 				if(hasChanges||worldIdleAccum>=.5){
 					worldIdleAccum=0
 					sendToAllGuests(pkt)

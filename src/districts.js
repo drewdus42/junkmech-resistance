@@ -260,6 +260,6 @@ export function settlements(scene,add,valid,makeDestructible,towns){
 		makeDestructible(o,'container',105,{scavenge:true,label:'Cargo container',time:3.6,top:layers*2.51+.25})
 	}
 	for(const [x,z] of [[-339,3],[-285,3],[529,6],[529,76],[489,32],[489,48]]){
-		add(lamp(scene,0,0),x,z,.42,PI,false,4.2)
+		makeDestructible(add(lamp(scene,0,0),x,z,.42,PI,false,4.2),'lamp',20,{top:3.8})
 	}
 }

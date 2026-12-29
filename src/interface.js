@@ -4,12 +4,12 @@ import {guns,basePieces,moduleLock,blueprintLock,energyGuns,infusions,modules,ma
 import {home,yaw,distance} from './island.js'
 import {outline,lakeOutline,extent} from './ground.js'
 import {elevation,shore,woodland,routes,piers} from './geography.js'
-import {project,projectDir} from './view.js'
+import {project,projectDir,getPixelStyle} from './view.js'
 import {isMuted,getAudioSettings} from './audio.js'
 import {HOTKEY_DEFS,getKey,keyLabel,keyGlyphName} from './hotkeys.js'
 import {slotSummaries,getActiveSlot,slotDetail,SLOT_COUNT} from './saves.js'
 
-export const GAME_VERSION='v0.7.1'
+export const GAME_VERSION='v0.8.0'
 const ui=document.querySelector('#ui')
 const id=k=>document.getElementById(k)
 
@@ -448,7 +448,23 @@ function minimap(edit=false){
 
 function settingsTabs(tab){
 	const t=(id,label)=>tab===id?`<b class="setTab on">${label}</b>`:`<button class="setTab" data-go="settab-${id}">${label}</button>`
-	return `<div class="tabs setTabs">${t('layout','HUD Layout')}${t('hotkeys','Hotkeys')}${t('audio','Audio')}</div>`
+	return `<div class="tabs setTabs">${t('layout','HUD Layout')}${t('hotkeys','Hotkeys')}${t('audio','Audio')}${t('graphics','Graphics')}</div>`
+}
+
+function graphicsSettingsPanel(){
+	const cur=getPixelStyle()
+	const opts=[
+		['classic','Classic Pixel (320p)','Crisp 3D pixel-art look with lush lighting'],
+		['fine','Fine Pixel (420p)','Sharper pixel detail while keeping the retro texture'],
+		['chunky','Chunky Pixel (240p)','Extra-retro low-res pixel blocks'],
+		['off','Smooth 3D (Off)','Native full-resolution rendering']
+	]
+	return `<div class="cover"><div class="panel setPanel audPanel">
+		<div class="dbgHead"><small>SETTINGS</small><h2>Graphics &amp; Pixel Filter</h2></div>
+		${settingsTabs('graphics')}
+		<div class="rows">${opts.map(([id,name,desc])=>`<button class="row ${cur===id?'chosen':''}" data-go="pixel-${id}" aria-pressed="${cur===id}"><span>${name}<em>${desc}</em></span><strong>${cur===id?'<span class="tag eq">Active</span>':''}</strong></button>`).join('')}</div>
+		<div class="settingsBtns"><button class="textbtn" data-go="back">Done</button></div>
+	</div></div>`
 }
 
 function hotkeysSettingsPanel(game){
@@ -504,6 +520,7 @@ function settingsPanel(game){
 	const tab=game.settingsTab||'layout'
 	if(tab==='hotkeys')return hotkeysSettingsPanel(game)
 	if(tab==='audio')return audioSettingsPanel()
+	if(tab==='graphics')return graphicsSettingsPanel()
 	const snd=isMuted()?'soundOff':'soundOn'
 	return `<div class="settingsStage">
 		<div class="settingsHead">
@@ -696,6 +713,7 @@ export function screen(mode,game,preview,coop){
 				<div class="hotkeys" data-layout="inventory"><button class="chip bagChip" data-go="inventory" title="Open Parts Inventory (${keyLabel(getKey('inventory'))})">${icon('cargo')}<b class="in-kbm">${bindGlyph('inventory')}</b><b class="in-pad">${glyph('analog-l-click')}</b><span>Cargo</span></button></div>
 				${square('sound',snd,'Toggle sound','sound')}${square('map','map','Island map (M)','map')}${square('pause','pause','Pause (Esc)','pause')}
 			</div>
+			<div id="sunRays" aria-hidden="true"></div>
 			<div id="dayDial" class="dayDial" aria-hidden="true"><div class="dayDialMask"><img id="dayDialImg" src="${dialImg}" alt=""></div><span id="dayNum">DAY 1</span></div>
 			<div id="baseBuildBar" class="baseBuildBar" hidden></div>
 			<div id="zone" hidden></div><div class="notice" id="notice" hidden></div><div class="hint" id="tip"></div>

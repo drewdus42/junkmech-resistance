@@ -12,6 +12,7 @@ import {terrain} from './ground.js'
 import {inRoad,inland,beachWidth,elevation,roads,roadside,woodland,onQuay,routes,forests} from './geography.js'
 import {makeBases,baseRadius,radius as fieldRadius} from './strongholds.js'
 import {createYard,home,storageBin,inYard,YARD_DX,YARD_DZ} from './yard.js'
+import {buildPOIs} from './pois.js'
 
 export {home,storageBin}
 export const yaw=.73,sin=Math.sin(yaw),cos=Math.cos(yaw)
@@ -514,8 +515,10 @@ export function* island(scene){
 		}
 	}
 
+	const pois=buildPOIs(scene,add,valid,bases.all,cars)
+
 	return {
-		objects,blocks,scrap,destructibles,rescueSites,gate,introPiles,gasStations,veins,towns:townCenters,worldSig,workshop,yardWalls,
+		objects,blocks,scrap,destructibles,rescueSites,pois,gate,introPiles,gasStations,veins,towns:townCenters,worldSig,workshop,yardWalls,
 		bases:bases.all,structures:bases.structures,
 		update,pad,destroyProp,flashProp,stepFlashes
 	}

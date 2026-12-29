@@ -4,6 +4,7 @@ import {inYard} from './yard.js'
 import {inland,elevation} from './geography.js'
 import {clamp,random,TAU} from './model.js'
 import {getActiveSlot,slotKey} from './saves.js'
+import {BLUEPRINTS,ALL_BLUEPRINT_KEYS,requiredBlueprint} from './pois.js'
 
 export const materialKeys=['metal','wood','wires','glass','battery','gas']
 export const materials={
@@ -78,10 +79,24 @@ export const modules=[
 	{key:'arcMissiles',needs:'missiles',requires:'scientist',name:'Arc warheads',desc:'Infuses Missile salvo with alien crystal lightning — explosions arc purple lightning across a 12 m AOE for heavy shock damage',cost:{metal:32,wires:24,glass:14,battery:16},crystals:8}
 ]
 
+export function blueprintLock(category,id,p){
+	const bpKey=requiredBlueprint(category,id)
+	if(!bpKey)return ''
+	if((p.blueprints||[]).includes(bpKey))return ''
+	if(category==='modules'&&p.assembled?.modules?.includes(id))return ''
+	if(category==='legs'&&p.assembled?.legs?.includes(id))return ''
+	if(category==='chassis'&&p.assembled?.chassis?.includes(id))return ''
+	if(category==='guns'&&(p.gunCounts?.[id]||0)>0)return ''
+	const bp=BLUEPRINTS[bpKey]
+	return `Find ${bp.name} (${bp.poi})`
+}
+
 // One compatibility rule for the workshop, preview, saved games and live swaps.
 export function moduleLock(m,p){
 	if(m.requires&&!p.rescued.includes(m.requires))return 'Rescue the '+survivorRoles[m.requires].role
 	if(m.key==='shield'&&!p.infusions.shield)return 'Infuse Flux shield'
+	const bpLock=blueprintLock('modules',m.key,p)
+	if(bpLock)return bpLock
 	if(m.needs&&!p.equippedMods.includes(m.needs))return 'Equip '+modules.find(x=>x.key===m.needs).name
 	if(m.key==='hammer'&&!p.arms.includes(-1))return 'Free one arm for a fist'
 	if(['sight','feeder'].includes(m.key)&&!p.arms.some(id=>guns[id]&&!guns[id].flame))return 'Equip a rivet gun, twin pipes or slug rifle'
@@ -295,7 +310,7 @@ export function simulation(map,emit=()=>{}){
 		recallCool:0,missileCool:0,turretCool:0,turretAim:0,mechDefendCool:0,
 		repairing:0,repairDur:0,repairHeal:0,repairCost:null,
 		montage:0,montageTick:0,introGreeted:false,cinematic:0,
-		rescued:[],radioSeen:false,cheats:{invincible:false,infiniteFuel:false,mechSpeed:1},
+		rescued:[],blueprints:[],radioSeen:false,cheats:{invincible:false,infiniteFuel:false,mechSpeed:1},
 		armTimers:[0,0],punchAnim:[0,0],kickAnim:[0,0],nextPunchSide:0,
 		scavengeTarget:null,scavengeProgress:0,scavengeHold:false,aiming:0,
 		elapsed:0,kills:0,salvaged:0,walk:0,dead:false
@@ -324,6 +339,9 @@ export function simulation(map,emit=()=>{}){
 		let r=DETECT_BASE
 		if(p.equippedMods.includes('radar'))r+=DETECT_RADAR_BONUS
 		if(p.equippedMods.includes('scanner'))r+=DETECT_SCANNER_BONUS
+		// Each repaired corner Radio Tower boosts island sensor range by +35 m!
+		const onlineTowers=(map.pois||[]).filter(q=>q.type==='tower'&&q.state==='done').length
+		r+=onlineTowers*35
 		return r
 	}
 
@@ -565,7 +583,7 @@ export function simulation(map,emit=()=>{}){
 					fuel:p.fuel,maxFuel:p.maxFuel,
 					infusions:p.infusions,energy:p.energy,
 					shield:p.shield,shieldMax:p.shieldMax,shieldBreak:p.shieldBreak,hp:p.hp,max:p.max,
-					rescued:p.rescued,radioSeen:p.radioSeen,cheats:p.cheats,
+					rescued:p.rescued,blueprints:p.blueprints,radioSeen:p.radioSeen,cheats:p.cheats,
 					onFoot:p.onFoot,hasMech:p.hasMech,mechX:p.mechX,mechZ:p.mechZ,mechHeading:p.mechHeading,mechYaw:p.mechYaw,
 					playerHp:p.playerHp,playerMax:p.playerMax,recallCool:p.recallCool,missileCool:p.missileCool||0,
 					introGreeted:p.introGreeted,
@@ -578,6 +596,7 @@ export function simulation(map,emit=()=>{}){
 				enemies,
 				npcs:npcs.map(n=>({key:n.key,x:n.x,z:n.z,state:n.state,hp:n.hp,downTimer:n.downTimer,alerted:n.alerted,met:n.met,clearedNotice:n.clearedNotice})),
 				defenses:defenses.filter(d=>!d.dead).map(d=>({id:d.id,key:d.key,x:d.x,z:d.z,rot:d.rot,hp:d.hp,max:d.max})),
+				pois:(map.pois||[]).map(q=>({id:q.id,state:q.state})),
 				yardHqHp:map.workshop?.hp??600,
 				yardWallHp:(map.yardWalls||[]).map(w=>w.dead?0:w.hp)
 			}))
@@ -597,7 +616,12 @@ export function simulation(map,emit=()=>{}){
 		nextEid=1;nextLid=1;nextDefId=1;waveClock=0;waveSpawned=0;waveDayAnnounced=0;game.hqDestroyed=false;game.waveActive=false;game.waveNum=0
 		if(map.workshop){map.workshop.hp=map.workshop.max||600;map.workshop.dead=false}
 		for(const w of map.yardWalls||[]){w.hp=w.max||180;w.dead=false;if(w.m)w.m.visible=true}
+		for(const q of map.pois||[]){q.state='idle';q.timer=0;q.spawned=0}
 		if(data?.p){
+			if(Array.isArray(data.pois))for(const sp of data.pois){
+				const q=(map.pois||[]).find(x=>x.id===sp.id)
+				if(q&&sp.state==='done'){q.state='done';q.timer=0}
+			}
 			if(map.workshop&&Number.isFinite(data.yardHqHp)){map.workshop.hp=Math.max(1,Math.min(map.workshop.max||600,data.yardHqHp));map.workshop.dead=false}
 			if(Array.isArray(data.yardWallHp))(map.yardWalls||[]).forEach((w,i)=>{
 				const h=data.yardWallHp[i]
@@ -650,7 +674,7 @@ export function simulation(map,emit=()=>{}){
 				energy:!!dp.energy,
 				shield:dp.shield||0,shieldMax:0,shieldDelay:0,shieldBreak:dp.shieldBreak||0,
 				hp:dp.hp??50,max:dp.max??50,
-				rescued:[...(dp.rescued||[])],radioSeen:!!dp.radioSeen,cheats:{invincible:false,infiniteFuel:false,...(dp.cheats||{}),mechSpeed:mechSpeed(dp.cheats?.mechSpeed)},
+				rescued:[...(dp.rescued||[])],blueprints:[...(dp.blueprints||[])],radioSeen:!!dp.radioSeen,cheats:{invincible:false,infiniteFuel:false,...(dp.cheats||{}),mechSpeed:mechSpeed(dp.cheats?.mechSpeed)},
 				hasMech:dp.hasMech??!dp.onFoot,
 				mechX:dp.mechX??dp.x??home.x,mechZ:dp.mechZ??dp.z??home.z,
 				mechHeading:dp.mechHeading??dp.heading??dp.yaw??yaw+.41,mechYaw:dp.mechYaw??dp.yaw??dp.heading??yaw+.41,
@@ -990,6 +1014,12 @@ export function simulation(map,emit=()=>{}){
 				if(Math.hypot(p.x-n.site.x,p.z-n.site.z)<n.site.r+3.0){game.near=n.site;break}
 			}
 		}
+		if(!game.near&&p.hasMech){
+			for(const q of map.pois||[]){
+				if(q.state==='done')continue
+				if(Math.hypot(p.x-q.x,p.z-q.z)<(q.r||4)+3.4){game.near=q;break}
+			}
+		}
 		let best=null
 		const reach=scavengeReach()
 		for(const o of nearby){
@@ -1134,6 +1164,7 @@ export function simulation(map,emit=()=>{}){
 			return
 		}
 		if(item.rescue){tryRescue(item);return}
+		if(item.poi){interactPOI(item);return}
 		if(item.dead)return
 		if(!p.onFoot&&cargoUsed()>=cargoMax()&&!canSiphonWhenFull(item)){
 			emit('sfx',{kind:'full'})
@@ -1142,6 +1173,123 @@ export function simulation(map,emit=()=>{}){
 		}
 		p.scavengeTarget=item
 		p.scavengeHold=true
+	}
+
+	function poiAliensLeft(poi){
+		let n=0
+		for(const e of enemies)if(!e.dead&&e.poiId===poi.id)n++
+		return n
+	}
+	function spawnPOIAlien(poi,tierBoost=0){
+		const a=rng(0,TAU),rad=rng(14,22)
+		let rx=poi.x+Math.sin(a)*rad,rz=poi.z+Math.cos(a)*rad
+		if(inland(rx,rz)<3){rx=poi.x+Math.sin(a)*8;rz=poi.z+Math.cos(a)*8}
+		if(inland(rx,rz)<2){rx=poi.x;rz=poi.z}
+		const tier=Math.min(3,(poi.tier||1)+tierBoost)
+		const k=tier>=2&&rng()<.22?2:rng()<.32?0:rng()<.45?1:3
+		const {max:hp,speed,r,damage:dmg}=enemyStats(k,tier,false)
+		enemies.push({
+			eid:nextEid++,x:rx,z:rz,k,tier,elite:k===2||tier>=2,baseId:-1,poiId:poi.id,
+			hp,max:hp,speed,r,damage:dmg,t:rng(0,TAU),yaw:angle(p.x-rx,p.z-rz),reload:rng(.9,2.1),flash:0,stun:0
+		})
+	}
+	function completePOI(poi){
+		if(poi.state==='done')return
+		poi.state='done';poi.timer=0
+		const bpKey=poi.blueprint
+		const bp=BLUEPRINTS[bpKey]
+		if(bpKey&&!p.blueprints.includes(bpKey))p.blueprints.push(bpKey)
+		// Grant bonus reward directly into stash/crystals so it's never lost if cargo is full.
+		for(const [k,n] of Object.entries(poi.reward||{})){
+			if(k==='crystals')p.crystals+=n
+			else if(materialKeys.includes(k))p.stash[k]=(p.stash[k]||0)+n
+		}
+		hit(poi,0x7affb2,26)
+		emit('sfx',{kind:'rescue'})
+		const title=bp?`BLUEPRINT: ${bp.name}`:`${poi.name} Complete`
+		const msg=bp?`${poi.name} secured! Unlocked ${bp.unlocks} at the Junkyard workbench.`:`${poi.name} secured!`
+		sharedNotify(title+' · '+(bp?bp.unlocks:'Secured'))
+		emit('dialog',{speaker:title,role:poi.name,color:0x63fff0,text:msg})
+		updateNear();save()
+	}
+	function interactPOI(poi){
+		if(!poi||poi.state==='done')return
+		if(poi.state==='active'){
+			if(poi.holdTime>0&&poi.timer>0){
+				notify(`${poi.name}: Hold out (${Math.ceil(poi.timer)}s left)`)
+			}else{
+				const left=poiAliensLeft(poi)
+				if(left>0)notify(`${poi.name}: Clear ${left} remaining alien${left===1?'':'s'}`)
+				else completePOI(poi)
+			}
+			return
+		}
+		// Idle POI: check repair cost if required.
+		if(poi.repairCost&&!canAfford(poi.repairCost)){
+			const pool=totalParts()
+			const miss=Object.entries(poi.repairCost).filter(([k,n])=>(pool[k]||0)<n).map(([k,n])=>`${n-(pool[k]||0)} ${materials[k].name}`).join(', ')
+			emit('sfx',{kind:'full'})
+			notify(`Need ${miss} to repair ${poi.name}`)
+			return
+		}
+		if(poi.repairCost){
+			spendParts(poi.repairCost,false)
+			emit('sfx',{kind:'repair'})
+		}else{
+			emit('sfx',{kind:'ui'})
+		}
+		poi.state='active'
+		poi.timer=poi.holdTime||0
+		poi.spawned=0
+		poi.spawnClock=2.8
+		const initial=poi.holdTime>0?Math.max(3,Math.ceil((poi.swarmCount||6)/2)):(poi.swarmCount||6)
+		if(coopRole!=='guest'){
+			for(let i=0;i<initial;i++){spawnPOIAlien(poi);poi.spawned++}
+		}
+		hit(poi,0x63fff0,18)
+		if(poi.type==='tower')sharedNotify(`${poi.name} repaired · Defend signal for ${poi.holdTime}s!`)
+		else if(poi.type==='roadblock')sharedNotify(`AMBUSH at ${poi.name}! Clear all ${poi.swarmCount} aliens!`)
+		else if(poi.type==='convoy')sharedNotify(`${poi.name} vault breached · Clear the alien ambush!`)
+		else if(poi.type==='ship')sharedNotify(`Cargo Winch online! Hold off the swarm for ${poi.holdTime}s!`)
+		else sharedNotify(`${poi.name} active · Hold out for ${poi.holdTime}s!`)
+		save()
+	}
+	function tickPOIs(dt){
+		const t=p.elapsed
+		for(const q of map.pois||[]){
+			// Visual beacon / glow pulse
+			const col=q.state==='done'?0x5dff9e:q.state==='active'?0x63fff0:0xff5838
+			const pulse=q.state==='done'?.75:q.state==='active'?(.55+.45*Math.sin(t*10)):(.35+.45*Math.sin(t*3.2))
+			if(q.beacon?.material?.color)q.beacon.material.color.setHex(col)
+			if(q.term?.material?.color)q.term.material.color.setHex(q.state==='done'?0x5dff9e:0xffaa38)
+			if(q.halo?.material){
+				q.halo.material.color?.setHex(col)
+				q.halo.material.opacity=pulse
+			}
+			// Auto-trigger Ambush Roadblocks when the player rolls right into them!
+			if(q.state==='idle'&&q.type==='roadblock'&&p.hasMech&&!p.dead&&Math.hypot(p.x-q.x,p.z-q.z)<6.8){
+				interactPOI(q)
+			}
+			if(q.state==='active'&&coopRole!=='guest'){
+				if(q.holdTime>0){
+					const nearAny=activeMechs().some(m=>Math.hypot(m.x-q.x,m.z-q.z)<40)
+					if(nearAny){
+						q.timer=Math.max(0,(q.timer||0)-dt)
+						if(q.spawned<(q.swarmCount||6)){
+							q.spawnClock=(q.spawnClock||2.5)-dt
+							if(q.spawnClock<=0){
+								q.spawnClock=3.2
+								spawnPOIAlien(q)
+								q.spawned++
+							}
+						}
+						if(q.timer<=0)completePOI(q)
+					}
+				}else{
+					if(poiAliensLeft(q)===0)completePOI(q)
+				}
+			}
+		}
 	}
 
 	function dropItem(origin,type,value=1,scatter=0,settled=false){
@@ -1843,7 +1991,7 @@ export function simulation(map,emit=()=>{}){
 		if(game.near!==home||p.dead)return false
 		if(category==='guns'){
 			const item=guns[id]
-			if(!p.rescued.includes('weapons')||!item||(p.gunCounts[id]||0)>=2||!spendParts(item.cost,false))return false
+			if(!p.rescued.includes('weapons')||!item||blueprintLock('guns',id,p)||(p.gunCounts[id]||0)>=2||!spendParts(item.cost,false))return false
 			p.gunCounts[id]=(p.gunCounts[id]||0)+1
 			emit('sfx',{kind:'assemble'})
 			save()
@@ -1861,6 +2009,7 @@ export function simulation(map,emit=()=>{}){
 			id=item.key
 		}else return false
 		if((category==='legs'||category==='chassis')&&id>0&&!p.rescued.includes('engineer'))return false
+		if((category==='legs'||category==='chassis')&&blueprintLock(category,id,p))return false
 		// Hover legs additionally need the Anti-grav core crystal infusion.
 		if(category==='legs'&&item.hover&&!p.infusions.hover)return false
 		if(!item||list.includes(id)||!spendParts(item.cost,false))return false
@@ -2729,6 +2878,7 @@ export function simulation(map,emit=()=>{}){
 		}
 
 		tickNPCs(dt)
+		tickPOIs(dt)
 		// Player-built base defenses (auto-gates + auto-turrets) and Night Junkyard Raid Waves!
 		for(let i=defenses.length-1;i>=0;i--){
 			const d=defenses[i]
@@ -3074,12 +3224,17 @@ export function simulation(map,emit=()=>{}){
 				}
 			}
 		},
+		unlockBlueprints(){
+			for(const k of ALL_BLUEPRINT_KEYS)if(!p.blueprints.includes(k))p.blueprints.push(k)
+			save()
+		},
 		unlockAll(){
 			for(const key of Object.keys(survivorRoles)){
 				if(!p.rescued.includes(key))p.rescued.push(key)
 				const n=npcs.find(q=>q.key===key)
 				if(n){n.state='saved';n.hp=n.maxHp;n.downTimer=0;n.moving=0;placeSavedNPC(n)}
 			}
+			for(const k of ALL_BLUEPRINT_KEYS)if(!p.blueprints.includes(k))p.blueprints.push(k)
 			updateNear();save()
 		},
 		lockAll(){
@@ -3109,6 +3264,7 @@ export function simulation(map,emit=()=>{}){
 			notify('Debug: hull, fuel, survivor & cooldowns refilled');save()
 		},
 		unlockAllModules(){
+			for(const k of ALL_BLUEPRINT_KEYS)if(!p.blueprints.includes(k))p.blueprints.push(k)
 			for(const m of modules)if(!p.assembled.modules.includes(m.key))p.assembled.modules.push(m.key)
 			p.equippedMods=modules.map(m=>m.key)
 			syncStats();p.shield=maxShield();p.shieldBreak=0
@@ -3144,9 +3300,9 @@ export function simulation(map,emit=()=>{}){
 		return {eid,x,z,charge,tx:x,tz:z,tYaw:eYaw,k,tier,elite:!!elite,baseId,site:site||undefined,hp,max,speed,r,damage:dmg,t:rng(0,TAU),yaw:eYaw,gait,reload:2,flash:0,stun:0}
 	}
 
-	let netStructKey='',netRescuedKey='',netBaseKey='',netNpcKey=new Map(),netEnemyKey=new Map(),netSeenEnemies=new Set(),netMechLoadoutKey='',netMechPoseKey=''
+	let netStructKey='',netRescuedKey='',netBaseKey='',netPoiKey='',netNpcKey=new Map(),netEnemyKey=new Map(),netSeenEnemies=new Set(),netMechLoadoutKey='',netMechPoseKey=''
 	const resetNetDelta=()=>{
-		netStructKey='';netRescuedKey='';netBaseKey='';netNpcKey.clear();netEnemyKey.clear();netSeenEnemies.clear();netMechLoadoutKey='';netMechPoseKey=''
+		netStructKey='';netRescuedKey='';netBaseKey='';netPoiKey='';netNpcKey.clear();netEnemyKey.clear();netSeenEnemies.clear();netMechLoadoutKey='';netMechPoseKey=''
 	}
 	game.resetNetDelta=resetNetDelta
 
@@ -3233,6 +3389,8 @@ export function simulation(map,emit=()=>{}){
 		return {
 		elapsed:+p.elapsed.toFixed(2),
 		rescued:[...p.rescued],
+		blueprints:[...p.blueprints],
+		pois:(map.pois||[]).map(q=>[q.id,q.state,+(q.timer||0).toFixed(1)]),
 		structures:(map.structures||[]).map(o=>o.dead?0:Math.ceil(o.hp)),
 		worldState:(map.destructibles||[]).map(o=>o.dead?[0,o.x,o.z]:[Math.ceil(o.hp),+o.x.toFixed(2),+o.z.toFixed(2)]),
 		npcs:npcs.map(n=>({
@@ -3281,6 +3439,7 @@ export function simulation(map,emit=()=>{}){
 			repairing:0,repairDur:0,repairHeal:0,repairCost:null,
 			onFoot:false,montage:0,montageTick:0,cinematic:0,introGreeted:true,
 			rescued:[...(snap?.rescued||[])],
+			blueprints:[...(snap?.blueprints||[])],
 			radioSeen:false,cheats:{invincible:false,infiniteFuel:false,mechSpeed:1},
 			walking:0,gait:0,cool:0,dash:0,carryX:0,carryZ:0,iframes:2.5,walk:0,
 			armTimers:[0,0],punchAnim:[0,0],kickAnim:[0,0],nextPunchSide:0,
@@ -3339,6 +3498,12 @@ export function simulation(map,emit=()=>{}){
 			const h=snap.yardWallHp[i]
 			if(Number.isFinite(h)){w.hp=h;w.dead=h<=0;if(w.m)w.m.visible=!w.dead}
 		})
+		for(const q of map.pois||[]){q.state='idle';q.timer=0}
+		for(const row of snap?.pois||[]){
+			const [id,st,tmr]=row
+			const q=(map.pois||[]).find(x=>x.id===id)
+			if(q){q.state=st;q.timer=tmr||0}
+		}
 		updateNear();save()
 	}
 
@@ -3385,6 +3550,9 @@ export function simulation(map,emit=()=>{}){
 		const wallHp=(map.yardWalls||[]).map(w=>w.dead?0:Math.ceil(w.hp))
 		const baseKey=hqHp+'|'+wallHp.join(',')+'|'+defSnap.map(r=>r.join(',')).join(';')
 		if(baseKey!==netBaseKey){netBaseKey=baseKey;pkt.defenses=defSnap;pkt.hqHp=hqHp;pkt.wallHp=wallHp}
+		const poiSnap=(map.pois||[]).map(q=>[q.id,q.state,Math.ceil(q.timer||0)])
+		const poiKey=p.blueprints.join(',')+'|'+poiSnap.map(r=>r.join(':')).join(';')
+		if(poiKey!==netPoiKey){netPoiKey=poiKey;pkt.blueprints=[...p.blueprints];pkt.pois=poiSnap}
 		return pkt
 	}
 
@@ -3486,6 +3654,15 @@ export function simulation(map,emit=()=>{}){
 			const h=pkt.wallHp[i]
 			if(Number.isFinite(h)){w.hp=h;w.dead=h<=0;if(w.m)w.m.visible=!w.dead}
 		})
+		if(Array.isArray(pkt.blueprints)){
+			for(const bp of pkt.blueprints)if(!p.blueprints.includes(bp)){p.blueprints.push(bp);emit('sfx',{kind:'rescue'})}
+		}
+		if(Array.isArray(pkt.pois)){
+			for(const [id,st,tmr] of pkt.pois){
+				const q=(map.pois||[]).find(x=>x.id===id)
+				if(q){q.state=st;q.timer=tmr||0}
+			}
+		}
 	}
 
 	game.applyPropPacket=msg=>{

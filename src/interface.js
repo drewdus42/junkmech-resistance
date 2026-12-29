@@ -1,5 +1,5 @@
 import {logo} from './logo.js'
-import {guns,basePieces,moduleLock,energyGuns,infusions,modules,materials,materialKeys,saved,parts,survivorRoles,mechBuildCost,mechBuildTime,cinematicTime} from './survival.js'
+import {guns,basePieces,moduleLock,blueprintLock,energyGuns,infusions,modules,materials,materialKeys,saved,parts,survivorRoles,mechBuildCost,mechBuildTime,cinematicTime} from './survival.js'
 import {home,yaw,distance} from './island.js'
 import {outline,lakeOutline,extent} from './ground.js'
 import {elevation,shore,woodland,routes,piers} from './geography.js'
@@ -8,7 +8,7 @@ import {isMuted,getAudioSettings} from './audio.js'
 import {HOTKEY_DEFS,getKey,keyLabel,keyGlyphName} from './hotkeys.js'
 import {slotSummaries,getActiveSlot,slotDetail,SLOT_COUNT} from './saves.js'
 
-export const GAME_VERSION='v0.5.2'
+export const GAME_VERSION='v0.6.0'
 const ui=document.querySelector('#ui')
 const id=k=>document.getElementById(k)
 
@@ -170,13 +170,17 @@ function outfitter(game,slot,preview){
 	const hoverLocked=pl=>slot==='legs'&&!!pl.hover&&!p.infusions.hover
 	const rows=visible.map(({part:pl,i})=>{
 		const {name,desc,cost}=pl
-		const state=p[slot]===i?'<span class="tag eq">Equipped</span>':p.assembled[slot].includes(i)?'<span class="tag built">Assembled</span>':recipeBadges(cost,pool)
+		const bpLock=i>0?blueprintLock(slot,i,p):''
+		const state=p[slot]===i?'<span class="tag eq">Equipped</span>':p.assembled[slot].includes(i)?'<span class="tag built">Assembled</span>':bpLock?'<span class="tag">Blueprint</span>':recipeBadges(cost,pool)
 		return `<button class="row ${i===idx?'chosen':''}" data-go="select${i}" aria-pressed="${i===idx}">
 			<span>${name}<em>${desc}</em></span><strong>${state}</strong></button>`
 	}).join('')
 
 	const hoverNeedsInfusion=hoverLocked(part)
-	const action=hoverNeedsInfusion
+	const bpLock=idx>0?blueprintLock(slot,idx,p):''
+	const action=bpLock
+		?`<button class="big" disabled>${bpLock}</button>`
+		:hoverNeedsInfusion
 		?`<button class="big" disabled>${icon('crystal')} Infuse Anti-grav core to unlock Hover legs</button>`
 		:fitted
 		?btn('back','Back outside')
@@ -218,6 +222,7 @@ function weaponsBay(game,preview){
 		const count=p.gunCounts[i]||0
 		const onThis=p.arms[armSlot]===i
 		const onOther=p.arms[1-armSlot]===i
+		const gBpLock=blueprintLock('guns',i,p)
 		const badge=onThis&&onOther
 			?'<span class="tag eq">Both arms (2/2)</span>'
 			:onThis
@@ -228,6 +233,8 @@ function weaponsBay(game,preview){
 			?`<span class="dualBadge"><span class="tag built">1/2 on ${armSlot===0?'Right':'Left'}</span>${recipeBadges(guns[i].cost,pool)}</span>`
 			:count===1
 			?'<span class="tag built">Built 1/2</span>'
+			:gBpLock
+			?'<span class="tag">Blueprint</span>'
 			:recipeBadges(guns[i].cost,pool)
 		return `<button class="row ${i===idx?'chosen':''}" data-go="select${i}" aria-pressed="${i===idx}">
 			<span>${w.name}<em>${w.desc}${count===1?' · Assemble a 2nd copy to mount on both arms':''}</em></span><strong>${badge}</strong></button>`
@@ -263,7 +270,10 @@ function weaponsBay(game,preview){
 			// 1 copy is on the other arm: always show Assemble 2nd Copy (enabled or showing missing parts) + Move option!
 			action=`<div class="dualAct">${affordable?btn('assemble-guns','Assemble 2nd '+baseGun.name+' for '+armLabel,'tool'):`<button class="big" disabled>2nd copy: ${missingText(baseGun.cost,pool)}</button>`}<button class="miniAct" data-go="equip-arm">Move from ${otherLabel} instead</button></div>`
 		}else{
-			action=affordable
+			const gBpLock=blueprintLock('guns',idx,p)
+			action=gBpLock
+				?`<button class="big" disabled>${gBpLock}</button>`
+				:affordable
 				?btn('assemble-guns','Assemble '+baseGun.name,'tool')
 				:`<button class="big" disabled>${missingText(baseGun.cost,pool)}</button>`
 		}
@@ -967,6 +977,27 @@ export function drawMap(canvas,game,full){
 		c.fillText('?',0,(full?5:1)*inv)
 		c.restore()
 	}
+	// Points of Interest (Radio Towers, Roadblocks, Convoys, Cargo Ship, Distress Beacons): revealed by Salvage Radio!
+	if(radioUnlocked)for(const q of game.map.pois||[]){
+		if(!full&&distance(p,q)>58)continue
+		const done=q.state==='done',active=q.state==='active'
+		const r=(full?21:4.8)*inv
+		c.save();c.translate(q.x,q.z);c.rotate(-yaw)
+		c.beginPath();c.arc(0,0,r,0,Math.PI*2)
+		c.fillStyle=done?'#173a28':active?'#123c48':'#1d2c3c';c.fill()
+		c.strokeStyle=done?'#5dff9e':active?'#63fff0':'#49d8ff';c.lineWidth=(full?6:1.1)*inv;c.stroke()
+		const glyph=done?'✓':q.type==='tower'?'R':q.type==='roadblock'?'X':q.type==='convoy'?'C':q.type==='ship'?'S':'!'
+		c.fillStyle=done?'#7affb2':'#b8f6ff'
+		c.font=`900 ${((full?28:8.5)*inv).toFixed(1)}px Arial, sans-serif`;c.textAlign='center';c.textBaseline='middle'
+		c.fillText(glyph,0,(full?2:.5)*inv)
+		if(full){
+			c.font=`bold ${(21*inv).toFixed(1)}px Arial, sans-serif`
+			c.lineWidth=6*inv;c.strokeStyle='rgba(12,18,26,.92)'
+			c.strokeText(q.name,0,-r-16*inv)
+			c.fillStyle=done?'#89ffb8':'#b8f6ff';c.fillText(q.name,0,-r-16*inv)
+		}
+		c.restore()
+	}
 	// Xeno scanner module: aliens within the mech's detection radius are revealed as purple dots.
 	if(p.equippedMods?.includes('scanner')){
 		for(const o of game.enemies){
@@ -1255,6 +1286,21 @@ export function hud(game,flash,coop){
 			actionLabel=guards>0
 				?`Clear the aliens (${guards}) to rescue ${info.name}`
 				:`${keyHint}Rescue ${info.role}`
+		}else if(near.poi){
+			if(near.state==='active'){
+				if(near.holdTime>0){
+					actionPct=Math.min(100,Math.round((1-Math.max(0,near.timer)/near.holdTime)*100))
+					actionLabel=`${near.name} · Defend (${Math.ceil(near.timer)}s)`
+				}else{
+					const left=(game.enemies||[]).filter(e=>!e.dead&&e.poiId===near.id).length
+					actionLabel=`${near.name} · Clear ambush (${left} left)`
+				}
+			}else if(near.repairCost){
+				const costStr=Object.entries(near.repairCost).map(([k,n])=>`${n} ${materials[k].name}`).join(', ')
+				actionLabel=`${keyHint}Repair ${near.name} (${costStr})`
+			}else{
+				actionLabel=`${keyHint}Breach ${near.name}`
+			}
 		}else if(near===home){
 			actionLabel=p.onFoot
 				?(p.hasMech?'Unload Cargo':(game.canAfford(mechBuildCost)?`${keyHint}Build Mech`:'Scavenge all piles first'))
@@ -1297,9 +1343,17 @@ export function hud(game,flash,coop){
 		}
 	}
 	const damagedBldg=game.findDamagedBuilding?.(5.8)
+	const activePoi=(game.map.pois||[]).find(q=>q.state==='active'&&distance(p,q)<46)
 	let tipText=''
 	if(game.buildPiece==='remove')tipText=`REMOVE MODE  ·  Move near a placed piece and Click to remove (100% refund)  ·  ${keyLabel(getKey('buildRemove'))} to build  ·  Esc to exit`
 	else if(game.buildPiece)tipText=`BASE BUILD MODE  ·  ${keyLabel(getKey('buildPrev'))} / ${keyLabel(getKey('buildNext'))} select  ·  Mouse wheel rotates  ·  Click to place  ·  ${keyLabel(getKey('buildRemove'))} remove mode  ·  ${keyLabel(getKey('buildToggle'))} or Esc to exit`
+	else if(activePoi){
+		if(activePoi.holdTime>0)tipText=`${activePoi.name.toUpperCase()}  ·  DEFEND SIGNAL (${Math.ceil(activePoi.timer)}s left)  ·  Stay nearby to complete blueprint download`
+		else{
+			const left=(game.enemies||[]).filter(e=>!e.dead&&e.poiId===activePoi.id).length
+			tipText=`${activePoi.name.toUpperCase()}  ·  AMBUSH ACTIVE (${left} alien${left===1?'':'s'} remaining)`
+		}
+	}
 	else if(damagedBldg)tipText=`Press ${keyPrompt('keyboard-r','xbox-y')} to repair ${damagedBldg.label||basePieces.find(b=>b.key===damagedBldg.key)?.name||'Structure'} (FREE)`
 	else if(p.onFoot&&p.hasMech){
 		if(p.hp<p.max)tipText=`Stand beside your mech and press ${keyPrompt('keyboard-r','xbox-y')} to repair it (Metal + Wires + Wood)`

@@ -578,6 +578,7 @@ key('KeyE');step();screen('garage')
 	assert.equal(id('ui').querySelectorAll('.rows,.panel').find(e=>e.kind==='rows').scrollTop,185,'equipping a module must preserve list scrollTop')
 }
 // Assemble modules: each new module auto-equips (Timber & door armor +25 HP -> max 75)
+game.debug.unlockBlueprints()
 click('select7');click('assemble-modules');assert.equal(p.max,75,'Timber & door armor auto-equips when assembled (+25 HP)')
 for(const idx of [0,1,2,3,4,9,10]){click('select'+idx);click('assemble-modules')}
 for(const idx of [0,1,2,3,4,7,9,10]){assert(p.equippedMods.includes(modDefs[idx].key),'assembled module auto-equips: '+modDefs[idx].name)}
@@ -1020,7 +1021,7 @@ for(const n of resSim.npcs){
 }
 assert.equal(new Set(resSim.npcs.map(n=>`${n.x.toFixed(1)},${n.z.toFixed(1)}`)).size,3,'three saved survivors stand at separate Junkyard spots')
 assert(resEvents.some(d=>d.tone==='radio'||d.speaker==='RADIO'||/RADIO|Distress|radio/i.test(d.speaker||''))||resEvents.length>0,'rescue dialog lines are emitted')
-rp.x=start.x;rp.z=start.z;resSim.tick(.03,{})
+rp.x=start.x;rp.z=start.z;resSim.debug.unlockBlueprints();resSim.tick(.03,{})
 assert(resSim.assemble('guns',0),'Weapons Specialist unlocks weapon crafting')
 assert(resSim.assemble('legs',1),'Engineer unlocks alternate legs')
 assert(resSim.assemble('chassis',1),'Engineer unlocks alternate chassis')
@@ -1270,7 +1271,7 @@ console.log('PASS  Aliens no longer drop crystals or show crystal-drop infusions
 	// --- Crystal modules: Scientist gate, crystal costs, recall cooldown, sentry turret, scanner map markers ---
 	const mMap=flatMap()
 	const msim=globalThis.test.simulation(mMap,()=>{})
-	msim.start(null);msim.debug.completeIntro();msim.enemies.length=0;msim.loot.length=0
+	msim.start(null);msim.debug.completeIntro();msim.debug.unlockBlueprints();msim.enemies.length=0;msim.loot.length=0
 	const mp=msim.p
 	for(const k of matKeys){mp.stash[k]=500;mp.cargo[k]=0}
 	mp.crystals=200
@@ -1904,6 +1905,7 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 	}
 	console.log('PASS  Crusher lightning, evasion and fist resistance. Dual guns vs 310 HP at 5m, ballistic then energy (s)',times.map(f=>(f/60).toFixed(2)).join(' '))
 	startAt(homePos.x,homePos.z)
+	sim.debug.unlockBlueprints()
 	for(const k of matKeys)q.stash[k]=200
 	q.crystals=50
 	assert(!sim.assemble('modules',modIdx('burner'))&&!sim.infuse(1))
@@ -2192,6 +2194,7 @@ assert.equal(guestPeerOnHost.color,guestGame.coopTint,'host sees the guest in ex
 assert.equal(guestGame.peers.get('host').color,hostGame.coopTint,'guest sees the host in the host colour the host sees for themselves')
 // Independent inventory & upgrades
 const boostIdx=globalThis.survivalDefs.modules.findIndex(m=>m.key==='boost')
+guestGame.debug.unlockBlueprints()
 guestGame.p.stash.metal=18;guestGame.p.stash.wires=10;guestGame.p.stash.battery=6
 assert(guestGame.assemble('modules',boostIdx),'guest assembles own module')
 assert(guestGame.p.equippedMods.includes('boost'),'guest module auto-equips when assembled')
@@ -2332,4 +2335,62 @@ console.log('PASS  PeerJS 4-PIN host/join, assembled base mechs, independent inv
 	for(let i=0;i<10;i++)sim.tick(.05,{dx:0,dz:0,aim:aimToHound,fire:true})
 	assert(hound.hp<hpBefore,`punch toward separated alien should hit (hp ${hound.hp}/${hpBefore})`)
 	console.log('PASS  Alien-mech non-overlap separation prevents underfoot trapping and keeps melee/guns able to hit')
+}
+
+// 11. Points of Interest (4 corner Radio Towers, Ambush Roadblocks, Wrecked Convoys, Derelict Cargo Ship, Distress Beacons) & Blueprint Progression.
+{
+	const pois=game.map.pois||[]
+	assert.equal(pois.length,12,'island must place all 12 POIs')
+	const towers=pois.filter(q=>q.type==='tower')
+	assert.equal(towers.length,4,'4 corner Radio Towers placed')
+	assert(towers.some(q=>q.x<0&&q.z<0),'NW Radio Tower in NW quadrant')
+	assert(towers.some(q=>q.x>0&&q.z<0),'NE Radio Tower in NE quadrant')
+	assert(towers.some(q=>q.x<0&&q.z>0),'SW Radio Tower in SW quadrant')
+	assert(towers.some(q=>q.x>0&&q.z>0),'SE Radio Tower in SE quadrant')
+	assert.equal(pois.filter(q=>q.type==='roadblock').length,3,'3 Ambush Roadblocks placed')
+	assert.equal(pois.filter(q=>q.type==='convoy').length,2,'2 Wrecked Convoys placed')
+	assert.equal(pois.filter(q=>q.type==='ship').length,1,'1 Derelict Cargo Ship placed')
+	assert.equal(pois.filter(q=>q.type==='beacon').length,2,'2 Distress Beacons placed')
+
+	const poiSim=globalThis.test.simulation(game.map,()=>{})
+	poiSim.start(null);poiSim.debug.completeIntro();poiSim.enemies.length=0
+	const pp=poiSim.p
+	pp.rescued=['weapons','engineer','scientist']
+	for(const k of matKeys)pp.stash[k]=200
+	pp.crystals=50
+	pp.x=homePos.x;pp.z=homePos.z;poiSim.tick(.02,{})
+	// Starter module (Salvage radio) needs NO blueprint, while radar / Quadruped / Twin pipes require POI blueprints.
+	assert(poiSim.assemble('modules',modIdx('radio')),'Salvage radio requires no blueprint')
+	assert(!poiSim.assemble('modules',modIdx('radar')),'Long-range radar is locked behind NW Radio Tower blueprint')
+	assert(!poiSim.assemble('legs',1),'Quadruped legs are locked behind Pine Valley Convoy blueprint')
+	assert(!poiSim.assemble('guns',1),'Twin pipes is locked behind Highland Distress Beacon blueprint')
+
+	// Repair NW Radio Tower: spends resources, spawns alien swarm, counts down holdout, awards blueprint + sensor boost!
+	const nw=pois.find(q=>q.id==='nw_tower')
+	const metalBefore=pp.stash.metal
+	pp.x=nw.x;pp.z=nw.z;poiSim.tick(.02,{})
+	assert.equal(poiSim.near,nw,'standing at NW Radio Tower targets it for interaction')
+	poiSim.interact()
+	assert.equal(nw.state,'active','interacting with enough resources repairs and activates the tower')
+	assert(pp.stash.metal<metalBefore,'repairing the tower spends required metal')
+	assert(poiSim.enemies.some(e=>e.poiId===nw.id),'activating the tower spawns an alien swarm')
+	pp.cheats.invincible=true
+	for(let i=0;i<220;i++)poiSim.tick(.1,{})
+	assert.equal(nw.state,'done','surviving the holdout completes the Radio Tower')
+	assert(pp.blueprints.includes('bp_radar'),'completing NW Radio Tower awards bp_radar blueprint')
+	assert.equal(poiSim.detectionRadius(),135,'repaired Radio Tower boosts base detection radius by +35 m')
+	pp.x=homePos.x;pp.z=homePos.z;poiSim.tick(.02,{})
+	assert(poiSim.assemble('modules',modIdx('radar')),'Long-range radar assembles once bp_radar is discovered')
+
+	// Ambush Roadblock: triggers ambush, clearing all ambushers completes it and unlocks bp_boost!
+	const rb=pois.find(q=>q.id==='rb_west')
+	pp.x=rb.x;pp.z=rb.z;poiSim.tick(.05,{})
+	assert.equal(rb.state,'active','entering an Ambush Roadblock triggers the ambush')
+	const ambushers=poiSim.enemies.filter(e=>!e.dead&&e.poiId===rb.id)
+	assert(ambushers.length>=5,'roadblock spawns an ambush pack')
+	for(const e of ambushers)e.dead=true
+	poiSim.tick(.05,{})
+	assert.equal(rb.state,'done','clearing all ambush aliens secures the roadblock')
+	assert(pp.blueprints.includes('bp_boost'),'securing West Highway Roadblock awards bp_boost blueprint')
+	console.log('PASS  12 POIs (4 corner Radio Towers, Roadblocks, Convoys, Cargo Ship, Distress Beacons) & Blueprint progression')
 }

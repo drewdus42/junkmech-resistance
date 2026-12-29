@@ -875,9 +875,9 @@ addEventListener('keydown',e=>{
 	keys.add(k)
 	if(matchesKey('buildToggle',k)&&p.hasMech){go('basebuild-toggle');return}
 	if(game.buildPiece){
-		if(matchesKey('buildPlace',k)){
-			if(game.buildPiece==='remove')go('basebuild-remove')
-			else go('basebuild-place')
+		if(matchesKey('buildRemove',k)){
+			if(game.buildPiece==='remove')go('basebuild-pick-'+(game.lastBuildPiece||'barrier'))
+			else{game.lastBuildPiece=game.buildPiece;go('basebuild-pick-remove')}
 			return
 		}
 		const delta=matchesKey('buildPrev',k)?-1:matchesKey('buildNext',k)?1:0

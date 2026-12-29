@@ -22,7 +22,7 @@ export const HOTKEY_DEFS=[
 	{id:'buildToggle',label:'Base Build Menu',group:'build',def:'KeyB'},
 	{id:'buildPrev',label:'Previous Buildable',group:'build',def:'KeyQ'},
 	{id:'buildNext',label:'Next Buildable',group:'build',def:'KeyE'},
-	{id:'buildPlace',label:'Place / Remove Piece',group:'build',def:'KeyX'},
+	{id:'buildRemove',label:'Toggle Remove Mode',group:'build',def:'KeyX'},
 ]
 
 const DEF_BY_ID=Object.fromEntries(HOTKEY_DEFS.map(d=>[d.id,d]))

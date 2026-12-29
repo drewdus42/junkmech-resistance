@@ -8,7 +8,7 @@ import {isMuted,getAudioSettings} from './audio.js'
 import {HOTKEY_DEFS,getKey,keyLabel,keyGlyphName} from './hotkeys.js'
 import {slotSummaries,getActiveSlot,slotDetail,SLOT_COUNT} from './saves.js'
 
-export const GAME_VERSION='v0.5.1'
+export const GAME_VERSION='v0.5.2'
 const ui=document.querySelector('#ui')
 const id=k=>document.getElementById(k)
 
@@ -1298,8 +1298,8 @@ export function hud(game,flash,coop){
 	}
 	const damagedBldg=game.findDamagedBuilding?.(5.8)
 	let tipText=''
-	if(game.buildPiece==='remove')tipText='REMOVE MODE  ·  Move near a placed piece and Click or tap Remove Piece (100% refund)  ·  Esc to exit'
-	else if(game.buildPiece)tipText=`BASE BUILD MODE  ·  ${keyLabel(getKey('buildPrev'))} / ${keyLabel(getKey('buildNext'))} select  ·  Mouse wheel rotates  ·  Click or press ${keyLabel(getKey('buildPlace'))} to place  ·  ${keyLabel(getKey('buildToggle'))} or Esc to exit`
+	if(game.buildPiece==='remove')tipText=`REMOVE MODE  ·  Move near a placed piece and Click to remove (100% refund)  ·  ${keyLabel(getKey('buildRemove'))} to build  ·  Esc to exit`
+	else if(game.buildPiece)tipText=`BASE BUILD MODE  ·  ${keyLabel(getKey('buildPrev'))} / ${keyLabel(getKey('buildNext'))} select  ·  Mouse wheel rotates  ·  Click to place  ·  ${keyLabel(getKey('buildRemove'))} remove mode  ·  ${keyLabel(getKey('buildToggle'))} or Esc to exit`
 	else if(damagedBldg)tipText=`Press ${keyPrompt('keyboard-r','xbox-y')} to repair ${damagedBldg.label||basePieces.find(b=>b.key===damagedBldg.key)?.name||'Structure'} (FREE)`
 	else if(p.onFoot&&p.hasMech){
 		if(p.hp<p.max)tipText=`Stand beside your mech and press ${keyPrompt('keyboard-r','xbox-y')} to repair it (Metal + Wires + Wood)`

@@ -8,7 +8,7 @@ import {isMuted,getAudioSettings} from './audio.js'
 import {HOTKEY_DEFS,getKey,keyLabel,keyGlyphName} from './hotkeys.js'
 import {slotSummaries,getActiveSlot,slotDetail,SLOT_COUNT} from './saves.js'
 
-export const GAME_VERSION='v0.5.0'
+export const GAME_VERSION='v0.5.1'
 const ui=document.querySelector('#ui')
 const id=k=>document.getElementById(k)
 
@@ -452,7 +452,7 @@ function hotkeysSettingsPanel(game){
 		<p class="setNote">${rebinding?'Press a key to assign it, or press <b>Esc</b> to cancel.':'Click any control to remap it. Module actions and Base Building have their own dedicated keys.'}</p>
 		<div class="hkGrid">
 			<section class="dbgSec"><h3>Core Controls</h3><div class="hkList">${coreRows}</div></section>
-			<section class="dbgSec"><h3>Module Actions</h3><div class="hkList">${modRows}</div><h3 style="margin-top:10px">Base Building</h3><div class="hkList">${buildRows}</div></section>
+			<section class="dbgSec"><h3>Module Actions</h3><div class="hkList">${modRows}</div><h3 style="margin-top:10px">Base Building</h3><div class="hkList">${buildRows}</div><p class="setNote">Scroll the mouse wheel to rotate the selected piece.</p></section>
 		</div>
 		<div class="settingsBtns">
 			<button class="textbtn" data-go="hotkeys-reset">Reset Hotkeys</button>
@@ -675,7 +675,7 @@ export function screen(mode,game,preview,coop){
 			${moduleButtons()}
 			<div class="topright">
 				<button id="coopHud" class="chip coopChip" data-go="coop" hidden></button>
-				<button id="baseBuildBtn" class="chip bagChip" data-go="basebuild-toggle" title="Base Building: Barriers, Gates &amp; Auto-Turrets (C)">${icon('tool')}<span>Build</span></button>
+				<button id="baseBuildBtn" class="chip bagChip" data-go="basebuild-toggle" title="Base Building (${keyLabel(getKey('buildToggle'))})">${icon('tool')}<span>Build</span></button>
 				<div class="hotkeys" data-layout="inventory"><button class="chip bagChip" data-go="inventory" title="Open Parts Inventory (Tab)">${icon('cargo')}<b class="in-kbm">${glyph('keyboard-tab')}</b><b class="in-pad">${glyph('analog-l-click')}</b><span>Cargo</span></button></div>
 				${square('sound',snd,'Toggle sound','sound')}${square('map','map','Island map (M)','map')}${square('pause','pause','Pause (Esc)','pause')}
 			</div>
@@ -903,7 +903,16 @@ export function drawMap(canvas,game,full){
 	c.drawImage(terrainChart(),-extent,-extent)
 	for(const o of game.map.blocks)if(o.rect&&!o.dead){
 		if(!full&&(Math.abs(o.x-p.x)>88||Math.abs(o.z-p.z)>88))continue
-		c.fillStyle='#c18555';c.fillRect(o.x-o.r,o.z-(o.rz||o.r),o.r*2,2*(o.rz||o.r))
+		if(o.front){
+			c.save();c.translate(o.x,o.z);c.rotate(-o.angle)
+			if(o.front.parking){
+				c.fillStyle='#646468';c.fillRect(-o.front.w,o.rz,o.front.w*2,o.front.setback)
+			}
+			c.fillStyle='#c18555';c.fillRect(-o.r,-o.rz,o.r*2,o.rz*2)
+			c.restore()
+		}else{
+			c.fillStyle='#c18555';c.fillRect(o.x-o.r,o.z-(o.rz||o.r),o.r*2,2*(o.rz||o.r))
+		}
 	}
 	// Large alien strongholds: ALWAYS shown on the full island map (never gated by the detection radius), not on the minimap.
 	const activeBases=(game.map.bases||[]).filter(b=>b.active)
@@ -932,7 +941,7 @@ export function drawMap(canvas,game,full){
 		c.strokeStyle='#292237';c.lineWidth=(full?2.6:.72)*inv;c.stroke()
 	}
 	// Scavengeable piles & cars: yellow dots within detection radius of the mech.
-	for(const o of game.map.scrap)if(!o.dead&&inDetect(o)){
+	for(const o of game.map.scrap)if(!o.dead&&(!o.yardJunk||p.hasMech)&&inDetect(o)){
 		dot(o,o.propKind==='vein'?'#ee9aff':'#ffd84a',full?4.7:1.9)
 	}
 	if(full)for(const [name,x,z] of districtsOnMap){
@@ -1030,6 +1039,23 @@ export function drawMap(canvas,game,full){
 			c.restore()
 		}
 	}
+	// A screen-sized pin stays upright even when panned off the chart.
+	const dx=home.x-(full?mapView.panX:p.x),dz=home.z-(full?mapView.panZ:p.z)
+	const hx=(dx*Math.cos(yaw)-dz*Math.sin(yaw))*scale,hz=(dx*Math.sin(yaw)+dz*Math.cos(yaw))*scale
+	const unit=full?Math.min(1.6,Math.max(.85,Math.min(w,h)/580)):Math.min(w,h)/190
+	const reach=full?Math.max(1,Math.abs(hx)/(w/2-39*unit),Math.abs(hz)/(h/2-39*unit)):
+		Math.max(1,Math.hypot(hx,hz)/(w/2-26*unit))
+	c.save()
+	c.setTransform(unit,0,0,unit,w/2+hx/reach,h/2+hz/reach)
+	c.beginPath();c.moveTo(0,0);c.lineTo(-8,-11);c.arc(0,-16,9,Math.PI*.82,Math.PI*2.18);c.closePath()
+	c.lineWidth=2.2;c.strokeStyle='#251c29';c.fillStyle='#ffae38';c.fill();c.stroke()
+	c.beginPath();c.moveTo(-5,-16);c.lineTo(0,-21);c.lineTo(5,-16);c.lineTo(4,-16)
+	c.lineTo(4,-12);c.lineTo(-4,-12);c.lineTo(-4,-16);c.closePath();c.fillStyle='#2a2332';c.fill()
+	if(full){
+		c.font='900 11px Arial, sans-serif';c.textAlign='center';c.textBaseline='middle'
+		c.lineWidth=3;c.strokeText('JUNKYARD',0,-32);c.fillStyle='#ffcd68';c.fillText('JUNKYARD',0,-32)
+	}
+	c.restore()
 	// Player position + facing arrow (teal). While driving, the player arrow IS the mech.
 	c.save();c.translate(p.x,p.z);c.rotate(-p.yaw)
 	c.fillStyle='#63fff0';c.strokeStyle='#1d2430';c.lineWidth=(full?9:.9)*inv
@@ -1255,22 +1281,25 @@ export function hud(game,flash,coop){
 	if(bbBar){
 		const activeKey=game.buildPiece||''
 		bbBar.hidden=!activeKey||!p.hasMech||building||cineOn
-		if(!bbBar.hidden&&bbBar.dataset.key!==activeKey){
-			bbBar.dataset.key=activeKey
-			bbBar.innerHTML=basePieces.map(bp=>{
+		const {capacity,demand,offline}=game.grid
+		const barKey=[activeKey,capacity,demand,offline].join('/')
+		if(!bbBar.hidden&&bbBar.dataset.key!==barKey){
+			bbBar.dataset.key=barKey
+			const status=offline?offline+' offline · Add windmill':'Demand / supply'
+			bbBar.innerHTML=`<div class="bbPower${offline?' low':''}"><b>Power ${demand} / ${capacity}</b><small>${status}</small></div>`+basePieces.map(bp=>{
 				const costStr=Object.entries(bp.cost).map(([k,n])=>`${n} ${materials[k].name}`).join(', ')
-				return `<button class="bbPick${activeKey===bp.key?' on':''}" data-go="basebuild-pick-${bp.key}"><b>${bp.name}</b><small>${costStr}</small></button>`
+				return `<button class="bbPick${activeKey===bp.key?' on':''}" data-go="basebuild-pick-${bp.key}"><b>${bp.name}${bp.power?' · '+(bp.power>0?'+':'')+bp.power+' power':''}</b><small>${costStr}</small></button>`
 			}).join('')+`<button class="bbPick${activeKey==='remove'?' on':''}" data-go="basebuild-pick-remove"><b>Remove</b><small>100% refund</small></button>`+
 				(activeKey==='remove'
 					?`<button class="bbAct place" data-go="basebuild-remove">Remove Piece</button>`
-					:`<button class="bbAct" data-go="basebuild-rot">${keyLabel(getKey('buildRotL'))} / ${keyLabel(getKey('buildRotR'))} Rotate</button><button class="bbAct place" data-go="basebuild-place">Place (Click)</button>`)+
+					:`<button class="bbAct" data-go="basebuild-rot">Rotate</button><button class="bbAct place" data-go="basebuild-place">Place (Click)</button>`)+
 				`<button class="bbAct" data-go="basebuild-toggle">Done</button>`
 		}
 	}
 	const damagedBldg=game.findDamagedBuilding?.(5.8)
 	let tipText=''
 	if(game.buildPiece==='remove')tipText='REMOVE MODE  ·  Move near a placed piece and Click or tap Remove Piece (100% refund)  ·  Esc to exit'
-	else if(game.buildPiece)tipText=`BASE BUILD MODE  ·  Hold ${keyLabel(getKey('buildRotL'))} / ${keyLabel(getKey('buildRotR'))} to rotate  ·  Click or press ${keyLabel(getKey('buildPlace'))} to place  ·  ${keyLabel(getKey('buildToggle'))} or Esc to exit`
+	else if(game.buildPiece)tipText=`BASE BUILD MODE  ·  ${keyLabel(getKey('buildPrev'))} / ${keyLabel(getKey('buildNext'))} select  ·  Mouse wheel rotates  ·  Click or press ${keyLabel(getKey('buildPlace'))} to place  ·  ${keyLabel(getKey('buildToggle'))} or Esc to exit`
 	else if(damagedBldg)tipText=`Press ${keyPrompt('keyboard-r','xbox-y')} to repair ${damagedBldg.label||basePieces.find(b=>b.key===damagedBldg.key)?.name||'Structure'} (FREE)`
 	else if(p.onFoot&&p.hasMech){
 		if(p.hp<p.max)tipText=`Stand beside your mech and press ${keyPrompt('keyboard-r','xbox-y')} to repair it (Metal + Wires + Wood)`
@@ -1354,10 +1383,16 @@ export function hud(game,flash,coop){
 	const structBars=[]
 	if(game.map.workshop&&game.map.workshop.hp<game.map.workshop.max)structBars.push(game.map.workshop)
 	for(const w of game.map.yardWalls||[])if(!w.dead&&w.hp<w.max)structBars.push(w)
-	for(const d of game.defenses||[])if(!d.dead&&d.hp<d.max)structBars.push(d)
+	for(const d of game.defenses||[])if(!d.dead&&(d.hp<d.max||d.powered===false))structBars.push(d)
 	for(const o of structBars){
-		const [x,y]=project(o.x,o.top||(o.key==='floodlight'?5.6:o.key==='gate'?4.6:2.4),o.z)
+		const [x,y]=project(o.x,o.top||(o.key==='floodlight'?5.6:o.key==='gate'?4.6:o.key==='turret'?5:o.key==='windmill'?10.9:2.4),o.z)
 		if(x<0||x>innerWidth||y<0||y>innerHeight)continue
+		if(o.powered===false){
+			ctx.save();ctx.fillStyle='#241a22';ctx.fillRect(x-35,y-21,70,17)
+			ctx.font='bold 10px Arial';ctx.fillStyle='#ffb454';ctx.textAlign='center';ctx.fillText('NO POWER',x,y-9)
+			ctx.restore()
+			if(o.hp>=o.max)continue
+		}
 		const w=o.yardHQ?68:46
 		ctx.fillStyle='#211924';ctx.fillRect(x-w/2-2,y-2,w+4,8)
 		ctx.fillStyle=o.yardHQ?'#ffbe48':'#7affb2'

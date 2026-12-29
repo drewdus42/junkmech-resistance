@@ -2,7 +2,7 @@ import * as T from 'three'
 import {random,TAU} from './model.js'
 import {beachWidth,inland,inRoad,elevation,onQuay} from './geography.js'
 import {inYard,YARD_DX,YARD_DZ} from './yard.js'
-import {sites,radius} from './strongholds.js'
+import {sites,baseRadius} from './strongholds.js'
 
 function buildPatch(rng){
 	const pos=[],color=[],uv=[]
@@ -32,7 +32,7 @@ function buildPatch(rng){
 	return g
 }
 
-export function makeGrass(scene){
+export function makeGrass(scene,occupied){
 	const rng=random(964),blade=buildPatch(rng)
 	const mat=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true})
 	const transform=new T.Object3D(),patches=[],spots=[]
@@ -44,7 +44,7 @@ export function makeGrass(scene){
 		const field=[]
 		function patch(x,z,size,y=0){
 			const edge=inland(x,z)
-			if((Math.abs(x)<84&&z> -109&&z<45)||(x>53&&x<275&&z>451)||edge<beachWidth(x,z)-1||inRoad(x,z,size*.78)||onQuay(x,z)||sites.some(([,u,v])=>(x-u)**2+(z-v)**2<(radius+2)**2))return
+			if(occupied(x,z,size*.73)||(Math.abs(x)<84&&z> -109&&z<45)||(x>53&&x<275&&z>451)||edge<beachWidth(x,z)-1||inRoad(x,z,size*.78)||onQuay(x,z)||sites.some(([,u,v,,boss])=>(x-u)**2+(z-v)**2<(baseRadius({boss})+2+size)**2))return
 			if(inYard(x,z)&&Math.min(x-(YARD_DX-33),(YARD_DX-1)-x,z-(YARD_DZ+1),(YARD_DZ+33)-z)>.67)return
 			const record={x,z,size,y,rotation:rng(0,TAU),height:rng(.59,1.22),hue:rng()}
 			field.push(record);spots.push(record)

@@ -11,7 +11,39 @@ canvas{display:block}
 #game,#vignette,#load,#ui,#fx{position:fixed;inset:0}
 #game{width:100%;height:100%}
 body[data-screen=play] #game{cursor:crosshair}
-#load{display:grid;place-items:center;background:#14101b;color:#ffd052;font:900 clamp(18px,4vh,28px)/1 Impact,Haettenschweiler,"Arial Black",sans-serif;letter-spacing:1px;z-index:30}
+/* Boot artwork is embedded so it can paint before WebGL initialises. */
+#load{
+	display:grid;place-items:center;z-index:1000;isolation:isolate;
+	background:radial-gradient(ellipse at 50% 42%,#42323b 0%,#241d29 44%,#100e18 87%);
+	padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)
+}
+#load::before{
+	content:"";position:absolute;inset:0;z-index:-1;
+	background:linear-gradient(#ffdaad0a 1px,transparent 1px),linear-gradient(90deg,#ffdaad0a 1px,transparent 1px);
+	background-size:38px 38px;mask-image:radial-gradient(ellipse,#000,transparent 78%)
+}
+.bootPanel{width:min(86vw,118vh,650px);transform:translateY(-3%)}
+.bootPanel img{display:block;width:100%;height:auto;filter:drop-shadow(0 9px 10px #0c081176)}
+.bootReadout{width:78%;margin:clamp(10px,3vh,32px) auto 0}
+#loadBar{
+	height:clamp(14px,2.7vh,21px);border-radius:5px;padding:3px;
+	border:1px solid #928389;background:#110e19;box-shadow:0 2px 0 #0a0810,0 0 0 3px #302833,inset 0 1px 4px #030208
+}
+#loadBar::before{
+	content:"";display:block;width:var(--loaded,0%);height:100%;border-radius:2px;
+	background:repeating-linear-gradient(-58deg,transparent 0 10px,#94431555 10px 15px),linear-gradient(#ffe589,#ffb422 52%,#e78023);
+	box-shadow:inset 0 1px #fff0ad,0 0 12px #ffb52640
+}
+.bootStatus{
+	display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:12px;
+	font:800 clamp(10px,1.7vh,14px)/1.3 "Segoe UI",Roboto,Arial,sans-serif;letter-spacing:.11em;text-transform:uppercase;color:#dfd3c8
+}
+#loadPercent{color:#ffc954;font-variant-numeric:tabular-nums}
+#load.complete{animation:bootOut .22s ease-in both;pointer-events:none}
+@keyframes bootOut{from{opacity:1}to{opacity:0}}
+@media(prefers-reduced-motion:reduce){#load.complete{animation-duration:1ms}}
+#load.failed #loadPercent,#load.failed #loadBar{display:none}
+#load.failed .bootStatus{justify-content:center;text-align:center;color:#ffbd72}
 #vignette{pointer-events:none;background:radial-gradient(ellipse at 57% 44%,transparent 36%,rgba(7,10,28,.42) 107%)}
 #ui{
 	pointer-events:none;
@@ -782,7 +814,10 @@ body[data-input="pad"] button:focus{outline:2px solid #ffd052;outline-offset:3px
 .mapZoomBtn{padding:4px 9px;font-size:12px;min-width:30px}
 #atlas{cursor:grab;touch-action:none}
 #atlas:active{cursor:grabbing}
-.baseBuildBar{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7;pointer-events:auto;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:8px 10px;border-radius:14px;background:#161221e8;border:1.5px solid #4c3f63;box-shadow:0 8px 24px #000a;max-width:94vw}
+.baseBuildBar{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7;pointer-events:auto;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:8px 10px;border-radius:14px;background:#161221e8;border:1.5px solid #4c3f63;box-shadow:0 8px 24px #000a;width:max-content;max-width:94vw;box-sizing:border-box}
+.bbPower{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#77eccc;font-size:13px;padding:2px 6px}
+.bbPower.low{color:#ffb658}
+.bbPower small{font-size:10px}
 .bbPick,.bbAct{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 10px;border-radius:9px;border:1px solid #3c4857;background:#1d232c;color:#f0e6d2;font-size:12px;font-weight:700;cursor:pointer}
 .bbPick small{font-size:10px;font-weight:500;color:#c9bea8}
 .bbPick.on{background:#e8a93c;color:#1a130c;border-color:#ffe08a}

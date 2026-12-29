@@ -52,14 +52,14 @@ Object.assign(globalThis,{
 })
 Object.defineProperty(globalThis,'localStorage',{value:{setItem:(k,v)=>store.set(k,v),getItem:k=>store.get(k)??null,removeItem:k=>store.delete(k),clear:()=>store.clear()}})
 const result=await build({
-	entryPoints:['src/game.js'],bundle:true,format:'iife',write:false,platform:'browser',
+	entryPoints:['src/startup.js'],bundle:true,format:'iife',write:false,platform:'browser',
 	plugins:[{name:'headless-test',setup(b){
 		b.onLoad({filter:/geography[.]js$/},({path})=>({
 			contents:readFileSync(path,'utf8')+'\nglobalThis.geoDebug={groundY,waterline,elevation,inland,shore,inRoad,routes,lake,piers};'
 		}))
 		b.onLoad({filter:/[\\/]view\.js$/},({path})=>({
 			contents:readFileSync(path,'utf8').replace('new T.WebGLRenderer(', 'fakeRenderer(')+
-				'\nglobalThis.activeRig=()=>hero;globalThis.bayCamera=camera;globalThis.activeFlows=()=>flyingFlows.length;globalThis.viewDebug={scene,headlightBeams,npcModels,flameShotPool,enemies,infusedEnemies,playerModel,mechRing,mechZone,mechRingMat,mechZoneMat,dustMesh,missilePool};globalThis.viewDebug.modelKey=()=>lastModel;function fakeRenderer(){return {shadowMap:{},setPixelRatio(){},setSize(){},render(scene,camera){scene.updateMatrixWorld();camera.updateMatrixWorld()}}}'
+				'\nglobalThis.activeRig=()=>hero;globalThis.bayCamera=camera;globalThis.activeFlows=()=>flyingFlows.length;globalThis.viewDebug={scene,updateDefenses,defenseViews,headlightBeams,npcModels,flameShotPool,enemies,infusedEnemies,playerModel,mechRing,mechZone,mechRingMat,mechZoneMat,dustMesh,missilePool};globalThis.viewDebug.modelKey=()=>lastModel;function fakeRenderer(){return {shadowMap:{},setPixelRatio(){},setSize(){},render(scene,camera){scene.updateMatrixWorld();camera.updateMatrixWorld()}}}'
 		}))
 		b.onLoad({filter:/[\\/]rig\.js$/},({path})=>({
 			contents:readFileSync(path,'utf8')+'\nglobalThis.rigDebug={paints,tintedPaint};'
@@ -74,14 +74,26 @@ const result=await build({
 			contents:readFileSync(path,'utf8')+'\nglobalThis.test={game,p,saved,simulation,startNewGame,change,createCoop};'
 		}))
 		b.onLoad({filter:/[\\/]survival\.js$/},({path})=>({
-			contents:readFileSync(path,'utf8')+'\nglobalThis.survivalDefs={materialKeys,modules,guns,energyGuns,infusions,parts,mechBuildCost};'
+			contents:readFileSync(path,'utf8')+'\nglobalThis.survivalDefs={basePieces,materialKeys,modules,guns,energyGuns,infusions,parts,mechBuildCost};'
 		}))
 		b.onLoad({filter:/[\\/]interface\.js$/},({path})=>({
 			contents:readFileSync(path,'utf8')+'\nglobalThis.mapDebug={drawMap,hud,screen};'
 		}))
 	}}]
 })
+const loading=[]
+id('loadBar').setAttribute=(name,value)=>{if(name==='aria-valuenow')loading.push(Number(value))}
+id('loadBar').style.setProperty=(key,value)=>{id('loadBar').style[key]=value}
 runInThisContext(result.outputFiles[0].text)
+for(let i=0;i<30&&!window.ready;i++){
+	nextFrame(now+=1000/60)
+	await new Promise(resolve=>setImmediate(resolve))
+}
+assert(window.ready,'the loading screen finishes after the first rendered frame')
+assert(loading.length>5&&loading.every((v,i)=>v>(loading[i-1]??0)&&v<=100))
+assert.equal(id('loadBar').style['--loaded'],'100%')
+assert.equal(id('loadPercent').textContent,'100%')
+console.log('PASS  Progressive island loading reaches 100%')
 const {game,p,saved}=globalThis.test
 const step=(frames=1)=>{for(let j=0;j<frames;j++)nextFrame(now+=1000/60)}
 const key=code=>globalEvents.keydown({code,preventDefault:noop})
@@ -209,10 +221,20 @@ assert.equal(introPiles.length,5,'five intro scrap piles in the Junkyard')
 const yieldTotals={metal:0,wood:0,wires:0,glass:0,battery:0}
 for(const pile of introPiles)for(const k of pile.yield)yieldTotals[k]++
 assert.deepEqual(yieldTotals,introCost,'Junkyard intro piles must hold exactly enough parts to build the mech, no more no less')
-const legacyYardScrap=game.map.destructibles.filter(o=>o.scavenge&&!o.intro&&Math.abs(o.x-homePos.x)<11&&Math.abs(o.z-homePos.z)<11&&!o.dead)
-assert.equal(legacyYardScrap.length,0,'no extra scavengeable piles left in the Junkyard')
+const yardModel=game.map.objects.find(o=>o.yard).m
+assert(yardModel.getObjectByName('ShippingContainer2'),'storage bin remains')
+assert(!yardModel.getObjectByName('ShippingContainer1'),'extra shipping container removed')
+assert(!game.map.blocks.some(o=>Math.hypot(o.x-55.6,o.z-141.2)<.1),'no invisible container collider')
+const yardSalvage=game.map.destructibles.filter(o=>o.yardJunk)
+const heaps=yardSalvage.filter(o=>o.scavengeLabel==='Scrap heap')
+assert(heaps.length&&heaps.every(o=>o.yield?.length===1&&['metal','wood','wires'].includes(o.yield[0])))
+assert(yardSalvage.length>=20&&yardSalvage.every(o=>!o.dead&&o.scavenge&&o.hp>0))
+assert(yardSalvage.filter(o=>o.scavengeLabel==='Stacked cars'&&o.m.children.length===2).length>=2)
 assert(!game.map.destructibles.some(o=>o.propKind==='tree'&&Math.abs(o.x-homePos.x)<11&&Math.abs(o.z-homePos.z)<11),'no trees spawn inside the Junkyard')
-assert(game.map.blocks.filter(o=>o.scavenge&&!o.intro&&Math.abs(o.x-homePos.x)<11&&Math.abs(o.z-homePos.z)<11).every(o=>o.m.visible===false),'retired legacy yard debris is hidden, not drawn over the intro piles')
+for(const o of yardSalvage){
+	p.x=o.x+o.r+.5;p.z=o.z;step()
+	assert(!game.near?.yardJunk,'extra salvage must not interfere with the five starter piles')
+}
 // The pre-mech intro survivor carries no gun (it is only drawn in the open-world on-foot mode).
 assert(globalThis.viewDebug.playerModel.gun,'player survivor model has a pistol')
 assert.equal(globalThis.viewDebug.playerModel.gun.visible,false,'no player gun during the on-foot intro')
@@ -239,7 +261,36 @@ assert.equal(p.montage,0)
 const leftovers=game.totalParts()
 for(const k of Object.keys(leftovers))assert.equal(leftovers[k],0,'nothing left in cargo/stash after mech built: '+k)
 assert.equal(game.cargoUsed(),0)
-assert(!game.map.introPiles.some(o=>!o.dead),'nothing left to scavenge in the Junkyard after mech built')
+assert(!game.map.introPiles.some(o=>!o.dead),'starter piles remain consumed after mech built')
+// Keyboard build selection is contextual, including at the workshop where E normally interacts.
+{
+	const pieces=globalThis.survivalDefs.basePieces
+	const tap=code=>{key(code);up(code)}
+	let consumed=0
+	const wheel=deltaY=>globalEvents.wheel({deltaY,preventDefault(){consumed++}})
+	tap('KeyB')
+	assert.equal(game.buildPiece,pieces[0].key)
+	const angle=game.buildRot
+	tap('KeyQ')
+	assert.equal(game.buildPiece,pieces.at(-1).key)
+	key('KeyE')
+	globalEvents.keydown({code:'KeyE',repeat:true,preventDefault:noop})
+	step(3);up('KeyE');screen('play')
+	assert.equal(game.buildPiece,pieces[0].key)
+	assert.equal(game.buildRot,angle,'holding E cannot rotate or interact')
+	for(let i=1;i<pieces.length;i++){
+		tap('KeyE')
+		assert.equal(game.buildPiece,pieces[i].key)
+	}
+	wheel(100)
+	assert(Math.abs(game.buildPreviewPos().rot-angle+Math.PI/12)<1e-6)
+	wheel(-100)
+	assert(Math.abs(game.buildRot-angle)<1e-6)
+	tap('Escape');wheel(100)
+	assert.equal(consumed,2,'wheel rotation is limited to build mode')
+	assert.equal(game.buildPiece,'')
+	console.log('PASS  Q/E cycle buildables, wheel rotates and closing build mode releases controls')
+}
 // Building the base mech unlocks Co-op in the pause menu and on the title (saved game now has hasMech).
 assert.equal(saved().p.hasMech,true,'the mech build is saved with hasMech')
 key('Escape');step();screen('pause')
@@ -381,6 +432,7 @@ step(120) // 2.0s in: car must STILL not be finished because it now takes 4.2s!
 assert(!carWreck.dead,'4.2s vehicle scavenge must still be in progress at 2.0s')
 step(145) // ~4.4s total: now completed!
 assert(carWreck.dead,'4.2s vehicle scavenge should complete after standing by it')
+assert(carWreck.yardJunk&&!carWreck.m.visible,'stacked cars clear together after salvage')
 assert(p.fuel>75,'siphoning a car should refuel tank')
 assert((p.cargo.gas||0)<=1,'at most one Gas can can overflow into cargo from a car')
 assert.equal(p.stash.gas||0,0,'scavenging far from the Junkyard never puts overflow gas into stash')
@@ -1323,6 +1375,7 @@ console.log('PASS  Aliens no longer drop crystals or show crystal-drop infusions
 	const purpleFills=r=>r.ops.filter(o=>o.op==='fill'&&o.color==='#b85cff').length
 	assert.equal(msim.detectionRadius(),270,'scanner upgrades fitted radar')
 	let m=renderMap()
+	assert(m.ops.some(o=>o.txt==='JUNKYARD')&&renderMap(false).hasColor('#ffae38'),'permanent Junkyard pin on both maps')
 	assert(m.ops.some(o=>o.op==='text'&&o.txt==='?'),'survivors to rescue appear as ? on the map (not limited by the detection radius)')
 	assert.equal(yellowFills(m),2,'only alive scavengeables within the detection radius around the mech show as yellow dots (far scrap stays outside 270 m)')
 	assert(m.hasColor('#ffb02e'),'parked mech marker is shown on the map')
@@ -1375,6 +1428,22 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 		assert(s.scavenge&&s.propKind==='station'&&s.scavengeLabel==='Gas station','gas stations are scavengeable station props')
 		assert(s.fuelCans===12,'gas stations hold lots of fuel cans: '+s.fuelCans)
 		assert(s.keepModel===true,'drained gas stations stay standing')
+		for(const dx of [-s.r,s.r])for(const dz of [-s.r,s.r]){
+			const {fx,fz}=s.front
+			const edge=globalThis.geoDebug.elevation(s.x+dx*fz+dz*fx,s.z-dx*fx+dz*fz)
+			assert(Math.abs(edge-s.m.position.y)<.14,s.town+' station sits on level ground')
+		}
+	}
+	{
+		const arena=flat()
+		const sim=globalThis.test.simulation(arena,()=>{})
+		sim.start(null);sim.debug.completeIntro();sim.enemies.length=0
+		const heap={...heaps[0],dIdx:0,dead:false}
+		arena.blocks.push(heap);arena.destructibles.push(heap)
+		Object.assign(sim.p,{x:heap.x+2.1,z:heap.z})
+		sim.tick(.02,{});sim.setScavengeHold(true)
+		for(let i=0;i<140&&!heap.dead;i++)sim.tick(.02,{})
+		assert(heap.dead&&sim.cargoUsed()===1&&sim.p.cargo[heap.yield[0]]===1,'yard heap yields one common part')
 	}
 	{
 		const stMap=flat()
@@ -1848,9 +1917,10 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 	assert(sim.equipArm(0,-1)&&!q.equippedMods.includes('sight'))
 	const veins=game.map.veins
 	for(const b of game.map.bases){
-		const near=veins.filter(v=>Math.hypot(v.x-b.x,v.z-b.z)<=32)
+		const offset=b.boss?25.2:0
+		const near=veins.filter(v=>Math.hypot(v.x-b.x,v.z-b.z)<=32+offset)
 		assert(near.length>=2&&near.length<=3)
-		assert(near.every(v=>Math.hypot(v.x-b.x,v.z-b.z)>=20&&[1,2].includes(v.crystalYield)))
+		assert(near.every(v=>Math.hypot(v.x-b.x,v.z-b.z)>=20+offset&&[1,2].includes(v.crystalYield)))
 	}
 	assert.deepEqual([...new Set(veins.map(v=>v.crystalYield))].sort(),[1,2])
 	for(const {crystalYield} of veins){
@@ -1873,6 +1943,48 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 	for(const [x,z] of piers){
 		assert(groundY(x,z)<waterline&&waterline<elevation(x,z),'seabed, water and pier are vertically separated')
 	}
+	const buildings=game.map.objects.filter(o=>o.front)
+	const parked=game.map.scrap.filter(o=>o.parked)
+	const parking=buildings.filter(o=>o.front.parking)
+	assert(buildings.length>300&&parking.length>25&&parked.length>40)
+	for(const type of ['dealer','plaza','retail','greenhouse','house','tower','warehouse','hotel','observatory','plant']){
+		assert(buildings.some(o=>o.front.type===type),'missing roadside '+type)
+	}
+	assert.equal(buildings.filter(o=>o.front.type==='fuel').length,13)
+	for(const o of buildings){
+		const {fx,fz,curbX,curbZ,setback,w,d,x,z,type}=o.front
+		const reach=o.rz+setback
+		assert(Math.hypot(fx-Math.sin(o.angle),fz-Math.cos(o.angle))<1e-6,'front door faces street')
+		assert(Math.hypot(curbX-o.x-fx*reach,curbZ-o.z-fz*reach)<1e-6,'consistent curb setback')
+		assert(!inRoad(curbX-.2*fx,curbZ-.2*fz)&&inRoad(curbX+.2*fx,curbZ+.2*fz),'front walk ends at curb')
+		for(const u of [-o.r,0,o.r])for(const v of [-o.rz,0,o.rz]){
+			assert(!inRoad(o.x+u*fz+v*fx,o.z-u*fx+v*fz),type+' footprint clear of traffic')
+		}
+		for(const b of game.map.blocks){
+			if(b.front||b.parked)continue
+			const dx=b.x-x,dz=b.z-z
+			assert(Math.abs(dx*fx+dz*fz)>=d+b.r||Math.abs(dx*fz-dz*fx)>=w+b.r,
+				type+' plot obstructed by '+(b.propKind||b.district)+' at '+[b.x,b.z])
+		}
+	}
+	for(const car of parked){
+		assert(car.propKind==='car'&&car.scavenge&&!inRoad(car.x,car.z))
+		assert(parking.some(o=>{
+			const {fx,fz,w,setback}=o.front,dx=car.x-o.x,dz=car.z-o.z
+			const side=Math.abs(dx*fz-dz*fx),depth=dx*fx+dz*fz-o.rz
+			return side>2.3&&side+1<w&&depth>3&&depth+2.3<setback
+		}),'each parked car fits in a marked bay away from the central entrance')
+	}
+	const oblique=buildings.find(o=>o.front.type==='house'&&Math.min(Math.abs(o.front.fx),Math.abs(o.front.fz))>.45)
+	assert(oblique,'houses follow curved roads')
+	const sim=globalThis.test.simulation({structures:[],scrap:[],destructibles:[],blocks:[oblique],bases:[]})
+	sim.start(null);sim.debug.completeIntro();sim.enemies.length=0
+	const {fx,fz}=oblique.front
+	Object.assign(sim.p,{x:oblique.x+fx*5.5,z:oblique.z+fz*5.5,fuel:100})
+	for(let i=0;i<50;i++)sim.tick(.02,{dx:-fx,dz:-fz})
+	const gap=(sim.p.x-oblique.x)*fx+(sim.p.z-oblique.z)*fz-oblique.rz
+	assert(Math.abs(gap-sim.p.r)<.03,'angled facade stops the mech at the wall, gap '+gap)
+	console.log('PASS  Curb placement, rotated collisions and clear frontages for '+buildings.length+' buildings, '+parking.length+' lots, '+parked.length+' parked cars')
 	const districts=key=>game.map.objects.filter(o=>o.district===key)
 	assert(districts('city').length>=75)
 	for(const [x,z] of [[-185,-185],[185,185],[0,-430]]){
@@ -1921,6 +2033,79 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 		assert(inland(sim.p.x,sim.p.z)>.83&&shore(sim.p.x,sim.p.z)<-5,'mech reaches the end of the pier and stops before open water')
 	}
 	console.log('PASS  Terrain grades, curved road clearance, level strongholds, settlements and walkable docks')
+}
+
+
+// Patrols, terrain and resource nodes all respect the full Nexus perimeter.
+{
+	const boss=game.map.bases.find(b=>b.boss)
+	for(const b of game.map.bases){
+		const radius=b.boss?37.8:12.6
+		assert(!game.map.objects.some(o=>(o.rock||o.propKind==='tree'||o.propKind==='vein')&&Math.hypot(o.x-b.x,o.z-b.z)<radius+1))
+	}
+	const arena={structures:[],scrap:[],destructibles:[],blocks:[],bases:[{...boss,id:0,parts:[],pillars:[],bossPillars:[],guns:[],field:{g:{}}}]}
+	const sim=globalThis.test.simulation(arena,()=>{})
+	sim.start(null);sim.debug.completeIntro()
+	const guards=sim.enemies.filter(e=>e.baseId===0)
+	assert(guards.length>=10&&guards.every(e=>Math.hypot(e.x-boss.x,e.z-boss.z)>40),'Nexus garrison spawns outside shield')
+	const e=guards[0]
+	Object.assign(e,{x:boss.x+43,z:boss.z,k:3,stun:0,speed:3})
+	Object.assign(sim.p,{x:e.x+6,z:e.z})
+	sim.enemies.splice(0,sim.enemies.length,e)
+	for(let i=0;i<20;i++)sim.tick(.02,{})
+	assert(e.x>boss.x+43.8,'Nexus defenders pursue nearby players outside the dome')
+	sim.p.x=boss.x+63
+	for(let i=0;i<100;i++)sim.tick(.02,{})
+	assert(Math.hypot(e.x-boss.x,e.z-boss.z)>40&&Math.abs(e.z-boss.z)>1,'idle defender patrols outside the shield')
+}
+{
+	const wall={yardWall:true,x:67,z:145,rect:true,r:10,rz:.24,hp:180,max:180,top:2.2}
+	const flat=()=>({structures:[],scrap:[],destructibles:[],blocks:[wall],bases:[],yardWalls:[wall]})
+	const sim=globalThis.test.simulation(flat(),()=>{})
+	sim.start(null);sim.debug.completeIntro()
+	sim.enemies.length=0
+	for(const k of Object.keys(sim.p.stash))sim.p.stash[k]=200
+	const alien={eid:6000,x:67,z:149,k:3,r:.54,baseId:-1,hp:100,max:100,speed:1,t:0,stun:10,flash:0,reload:10}
+	sim.enemies.push(alien)
+	assert(sim.placeDefense('turret',67,143))
+	assert(sim.placeDefense('floodlight',62,141))
+	for(let i=0;i<36;i++)sim.tick(.02,{})
+	assert.equal(alien.hp,100,'no turret shots without power')
+	const vd=globalThis.viewDebug
+	sim.night=1
+	vd.updateDefenses(sim,true,1)
+	const lamp=vd.defenseViews.get(sim.defenses[1].id).root.userData.floodSpot
+	assert.equal(lamp.intensity,0)
+	assert(sim.placeDefense('windmill',59,136))
+	vd.updateDefenses(sim,true,2)
+	assert(lamp.intensity>0)
+	const rotor=vd.defenseViews.get(sim.defenses[2].id).rotor
+	assert(rotor.geometry.index.count>0)
+	const facing=rotor.rotation.z
+	vd.updateDefenses(sim,true,3)
+	assert.notEqual(facing,rotor.rotation.z)
+	for(let i=0;i<20;i++)sim.tick(.02,{})
+	assert(alien.hp<100&&wall.hp===180,'powered turret shoots past intact fence')
+	assert(sim.placeDefense('turret',72,137)&&sim.placeDefense('turret',76,137))
+	assert(sim.placeDefense('floodlight',76,141))
+	assert.deepEqual(sim.grid,{capacity:12,demand:13,used:11,offline:1})
+	assert.equal(sim.defenses.at(-1).powered,false)
+	const hostGrid={...sim.grid}
+	const guest=globalThis.test.simulation(flat(),()=>{})
+	guest.startGuestSession('grid-test',sim.exportSharedSnapshot())
+	assert.deepEqual(guest.grid,hostGrid,'guest grid agrees with host')
+	sim.save();sim.start(saved())
+	assert.deepEqual(sim.grid,hostGrid,'grid survives save and load')
+	assert(sim.placeDefense('windmill',59,131))
+	assert.equal(sim.grid.offline,0)
+	assert(sim.removeDefense(sim.defenses.at(-1).id))
+	assert.deepEqual(sim.grid,hostGrid,'removing a mill sheds excess loads')
+	sim.shots.push({x:59,z:136,dx:0,dz:0,age:0,life:.6,damage:999})
+	sim.tick(.02,{})
+	assert.equal(sim.grid.capacity,0,'a destroyed windmill stops generating')
+	assert.equal(sim.grid.offline,5)
+	vd.updateDefenses(game,false,0)
+	console.log('PASS  Nexus patrols, clean bases, working windmills, grid overload, save/load, co-op, floodlights and elevated turret fire')
 }
 
 // 8. Island Strongholds (6 sub-bases + 1 Final Boss Base)

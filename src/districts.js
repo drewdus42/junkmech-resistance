@@ -1,36 +1,68 @@
-import {Group} from 'three'
-import {PI,group,box,ball,cyl,rod,bake,shadow,label,random} from './model.js'
+import {retail,greenhouse,showroom} from './retail.js'
+import {Group,BufferGeometry,Float32BufferAttribute} from 'three'
+import {PI,group,mesh,box,ball,cyl,rod,bake,shadow,label,random} from './model.js'
 import {salvaged} from './salvage.js'
 import {shop,bush,lamp} from './props.js'
 import {cities,estates,inRoad,roads,piers,elevation,waterline} from './geography.js'
 
 const iron=0x414449,cream=0xede1bb,glass=0x305363,wood=0x905638,ochre=0xeaa02e
 const paint=[0xa74b36,0x3c737c,0xd79838,0x687e58,0x5a6680]
+// The gable follows the roof pitch. Each end is a single triangular face.
+const gable=new BufferGeometry()
+gable.setAttribute('position',new Float32BufferAttribute([0,0,2.7, 0,1.34,0, 0,0,-2.7],3))
+gable.computeVertexNormals()
 function cottage(p,i){
 	const g=group(p),c=[0x9cb1a1,0xc17a51,0xd9be85,0x83959e,0xc99077][i%5]
 	const roof=[iron,0x914534,0x476565][i%3]
 	box(g,0x867467,0,.06,0,6.5,.53,5.6)
 	box(g,c,0,1.52,0,6.2,2.6,5.4)
+	const upper=i===1||i===4,flat=i===3,lift=upper?2.44:0
+	if(upper){
+		box(g,c,0,4.03,0,6.2,2.47,5.4)
+		box(g,cream,0,2.83,0,6.35,.16,5.51)
+		for(const s of [-1,1]){
+			box(g,glass,3.1*s,4.04,.48,.08,1.4,1.08)
+			box(g,cream,3.13*s,3.32,.48,.16,.13,1.23)
+		}
+		if(i===4){
+			box(g,wood,0,2.66,3.09,5.9,.19,1.17)
+			box(g,cream,0,3.53,3.62,5.92,.1,.1)
+			for(let k=-6;k<=6;k++)box(g,cream,k*.48,3.08,3.62,.07,.89,.07)
+			box(g,glass,0,3.82,2.71,1.08,2.21,.08)
+		}
+	}
 	for(const s of [-1,1]){
-		box(g,roof,0,3.39,s*1.52,6.95,.25,3.46).rotation.x=s*.46
-		for(let k=0;k<4;k++)box(g,c,s*3.05,2.97+k*.29,0,.1,.3,5.1-k*1.17)
-		for(const x of [-2,1.95]){
-			box(g,cream,x,1.77,s*2.72,1.48,1.24,.12)
-			box(g,glass,x,1.77,s*2.8,1.3,1.09,.06)
-			box(g,cream,x,1.77,s*2.85,.06,1.08,.08)
-			box(g,cream,x,1.74,s*2.85,1.32,.075,.08)
+		if(!flat){
+			box(g,roof,0,3.39+lift,s*1.52,6.95,.25,3.46).rotation.x=s*.46
+			mesh(g,gable,c,s*3.1,2.81+lift,0).rotation.y=s>0?PI:0
+		}
+		for(const x of [-2,1.95])for(let floor=0;floor<=(upper?1:0);floor++){
+			const y=1.77+floor*2.31
+			box(g,cream,x,y,s*2.72,1.48,1.24,.12)
+			box(g,glass,x,y,s*2.8,1.3,1.09,.06)
+			box(g,cream,x,y,s*2.85,.06,1.08,.08)
+			box(g,cream,x,y,s*2.85,1.32,.075,.08)
+			if(i===1||i===2)for(const t of [-1,1])box(g,roof,x+t*.87,y,s*2.78,.26,1.22,.09)
 		}
 		box(g,wood,s*1.06,1.27,3.21,.095,2.1,.095)
 		bush(g,s*2.3,.01,3.1,1.3)
 	}
-	box(g,roof,0,4.16,0,7,.14,.19)
-	box(g,0x994d32,1.9,3.92,-.8,.75,1.84,.75)
-	box(g,cream,1.9,4.86,-.8,.87,.17,.87)
+	if(flat){
+		box(g,cream,0,2.94,0,6.89,.29,6.16)
+		box(g,iron,0,3.12,0,6.53,.09,5.86)
+		box(g,c,-1.26,3.56,-.48,3.85,1.02,3.88)
+		box(g,glass,-1.26,3.71,1.48,3.4,.48,.08)
+		box(g,cream,-1.26,4.15,-.48,4.25,.2,4.29)
+		for(let j=0;j<3;j++)box(g,glass,-2.58+j*1.29,4.37,-.46,1.22,.085,2.32).rotation.x=.11
+	}else{
+		box(g,roof,0,4.16+lift,0,7,.14,.19)
+		box(g,0x994d32,1.9,3.92+lift,-.8,.75,1.84,.75)
+		box(g,cream,1.9,4.86+lift,-.8,.87,.17,.87)
+	}
 	box(g,paint[i%5],0,1.31,2.78,1.14,2.14,.14)
 	box(g,glass,0,1.81,2.87,.74,.7,.04)
 	box(g,cream,0,2.44,3.17,2.7,.17,1.26)
 	box(g,0xa99a83,0,.14,3.27,2.52,.28,1.23)
-	box(g,0xbda78a,0,.022,4.59,1.4,.05,1.62)
 	box(g,iron,2.95,.59,4.35,.09,1.18,.09)
 	box(g,paint[(i+1)%5],2.95,1.13,4.35,.34,.31,.49)
 	// Low garden fence, hedging and a border of flowers behind the mailbox.
@@ -45,6 +77,36 @@ function cottage(p,i){
 	}
 	shadow(g,0,0,10,9)
 	bake(g)
+	return g
+}
+
+function office(p,i){
+	const g=group(p),h=9+i*1.73
+	const trim=i===3?0xe0c68b:0xa5b8bb,pane=i===3?0x34555b:0x415772
+	box(g,iron,0,1.49,0,7.44,2.98,7.44)
+	box(g,pane,0,(3+h)/2,0,7.08,h-3,7.08)
+	for(let j=0;j<4;j++){
+		const wall=group(g)
+		wall.rotation.y=j*PI/2
+		for(let k=-2;k<=2;k++){
+			box(wall,glass,k*1.32,1.46,3.74,1.22,2.76,.09)
+			box(wall,trim,k*1.58,h/2,3.58,.16,h,.23)
+		}
+		for(let y=3;y<h-.6;y+=2.21){
+			box(wall,iron,0,y,3.56,7.25,.44,.13)
+			box(wall,trim,0,y+.25,3.6,7.25,.084,.2)
+		}
+	}
+	box(g,trim,0,2.87,4.16,5.4,.21,1.62)
+	for(const s of [-1,1])box(g,cream,s*2.52,1.41,4.73,.19,2.82,.19)
+	box(g,trim,0,h,0,7.53,.34,7.53)
+	box(g,iron,0,h+.7,-.29,5.81,1.24,4.91)
+	box(g,trim,0,h+1.39,-.29,5.98,.15,5)
+	for(const x of [-1.32,1.32]){
+		cyl(g,iron,x,h+1.58,-.33,.98,.36,.98,10)
+		for(let j=-2;j<=2;j++)box(g,0x77777c,x+j*.32,h+1.8,-.33,.09,.12,1.72-Math.abs(j)*.18)
+	}
+	shadow(g,0,0,12,12);bake(g)
 	return g
 }
 
@@ -124,12 +186,12 @@ function vessel(p,freighter=false){
 	return g
 }
 
-export function settlements(scene,add,valid,makeDestructible,towns){
+export function settlements(scene,add,valid,makeDestructible,towns,plan){
 	const rng=random(91813)
 	const groupCache=new Group()
 	const homes=paint.map((_,i)=>cottage(groupCache,i))
 	const stores=paint.map((c,i)=>shop(groupCache,c,paint[(i+1)%5],5.25+i*.64))
-	const towers=paint.map((c,i)=>shop(groupCache,c,paint[(i+2)%5],9+i*1.73))
+	const towers=paint.map((c,i)=>i%2?office(groupCache,i):shop(groupCache,c,paint[(i+2)%5],9+i*1.73))
 	function nearestRoad(x,z){
 		let bestD=Infinity,toX=0,toZ=1
 		for(const s of roads){
@@ -140,55 +202,64 @@ export function settlements(scene,add,valid,makeDestructible,towns){
 		}
 		return {dist:bestD,angle:Math.atan2(toX,toZ)}
 	}
-	function lot(proto,x,z,a,h,r,kind){
-		// Use diagonal corner clearance (r * 1.42) on curved suburban/town/metro roads so buildings never overlap curves.
-		const roadPad=kind==='city'?r+.45:r*1.42+.35
-		if(inRoad(x,z,roadPad)||!valid(x,z,r+.42,kind==='harbor'?6:12))return
-		const y=elevation(x,z)
-		if([r,-r].some(d=>Math.abs(y-elevation(x+d,z))>.15||Math.abs(y-elevation(x,z+d))>.15))return
-		let rot=a
-		if(kind==='suburb'||kind==='town'){
-			const nr=nearestRoad(x,z)
-			if(nr.dist>17)return
-			rot=nr.angle
-		}
-		const o=add(proto.clone(),x,z,r,rot,true,h)
-		o.district=kind
+	const shops=Array.from({length:9},(_,i)=>retail(groupCache,i))
+	const plazas=[0,3,6].map(i=>retail(groupCache,i,3))
+	const glasshouse=greenhouse(groupCache),dealer=showroom(groupCache)
+	const {place}=plan
+	for(const [i,z] of [13,29,52,68].entries()){
+		place(()=>warehouse(groupCache,i),471,z,{type:'warehouse',district:'port',r:5.29,height:6.3,range:13,
+			setback:2.32,accept:(x,z,a)=>x<479&&x>458&&z>5&&z<80&&a.fx>.8})
 	}
-	// Broad downtown blocks with alleys, step down from offices to shopfronts.
+	// Larger destinations have first pick of uninterrupted road frontage.
+	for(const [x,z] of [[-56,-89],[185,22],[-185,-185],[174,173]]){
+		place(dealer,x,z,{type:'dealer',district:Math.abs(x)<100?'city':'commercial',
+			r:6.23,d:4.02,height:7,parking:5,range:44})
+	}
+	for(const [i,[x,z]] of [[51,-52],[2,-436],[-182,0],[213,189],[0,192],[-184,-182],[119,412]].entries()){
+		place(plazas[i%3],x,z,{type:'plaza',district:Math.abs(x)<100&&Math.abs(z)<130?'city':'commercial',
+			r:7.93,d:3.72,height:5.4,parking:5,range:37,accept:(a,b)=>b<439})
+	}
+	for(const [x,z] of [...estates,[0,452],[207,-188],[29,202],[-428,19],[-5,-207]]){
+		const opts={type:'greenhouse',district:'nursery',r:4.61,d:3.66,height:4.46,range:29}
+		place(glasshouse,x,z,{...opts,parking:3})||place(glasshouse,x,z,opts)
+	}
+	function store(x,z,district,high=false,range=10,accept){
+		const i=Math.floor(rng(0,5)),low=!high&&rng()<.56
+		const proto=high?towers[i]:low?shops[Math.floor(rng(0,shops.length))]:stores[i]
+		const spec={district,type:high?'tower':low?'retail':'shop',height:high?12+i*1.73:low?5.8:7+i*.64,
+			range,accept,r:3.79,d:low?3.16:3.79,space:low?.25:.78}
+		if(low&&rng()<.18&&place(proto,x,z,{...spec,parking:3}))return
+		place(proto,x,z,spec)
+	}
+	function house(x,z,district='suburb',range=11){
+		const i=Math.floor(rng(0,homes.length))
+		place(homes[i],x,z,{district,type:'house',height:i===1||i===4?7.4:4.85,r:3.25,d:2.86,range})
+	}
+	const downtown=(x,z)=>Math.abs(x)<105&&z<63&&z> -109
 	for(const s of [-1,1])for(const z of [-95,-84,-74,-56,-45,-22,-11,11,22,46,57])for(const x of [11,22,46,57,81,92]){
-		const i=Math.floor(rng(0,5)),high=x<60&&z<10&&rng()<.68
-		lot(high?towers[i]:stores[i],x*s,z,-s*PI/2,high?12+i*1.73:7+i*.64,3.84,'city')
+		store(s*x,z,'city',x<60&&z<10&&rng()<.68,14,downtown)
 	}
 	for(const [cx,cz] of cities){
 		for(const dx of [-47,-25,-12,12,25,47])for(const dz of [-46,-24,-11,11,24,46]){
 			if(Math.abs(dx)+Math.abs(dz)>73)continue
-			const i=Math.floor(rng(0,5)),high=Math.abs(dx)+Math.abs(dz)<44
-			lot(high?towers[i]:stores[i],cx+dx,cz+dz,dz>0?PI:0,high?12+i*1.73:7+i*.64,3.84,'metro')
+			store(cx+dx,cz+dz,'metro',Math.abs(dx)+Math.abs(dz)<44,14)
 		}
-	}
-	// Infill on irregular corner lots where the ring streets fan out.
-	for(const [cx,cz] of cities)for(let j=0;j<160;j++){
-		const dx=rng(-49,49),dz=rng(-48,48)
-		if(!inRoad(cx+dx,cz+dz,13))continue
-		const i=j%5,high=j%3===0
-		lot(high?towers[i]:stores[i],cx+dx,cz+dz,dz>0?PI:0,high?12+i*1.73:7+i*.64,3.84,'metro')
 	}
 	for(const [x,z] of estates){
-		for(const [dx,dz,a] of [[-18,10,1.57],[-18,22,1.57],[-13,33,1.57],[2,16,-1.57],[13,18,1.57],[36,10,-1.57],[34,22,-1.57],[0,43,PI],[12,41,PI],[25,37,PI],[-4,-13,0],[9,-16,0]]){
-			lot(homes[Math.floor(rng(0,5))],x+dx,z+dz,a,4.8,3.6,'suburb')
-		}
+		for(const dx of [-18,-7,5,17,30])for(const dz of [-11,10,23,38])house(x+dx,z+dz)
 	}
 	for(let t=1;t<towns.length;t++){
 		const town=towns[t],suburb=[1,3,4,11].includes(t)
-		for(const side of [-1,1])for(const off of [-30,-19,-8,8,19,30]){
-			const i=Math.floor(rng(0,5)),house=suburb||Math.abs(off)>20
-			const x=town.x+off,z=town.z+side*11
-			lot(house?homes[i]:stores[i],x,z,side<0?0:PI,house?4.8:8,house?3.6:3.84,suburb?'suburb':'town')
-		}
-		if(suburb)for(const off of [-24,-12,0,12,24])for(const s of [-1,1]){
-			lot(homes[Math.floor(rng(0,5))],town.x+off,town.z+s*46,s===1?PI:0,4.8,3.6,'suburb')
-			for(const w of [25,46])lot(homes[Math.floor(rng(0,5))],town.x+s*w,town.z+off,-s*PI/2,4.8,3.6,'suburb')
+		if(!cities.some(([x,z])=>x===town.x&&z===town.z)){
+			for(const side of [-1,1])for(const off of [-30,-19,-8,8,19,30]){
+				const x=town.x+off,z=town.z+side*11
+				if(suburb||Math.abs(off)>20)house(x,z)
+				else store(x,z,'town',false,15)
+			}
+			if(suburb)for(const off of [-24,-12,0,12,24])for(const s of [-1,1]){
+				house(town.x+off,town.z+s*46)
+				for(const w of [25,46])house(town.x+s*w,town.z+off)
+			}
 		}
 		// Streetlamps lining the main road through every town & suburb hub.
 		for(const off of [-26,-10,10,26])for(const side of [-1,1]){
@@ -208,9 +279,6 @@ export function settlements(scene,add,valid,makeDestructible,towns){
 				if(nr.dist<=4.5)makeDestructible(add(lamp(scene,0,0),lx,lz,.42,nr.angle,false,4.2),'lamp',20,{top:3.8})
 			}
 		}
-	}
-	for(const [x,z] of [[-333,10],[-322,11],[-300,11],[-289,11],[-326,41],[-298,41]]){
-		lot(homes[Math.floor(rng(0,5))],x,z,z<20?PI:0,4.8,3.6,'harbor')
 	}
 	// Timber quay, mooring posts, stacked traps and a bait shop at the boat ramp.
 	const quay=group(scene)
@@ -235,13 +303,17 @@ export function settlements(scene,add,valid,makeDestructible,towns){
 		box(sign,iron,0,2.61,0,5.42,1.38,.26)
 		bake(sign)
 		label(sign,text,0,2.61,.14,5.3,1.27,'#204855','#ffe1ab')
-		add(sign,x,z,.21).district='harbor'
+		const marker=add(sign,x,z,.21)
+		marker.district='harbor';marker.lotClearance=2.73
 	}
 	for(const [x,z] of [[-339,12],[-285,9],[-315,19],[-300,20]]){
 		const pile=group(scene)
 		salvaged(pile,'pallet_cluster_1',0,0,0,.75,.13)
 		salvaged(pile,'box_1',0,.62,0,.7,.35)
 		makeDestructible(add(pile,x,z,1.12),'appliance',32,{scavenge:true,label:'Dock supplies',time:2.4,top:1.6})
+	}
+	for(const [x,z] of [[-333,10],[-322,11],[-300,11],[-289,11],[-326,41],[-298,41]]){
+		house(x,z,'harbor',12)
 	}
 	for(const [x,z,w,d] of piers){
 		const g=group(scene),port=x>0
@@ -272,7 +344,6 @@ export function settlements(scene,add,valid,makeDestructible,towns){
 	bake(edge)
 	add(edge,531.4,40).district='port'
 	for(const z of [26,54])add(crane(scene),526,z,3,0,true,13).district='port'
-	for(const [i,z] of [13,29,52,68].entries())if(!inRoad(466,z,6.5))add(warehouse(scene,i),466,z,5.2,PI/2,true,6.1).district='port'
 	for(const x of [493,504,515])for(const z of [21,29,51,59]){
 		const g=group(scene)
 		const layers=(x+z)%3===0?2:1

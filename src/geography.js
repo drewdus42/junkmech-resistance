@@ -167,6 +167,13 @@ for(let pass=0;pass<2;pass++){
 		if(prev[i]>0)heights[i]=(prev[i]*4+prev[i-1]+prev[i+1]+prev[i-stride]+prev[i+stride])/8
 	}
 }
+// Cut a level forecourt into the Eastgate descent. Blend the shoulders
+// into the hill without moving this station or changing nearby loot sites.
+for(let z=-20;z<=8;z+=cell)for(let x=428;x<=456;x+=cell){
+	const i=(z+extent)/cell*stride+(x+extent)/cell
+	const margin=Math.max(0,Math.abs(x-442)-6,Math.abs(z+6)-6)
+	heights[i]=mix(7.66,heights[i],smooth(margin/8))
+}
 // Grade the intertidal sand after land smoothing. The sea sits 34 cm
 // below the quay, with a shallow shelf continuing underneath the boats.
 export const waterline=-.34
@@ -262,7 +269,7 @@ for(const [x,z] of districts.slice(2,14)){
 }
 // Ridge pass and the new oceanfront boulevard.
 lane([[-452,305],[-478,374],[-454,430],[-416,475],[-390,470],[-413,450],[-446,421],[-409,380],[-353,381],[-347,419],[-362,448],[-333,468],[-290,454],[-259,403],[-201,394]])
-lane([[-353,381],[-355,366]])
+lane([[-353,381],[-347,361],[-347,342]])
 lane([[292,-155],[282,-128],[282,-83],[296,-39]])
 // Short driveway connecting the expanded Junkyard gate (80, 136) to the Glenview-Sycamore highway.
 lane([[80,136],[87,146],[93,155]])

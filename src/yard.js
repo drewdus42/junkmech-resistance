@@ -10,7 +10,7 @@ export const home={x:-14+YARD_DX,z:17.5+YARD_DZ}
 export const storageBin={x:-18.4+YARD_DX,y:1.55,z:16.2+YARD_DZ}
 export const inYard=(x,z)=>x<0+YARD_DX&&x>-34+YARD_DX&&z>0+YARD_DZ&&z<34+YARD_DZ
 
-export function createYard(scene,add,blocks,cars,debris){
+export function createYard(scene,add,blocks,cars,junkHeaps,makeDestructible){
 	const baseY=elevation(home.x,home.z)
 	const workshop=add(garage(scene),-14+YARD_DX,10.45+YARD_DZ,3.89,0,true,5.08)
 	workshop.yardHQ=true;workshop.hp=600;workshop.max=600;workshop.dead=false;workshop.top=5.5;workshop.label='Junkyard HQ'
@@ -99,34 +99,57 @@ export function createYard(scene,add,blocks,cars,debris){
 	// Dedicated open-top Storage Container right beside the yellow pad for unloaded resources!
 	salvaged(yard,'ShippingContainer2',-18.4,0,16.2,.62,0)
 	label(yard,'STORAGE',-18.4+.86,1.1,16.2,1.9,.42,'#2c353a','#ffd666').rotation.y=PI/2
-	salvaged(yard,'ShippingContainer1',-25.4,0,22.2,.82,PI/2)
-	salvaged(yard,'ImprovisedWindmill1',-25.6,0,26.2,.52,.4)
-	salvaged(yard,'pallet_cluster_1',-8.2,0,11.4,.95,.3)
-	salvaged(yard,'fridge_1',-8.1,0,8.2,1.05,-.4)
-	salvaged(yard,'oven_1',-8.2,0,9.5,.96,-.25)
-	salvaged(yard,'soda_vending_machine',-9.4,0,7.6,.95,.2)
-	salvaged(yard,'TV',-8.1,1.08,9.5,.95,-.5)
-	salvaged(yard,'burning_barrel',-9.6,0,13.1,1.0)
-	glow(yard,0xff8c32,-9.6,1.35,13.1,2.2,.62)
-
-	for(let i=0;i<4;i++){
-		const x=-18.4-i*.95
-		for(let j=0;j<4-i%2;j++)tire(yard,x,.14+j*.26,12.2)
-		drum(yard,-7.6,22.2+i*1.05,i%2===1)
+	// Keep a clear lane from the pad to the gate. All stacked pieces share
+	// one collider and salvage record so clearing a pile never leaves a floating car.
+	function wreck(g,x,z,r,a,label,car=false){
+		const o=add(g,x+YARD_DX,z+YARD_DZ,r,a)
+		o.yardJunk=true
+		return makeDestructible(o,car?'car':'appliance',car?84:32,{
+			scavenge:true,label,time:car?4.2:2.4,top:car?3.12:1.7
+		})
 	}
+	for(const [i,[x,z,a]] of [[-25.1,9.8,.08],[-25.1,15.6,.2],[-29.45,5.5,-.08],[-21.7,3.6,1.53],[-5.3,5.5,-.21]].entries()){
+		const stack=group(scene),k=i%4
+		stack.add(cars[k].clone())
+		const upper=cars[3-k].clone()
+		upper.position.set(.08,[1.49,1.21,1.49,1.03][k],.1)
+		upper.rotation.y=i%2?-.17:.14
+		stack.add(upper)
+		wreck(stack,x,z,1.62,a,'Stacked cars',true)
+	}
+	const appliances=group(scene)
+	salvaged(appliances,'pallet_cluster_1',0,0,1.8,.95,.3)
+	salvaged(appliances,'fridge_1',.1,0,-1.4,1.05,-.4)
+	salvaged(appliances,'oven_1',0,0,-.1,.96,-.25)
+	salvaged(appliances,'soda_vending_machine',-1.2,0,-2,.95,.2)
+	salvaged(appliances,'TV',.1,1.08,-.1,.95,-.5)
+	wreck(appliances,-8.2,9.6,1.45,0,'Old appliances')
+	const fire=group(scene)
+	salvaged(fire,'burning_barrel')
+	glow(fire,0xff8c32,0,1.35,0,2.2,.62)
+	wreck(fire,-9.6,13.1,.46,0,'Burn barrel')
 	for(let i=0;i<2;i++){
-		const x=-25.1+YARD_DX,z=9.8+i*5.8+YARD_DZ
-		add(cars[i].clone(),x,z,1.56,.08+i*.12)
-		add(cars[3-i].clone(),x,z,0,.04-i*.08).m.position.y=elevation(x,z)+1.42
+		const tires=group(scene),barrels=group(scene)
+		for(let j=0;j<2;j++){
+			for(let k=0;k<4-j;k++)tire(tires,.48-j*.95,.14+k*.26,0)
+			drum(barrels,0,(j-.5)*1.05,j===1)
+		}
+		bake(tires);bake(barrels)
+		wreck(tires,-18.88-i*1.9,12.2,.81,0,'Old tires')
+		wreck(barrels,-7.6,22.72+i*2.1,.77,0,'Oil drums')
+	}
+	for(const [i,[x,z]] of [[-30,10],[-29.7,13.1],[-30,18.1],[-30,21],[-26.9,27.8],[-24.2,29.3],
+		[-18.5,29.6],[-15.6,29.4],[-11.3,4],[-8.1,4.1],[-4.3,10],[-4.5,22.4],[-8.7,28.9]].entries()){
+		const heap=wreck(junkHeaps[i%junkHeaps.length].clone(),x,z,1.12,i*2.38,'Scrap heap')
+		// Picked-over yard heaps contain one common part. Starter piles have their own recipe.
+		heap.yield=[['metal','wires','metal','wood'][i%4]]
 	}
 
 	yard.position.set(YARD_DX,baseY,YARD_DZ)
 	const yardObj=add(yard,YARD_DX,YARD_DZ)
 	yardObj.yard=true
 	yard.position.set(YARD_DX,baseY,YARD_DZ)
-	for(const [x,z,r] of [[-22+YARD_DX,11.4+YARD_DZ,1.15],[storageBin.x,storageBin.z,1.45],[-8.3+YARD_DX,9.6+YARD_DZ,1.25],[-25.4+YARD_DX,22.2+YARD_DZ,2.1]])blocks.push({x,z,r})
-	for(const [x,z] of [[-19.3+YARD_DX,19.2+YARD_DZ],[-9.5+YARD_DX,22.8+YARD_DZ],[-22.6+YARD_DX,25.2+YARD_DZ]])debris(x,z,false,.37)
-	debris(-15+YARD_DX,24.4+YARD_DZ,true,1.41)
+	for(const [x,z,r] of [[-22+YARD_DX,11.4+YARD_DZ,1.15],[storageBin.x,storageBin.z,1.45]])blocks.push({x,z,r})
 
 	const pad=group(scene,home.x,baseY+.138,home.z)
 	cyl(pad,0x564b46,0,-.068,0,2.74,.125,2.74,24)

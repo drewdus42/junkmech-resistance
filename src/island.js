@@ -1,15 +1,16 @@
 import {landmarks as buildLandmarks} from './landmarks.js'
+import {streetPlan} from './streets.js'
 import {settlements} from './districts.js'
 import {crystalCluster} from './power.js'
 import {makeGrass} from './grass.js'
 import {cloneFinish} from './patina.js'
 import * as T from 'three'
 import {PI,TAU,random,group,box,ball,cyl,rod,bake,shadow,glow} from './model.js'
-import {bush,shop,diner,motel,pharmacyLandmark,gasStationLandmark,car,junk,tree,sidewalk,barricade,utilityPole,lamp} from './props.js'
+import {bush,shop,diner,motel,pharmacyLandmark,gasStationLandmark,car,junk,tree,barricade,utilityPole,lamp} from './props.js'
 import {salvaged} from './salvage.js'
 import {terrain} from './ground.js'
 import {inRoad,inland,beachWidth,elevation,roads,roadside,woodland,onQuay,routes,forests} from './geography.js'
-import {makeBases,radius as fieldRadius} from './strongholds.js'
+import {makeBases,baseRadius,radius as fieldRadius} from './strongholds.js'
 import {createYard,home,storageBin,inYard,YARD_DX,YARD_DZ} from './yard.js'
 
 export {home,storageBin}
@@ -17,9 +18,8 @@ export const yaw=.73,sin=Math.sin(yaw),cos=Math.cos(yaw)
 export const world=(u,v)=>({x:cos*u+sin*v,z:cos*v-sin*u})
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 
-export function island(scene){
-	const grass=makeGrass(scene)
-	const water=terrain(scene,grass.spots)
+export function* island(scene){
+	yield [12,'Opening the Junkyard']
 	const objects=[],blocks=[],scrap=[],destructibles=[],flashing=[]
 	const rng=random(797)
 	const flickRng=random(9137)
@@ -60,8 +60,8 @@ export function island(scene){
 	}
 
 	// Vehicles take 2x longer (4.2 s) and scrap/appliance piles take 1.5x longer (2.4 s)!
-	function debris(x,z,isCar,angle){
-		const m=isCar?cars[Math.floor(rng(0,cars.length))].clone():junkHeaps[Math.floor(rng(0,junkHeaps.length))].clone()
+	function debris(x,z,isCar,angle,variant){
+		const m=isCar?cars[variant??Math.floor(rng(0,cars.length))].clone():junkHeaps[Math.floor(rng(0,junkHeaps.length))].clone()
 		const ob=add(m,x,z,isCar?1.56:1.15,angle)
 		const dx=Math.sin(angle),dz=Math.cos(angle)
 		ob.tiltX=-Math.atan((elevation(x+dx,z+dz)-elevation(x-dx,z-dz))*.5)
@@ -119,10 +119,7 @@ export function island(scene){
 		}
 	}
 
-	for(const sx of [-1,1])for(const sz of [-1,1]){
-		add(sidewalk(scene,sx,sz),0,0)
-	}
-	const {workshop,pad,gate,updateGate,yardWalls}=createYard(scene,add,blocks,cars,(x,z,isCar,a)=>debris(x,z,isCar,a))
+	const {workshop,pad,gate,updateGate,yardWalls}=createYard(scene,add,blocks,cars,junkHeaps,makeDestructible)
 
 	// Rooftop rescue sites: Weapons Specialist at Sunset Beach, Engineer on a Shipping Port container, Scientist in Foundry City.
 	const rescueSites=[
@@ -131,59 +128,11 @@ export function island(scene){
 		{key:'scientist',x:10.97,z:-10.97,r:3.78,roofX:10.97,roofZ:-10.97,roofY:7.65,facing:3.8,rescue:true,place:'Foundry City Cafe Roof'}
 	]
 
-	// Buildings across downtown and outer highway districts — INDESTRUCTIBLE solid cover!
-	const shops=[
-		[10.97,-10.97,0xae5c45,0xc64335,7.6,'CAFE'],
-		[-10.97,-10.97,0x6e8268,0xc45038,5.7,'SHOP'],
-		[-18.7,-10.97,0xb8764c,0xdf9f34,7.5],
-		[-10.97,-18.83,0xc29863,0x497e7a,7.4],
-		[24.1,23.6,0x7d8a8e,0xc24c3c,6.1,'PETS'],
-		[-24.6,-23.8,0xb47252,0xe2a238,6.0],
-		// Outer district hubs along the ±185 and ±430 highway intersections
-		[198,12,0x7b8f7a,0xc26338,6.2,'CAFE'],
-		[208,12,0xb47252,0xe2a238,5.8],
-		[-198,-12,0xc79e6b,0xb8432c,6.4,'SHOP'],
-		[12,198,0x82997e,0xcf7a2c,6.1],
-		[-14,-198,0x957d7e,0xe5ab48,5.9,'PETS'],
-		[198,198,0x84939e,0xbe5f34,6.4,'CAFE'],
-		[-198,198,0xbb7959,0x3c817b,5.8],
-		[198,-198,0xae5c45,0xdf9f34,6.0],
-		[-198,-198,0x6e8268,0xc45038,6.5,'SHOP'],
-		[444,14,0xb8764c,0xc64335,6.2,'CAFE'],
-		[-455,-15,0xc29863,0x497e7a,6.0,'SHOP'],
-		[14,444,0x7d8a8e,0xc24c3c,6.3],
-		[-14,-444,0xb47252,0xe2a238,5.9]
-	]
-	for(const [x,z,c,a,h,name] of shops){
-		add(shop(scene,c,a,h,name),x,z,3.78,x>0?-PI*.5:0,true,h)
-	}
-
-	// Featured apocalypse landmarks (buildings stay indestructible!)
-	add(diner(scene),18.9,-11.2,3.95,0,true,4.8)
-	add(pharmacyLandmark(scene),11.4,-20.2,4.1,-PI*.5,true,4.6)
-	add(motel(scene),25.2,11.6,4.1,-PI*.5,true,5.2)
-	// Outer-highway diner, pharmacy & motel hubs (gas stations are placed below, one per town area!)
-	add(diner(scene),-172,15,3.95,0,true,4.8)
-	add(pharmacyLandmark(scene),16,172,4.1,0,true,4.6)
-	add(motel(scene),-16,-172,4.1,PI*.5,true,5.2)
-	add(diner(scene),416,-16,3.95,PI,true,4.8)
-
-	// Indestructible houses, bunkers, towers & windmills + scavengeable containers & explosive fuel tanks
+	// Indestructible towers & windmills + scavengeable containers & explosive fuel tanks
 	const landmarks=[
 		['tanker_trailer_1',22.5,1.6,.68,PI*.5,3.6,true,3.1,'tank',115],
 		['tanker_trailer_1',185,-88,.68,0,3.6,true,3.1,'tank',115],
 		['tanker_trailer_1',-295,201,.68,PI*.5,3.6,true,3.1,'tank',115],
-		['ImprovisedHouse1',-48,12,.92,0,2.9,true,3.8,null,0],
-		['ImprovisedHouse2',-48,21,.92,.08,2.9,true,3.8,null,0],
-		['LivingQuarters1',52,16,.66,-PI*.5,4.2,true,3.2,null,0],
-		['ImprovisedHouse1',-198,82,.92,PI*.5,2.9,true,3.8,null,0],
-		['ImprovisedHouse2',198,-82,.92,-PI*.5,2.9,true,3.8,null,0],
-		['LivingQuarters1',-310,-212,.66,0,4.2,true,3.2,null,0],
-		['LivingQuarters1',310,196,.66,PI,4.2,true,3.2,null,0],
-		['Bunker1',-58,-18,.88,.4,2.8,true,3.4,null,0],
-		['Bunker1',88,-92,.88,-2.1,2.8,true,3.4,null,0],
-		['Bunker1',-260,260,.88,.9,2.8,true,3.4,null,0],
-		['Bunker1',275,-250,.88,-1.4,2.8,true,3.4,null,0],
 		['ShippingContainer1',-14,-46,.92,.18,2.8,true,2.8,'container',105],
 		['ShippingContainer3',-14,-51,.92,-.06,2.7,true,2.8,'container',105],
 		['ShippingContainer1',42,-9,.92,PI*.5,2.8,true,2.8,'container',105],
@@ -250,7 +199,9 @@ export function island(scene){
 	for(const [x,z,a] of [[-3.23,14.46,.13],[3.08,-12.53,-.06],[-11.92,-2.93,1.5],[12.51,-2.9,1.31],[-3.1,-24,.09],[17,3,1.64],[-21,2.46,1.2],[8,13,.62],[26.6,-11,.13],[-40.7,20.61,.89],[31,41,.5]])debris(x,z,true,a)
 	for(const [x,z] of [[6.11,7.39],[-6.28,-3.29],[2.63,15.79],[-14.41,3.59],[12.64,-5.75],[-4,-16.71],[6.46,-19.86]])debris(x,z,false,rng(-1,1))
 
+	yield [21,'Placing strongholds']
 	const bases=makeBases(scene,add)
+	const plan=streetPlan(add,blocks,bases.all,debris)
 	// Only scan neighbouring lots during placement. Keep the authoritative
 	// block order intact for deterministic drops and co-op object IDs.
 	const lots=new Map()
@@ -273,13 +224,13 @@ export function island(scene){
 		return true
 	}
 	const valid=(x,z,r,clearance=12)=>!inYard(x,z)&&inland(x,z)>clearance&&
-		bases.all.every(b=>Math.hypot(x-b.x,z-b.z)>fieldRadius+6)&&clearLot(x,z,r)
+		bases.all.every(b=>Math.hypot(x-b.x,z-b.z)>baseRadius(b)+6)&&!plan.occupied(x,z,r)&&clearLot(x,z,r)
 
 	// ---- One gas station per town area: downtown + all outer highway hubs ----
 	// Every station is a scavengeable fuel reserve (Gas cans only) and stays standing once drained.
 	const townCenters=[
-		{name:'Foundry City',x:0,z:0,fixed:[13.8,14.2,0]},
-		{name:'Mill Park',x:185,z:0,fixed:[172,-16,PI]},
+		{name:'Foundry City',x:0,z:0,fixed:[13.8,14.2]},
+		{name:'Mill Park',x:185,z:0,fixed:[172,-16]},
 		{name:'Westbank',x:-185,z:0},
 		{name:'Glenview',x:0,z:185},
 		{name:'Summit',x:0,z:-185},
@@ -288,39 +239,48 @@ export function island(scene){
 		{name:'Red Creek',x:185,z:-185},
 		{name:'Pine Hollow',x:-185,z:-185},
 		{name:'Eastgate',x:430,z:0},
-		{name:'Lake End',x:-430,z:0,fixed:[-416,16,0]},
+		{name:'Lake End',x:-430,z:0,fixed:[-416,16]},
 		{name:'Highfield',x:0,z:430},
 		{name:'North Pass',x:0,z:-430}
 	]
-	// Reserve fuel stops before filling in the rest of each neighbourhood.
-	const stationSpecs=[],stationReserve=[]
-	const stationClear=(x,z,r)=>valid(x,z,r)&&!inRoad(x,z,5.1)&&inland(x,z)>24&&
-		Math.hypot(x-home.x,z-home.z)>24&&x>-700&&x<700&&z>-700&&z<700&&
-		rescueSites.every(s=>Math.hypot(x-s.x,z-s.z)>s.r+3.6+r+1.2)&&
-		stationSpecs.every(g=>Math.hypot(x-g.x,z-g.z)>r+g.r+8)
-	for(const town of townCenters){
-		let x,z,ang
-		if(town.fixed){[x,z,ang]=town.fixed}
-		else{
-			// Expand outward in rings from the town centre until a clear lot (off the road, clear of buildings & strongholds) is found.
-			let found=null
-			for(let ring=0;ring<=16&&!found;ring++)for(let a=0;a<16;a++){
-				const theta=a/16*TAU+(ring%2?TAU/32:0)
-				const cx=town.x+Math.cos(theta)*ring*3.4,cz=town.z+Math.sin(theta)*ring*3.4
-				if(stationClear(cx,cz,5.3)){found=[cx,cz];break}
-			}
-			if(!found)continue
-			x=found[0];z=found[1]
-			ang=Math.atan2(town.x-x,town.z-z) // pumps/sign face the town centre
-		}
-		stationSpecs.push({town:town.name,x,z,ang,r:4.4})
-		const reserve={x,z,r:4.4,rect:true,dead:false,reserve:true}
-		stationReserve.push(reserve)
-		blocks.push(reserve)
+	// Place rescue buildings first. Keep the rooftop marker and guard spawns
+	// tied to the actual address even if the road changes in a future layout.
+	const cafe=plan.place(()=>shop(prototypes,0xae5c45,0xc64335,7.6,'CAFE'),11,-11,
+		{district:'city',height:7.6,range:24})
+	const beachShop=plan.place(()=>shop(prototypes,0x73a3a0,0x468c92,4.5,'SURF SHOP'),176,412,
+		{district:'resort',height:4.5,range:26,accept:(x,z)=>z>403&&z<430})
+	for(const [site,o] of [[rescueSites[0],beachShop],[rescueSites[2],cafe]]){
+		if(!o)throw new Error('Missing rescue building: '+site.place)
+		site.roofX=site.x=o.x;site.roofZ=site.z=o.z;site.r=o.r
 	}
-
-	buildLandmarks(scene,add,valid,makeDestructible)
-	settlements(scene,add,valid,makeDestructible,townCenters)
+	const stationModel=gasStationLandmark(prototypes)
+	const gasStations=townCenters.map(town=>{
+		const [x,z]=town.fixed||[town.x,town.z]
+		const st=plan.place(stationModel,x,z,{type:'fuel',district:'station',r:4.4,height:6.8,range:55,
+			accept:(u,v)=>Math.hypot(town.x-u,town.z-v)<58&&rescueSites.every(s=>Math.hypot(s.x-u,s.z-v)>14)})
+		if(!st)throw new Error('No roadside fuel lot for '+town.name)
+		makeDestructible(st,'station',600,{top:6.6,scavenge:true,label:'Gas station',time:5.2})
+		st.fuelCans=12;st.keepModel=true;st.town=town.name
+		return st
+	})
+	yield [29,'Building towns']
+	buildLandmarks(scene,add,valid,makeDestructible,plan)
+	for(const [fn,x,z,r,d,h,type] of [
+		[diner,20,-12,4.18,3.19,4.8,'diner'],[pharmacyLandmark,11,-21,4.22,4.8,4.6,'pharmacy'],
+		[motel,26,14,4.65,3.34,6.2,'motel'],[diner,-172,15,4.18,3.19,4.8,'diner'],
+		[pharmacyLandmark,16,172,4.22,4.8,4.6,'pharmacy'],[motel,-16,-172,4.65,3.34,6.2,'motel'],
+		[diner,416,-16,4.18,3.19,4.8,'diner']
+	]){
+		const spec={type,district:Math.abs(x)<80&&Math.abs(z)<80?'city':'town',height:h,r,d,range:30}
+		const model=()=>fn(prototypes)
+		plan.place(model,x,z,{...spec,parking:3})||plan.place(model,x,z,spec)
+	}
+	settlements(scene,add,valid,makeDestructible,townCenters,plan)
+	yield [42,'Growing grasslands']
+	const grass=makeGrass(scene,plan.occupied)
+	yield [50,'Shaping the coastline']
+	const water=terrain(scene,grass.spots,plan.lots)
+	yield [66,'Scattering salvage']
 	for(const [cx,cz,rot] of [[-78,34,.5],[82,-38,-1.1],[32,-86,.8],[-36,84,2.2],[-290,90,.4],[290,-110,-1.2],[120,310,.9],[-130,-310,1.8]]){
 		if(!valid(cx,cz,4)||inRoad(cx,cz,2.5))continue
 		const camp=group(scene)
@@ -386,7 +346,9 @@ export function island(scene){
 		bake(g)
 		return g
 	})
+	yield [72,'Growing forests']
 	for(let i=0;i<14800;i++){
+		if(i&&i%3700===0)yield [72+i/740,'Growing forests']
 		const span=i<740?190:620
 		let x=rng(-span,span),z=rng(-span,span)
 		if(i>=9200){
@@ -405,7 +367,9 @@ export function island(scene){
 			shadow(rock,0,0,3.8,3.1,.48)
 			bush(rock,.68,0,.52,.9)
 			bake(rock)
-			add(rock,x,z,s,rng(0,PI)).m.scale.setScalar(s)
+			const outcrop=add(rock,x,z,s,rng(0,PI))
+			outcrop.rock=true
+			outcrop.m.scale.setScalar(s)
 		}else{
 			const nearRoad=inRoad(x,z,22)||Math.hypot(x,z)<85
 			const kind=forest&&rng()<.69?5:nearRoad?Math.floor(rng(0,3)):Math.floor(rng(0,5))
@@ -473,12 +437,16 @@ export function island(scene){
 			}
 			if(o.height){
 				const v=dx*sin+dz*cos,u=dx*cos-dz*sin
-				const edge=o.rect?o.r*1.29:1.53*o.m.scale.x
+				const edge=o.rect?Math.max(o.r,o.rz||0)*1.29:1.53*o.m.scale.x
 				const obscure=!cinematic&&!menu&&v>0&&v<o.height*.988+edge&&Math.abs(u)<edge+.35
 				if(obscure!==!!o.faded){
 					o.faded=obscure
 					o.m.traverse(m=>{
-						if(!m.isMesh||m.material.map)return
+						if(!m.isMesh)return
+						if(m.material.map){
+							if(o.front&&m.renderOrder!==1)m.visible=!obscure
+							return
+						}
 						if(!m.userData.original){
 							m.userData.original=m.material
 							const seeThrough=cloneFinish(m.material)
@@ -512,18 +480,6 @@ export function island(scene){
 		introPiles.push(ob)
 	})
 
-	// Replace the reserved lots with the finished fuel stops.
-	for(const r of stationReserve){const i=blocks.indexOf(r);if(i>=0)blocks.splice(i,1)}
-	lots.clear();indexed=0
-	const gasStations=stationSpecs.map(spec=>{
-		const st=add(gasStationLandmark(scene),spec.x,spec.z,4.4,spec.ang,true,6.8)
-		makeDestructible(st,'station',600,{top:6.6,scavenge:true,label:'Gas station',time:5.2})
-		st.fuelCans=12 // A full station supplies 480 fuel or half a starter cargo load.
-		st.keepModel=true
-		st.town=spec.town
-		return st
-	})
-
 	// Signature of the destructible layout: saves only apply their per-index worldState when this matches,
 	// so an older save whose indices no longer line up can never relocate props (e.g. trees) into the Junkyard.
 	let worldSig=2166136261>>>0
@@ -539,7 +495,7 @@ export function island(scene){
 	for(const base of bases.all){
 		const count=base.tier===3?3:2
 		for(let i=0,tries=0;i<count&&tries<180;tries++){
-			const a=oreRng(0,TAU),r=oreRng(20,32)
+			const a=oreRng(0,TAU),r=baseRadius(base)-fieldRadius+oreRng(20,32)
 			const x=base.x+Math.cos(a)*r,z=base.z+Math.sin(a)*r
 			if(!valid(x,z,2.3)||inRoad(x,z,1)||veins.some(v=>Math.hypot(x-v.x,z-v.z)<12))continue
 			const g=group(scene)

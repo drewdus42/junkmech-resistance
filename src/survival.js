@@ -1,5 +1,5 @@
 import {home,yaw,distance} from './island.js'
-import {radius as fieldRadius,baseRadius,syncBase} from './strongholds.js'
+import {baseRadius,syncBase} from './strongholds.js'
 import {inYard} from './yard.js'
 import {inland,elevation} from './geography.js'
 import {clamp,random,TAU} from './model.js'
@@ -20,12 +20,17 @@ export const bagCount=b=>materialKeys.reduce((n,k)=>n+(b?.[k]||0),0)
 export const DAY_LEN=600, NIGHT_LEN=300, CYCLE_LEN=900
 
 // Placeable base defense pieces: built in the world with salvaged resources, repaired for FREE.
+export const towerHeight=4.35
 export const basePieces=[
 	{key:'barrier',name:'Scrap Barrier',desc:'Wide steel barricade · 220 HP · blocks aliens',cost:{metal:6,wood:6},hp:220,r:3.0,halfW:3.0,halfD:.45},
+	{key:'spikes',name:'Wood Spikes',desc:'Spiked timber barricade · 140 HP · hurts aliens that hit it',cost:{wood:8,metal:2},hp:140,r:1.45,halfW:1.5,halfD:.55,thorns:10},
 	{key:'gate',name:'Auto Gate',desc:'Large sliding gate · 200 HP · opens for players, blocks aliens',cost:{metal:10,wires:4},hp:200,r:2.6},
-	{key:'turret',name:'Auto Turret',desc:'360° automated defense turret · 150 HP · fires at aliens within 18 m',cost:{metal:14,wires:8,battery:4},hp:150,r:1.05},
-	{key:'floodlight',name:'Floodlight Tower',desc:'Tall spotlight tower · 120 HP · shines a wide bright cone outward in the dark',cost:{metal:8,wires:6,glass:4,battery:2},hp:120,r:.95}
+	{key:'windmill',name:'Windmill',power:12,desc:'Powers the shared grid · 180 HP',cost:{metal:16,wood:8,wires:6,battery:1},hp:180,r:1.62},
+	{key:'turret',name:'Auto Turret',power:-3,desc:'Elevated 360° turret · 150 HP · range 18 m',cost:{metal:14,wires:8,battery:4},hp:150,r:1.05},
+	{key:'floodlight',power:-2,name:'Floodlight Tower',desc:'Tall spotlight tower · 120 HP · shines a wide bright cone outward in the dark',cost:{metal:8,wires:6,glass:4,battery:2},hp:120,r:.95}
 ]
+
+const powerByPiece=new Map(basePieces.map(d=>[d.key,d.power||0]))
 
 // Base weapon damages halved; you can assemble up to 2 guns and mount one on each arm!
 export const guns=[
@@ -190,6 +195,10 @@ const shortAngle=(from,to)=>Math.atan2(Math.sin(to-from),Math.cos(to-from))
 
 function overlap(o,u,r){
 	const dx=u.x-o.x,dz=u.z-o.z
+	if(o.front){
+		const {fx,fz}=o.front
+		return Math.abs(dx*fz-dz*fx)<r+o.r&&Math.abs(dx*fx+dz*fz)<r+o.rz
+	}
 	if(o.rect)return Math.abs(dx)<r+o.r&&Math.abs(dz)<r+(o.rz??o.r)
 	return dx*dx+dz*dz<(r+o.r)**2
 }
@@ -381,8 +390,23 @@ export function simulation(map,emit=()=>{}){
 		return true
 	}
 
+	// All built devices share one grid. Allocate complete loads in build order.
+	// Save files and co-op snapshots both preserve that order.
+	const grid={capacity:0,used:0,demand:0,offline:0}
+	function updatePower(){
+		grid.capacity=grid.used=grid.demand=grid.offline=0
+		for(const d of defenses)if(!d.dead)grid.capacity+=Math.max(0,powerByPiece.get(d.key)||0)
+		for(const d of defenses){
+			const cost=Math.max(0,-powerByPiece.get(d.key)||0)
+			d.powered=!d.dead&&grid.used+cost<=grid.capacity
+			if(d.dead)continue
+			grid.demand+=cost
+			if(d.powered)grid.used+=cost
+			else grid.offline++
+		}
+	}
 	const game={
-		p,enemies,shots,loot,npcs,peers,map,missiles,
+		p,enemies,shots,loot,npcs,peers,map,missiles,grid,
 		// Co-op colour of the LOCAL player's mech (0xRRGGBB while in co-op, null in single-player) — view.js tints the hero with it.
 		coopTint:null,hostSlot:1,
 		start,tick,interact,setScavengeHold,dropCargo,
@@ -587,6 +611,7 @@ export function simulation(map,emit=()=>{}){
 				defenses.push({id,key:def.key,x:d.x,z:d.z,rot:d.rot||0,hp:d.hp??def.hp,max:d.max??def.hp,r:def.r,open:0,aim:0,cool:0,dead:false})
 			}
 		}
+		updatePower()
 		if(!data?.p){
 			for(const o of map.structures||[]){o.dead=false;o.hp=o.max}
 			for(const b of map.bases){syncBase(b,map.bases);b.clock=4}
@@ -661,17 +686,13 @@ export function simulation(map,emit=()=>{}){
 					if(o.dead)map.destroyProp?.(o)
 				}
 			})
-			// The old randomized yard scrap piles/cars are retired in every session: only the exact intro piles live in the Junkyard.
-			for(const o of map.destructibles||[]){
-				if(o.scavenge&&!o.intro&&inYard(o.x,o.z)){o.dead=true;o.hp=0;o.m.visible=false;map.destroyProp?.(o)}
-			}
 			// Once a mech exists the Junkyard intro piles are gone for good (on foot or driving).
 			if(p.hasMech)for(const o of map.introPiles||[]){o.dead=true;o.hp=0;o.m.visible=false}
 			map.structures.forEach((o,i)=>{
 				const prev=data.structures?.[i]??o.max
 				o.hp=Math.min(o.max,prev);o.dead=o.hp<=0
 			})
-			for(const b of map.bases){syncBase(b);b.clock=data.clocks?.[b.id]??4}
+			for(const b of map.bases){syncBase(b,map.bases);b.clock=data.clocks?.[b.id]??4}
 			for(const l of data.loot||[]){
 				const lid=l.lid||nextLid++
 				if(lid>=nextLid)nextLid=lid+1
@@ -681,7 +702,15 @@ export function simulation(map,emit=()=>{}){
 				const eid=e.eid||nextEid++
 				if(eid>=nextEid)nextEid=eid+1
 				const next=enemyStats(e.k,e.tier||0,e.baseId>=0)
-				enemies.push({...e,eid,...next,hp:next.max*clamp(e.hp/(e.max||next.max),0,1)})
+				const restored={...e,eid,...next,hp:next.max*clamp(e.hp/(e.max||next.max),0,1)}
+				// Older saves can have an entire garrison pinned to, or inside, the Nexus.
+				const post=map.bases[e.baseId]
+				if(post?.boss&&post.shield&&distance(post,e)<baseRadius(post)+1.5){
+					const a=angle(e.x-post.x,e.z-post.z)
+					restored.x=post.x+Math.sin(a)*(baseRadius(post)+4)
+					restored.z=post.z+Math.cos(a)*(baseRadius(post)+4)
+				}
+				enemies.push(restored)
 			}
 			npcs.length=0
 			if(Array.isArray(data.npcs))for(const s of data.npcs)if(s&&survivorRoles[s.key]&&siteByKey(s.key))npcs.push(makeNpc(s.key,s))
@@ -708,10 +737,6 @@ export function simulation(map,emit=()=>{}){
 				armTimers:[0,0],punchAnim:[0,0],kickAnim:[0,0],nextPunchSide:0,
 				scavengeTarget:null,scavengeProgress:0,scavengeHold:false
 			})
-			// The old randomized yard scrap piles are retired: the only scavengeables in the Junkyard are the exact intro piles.
-			for(const o of map.destructibles||[]){
-				if(o.scavenge&&!o.intro&&inYard(o.x,o.z)){o.dead=true;o.hp=0;map.destroyProp?.(o)}
-			}
 			for(const o of map.introPiles||[]){o.dead=false;o.hp=o.max;o.m.visible=true}
 			syncStats()
 			npcs.length=0
@@ -738,7 +763,7 @@ export function simulation(map,emit=()=>{}){
 		if(!b.active)return false
 		for(let i=0;i<9;i++){
 			const a=theta+i*.551
-			const r=rng(fieldRadius+2.45,fieldRadius+10.4)
+			const r=baseRadius(b)+rng(2.45,10.4)
 			const x=b.x+Math.sin(a)*r,z=b.z+Math.cos(a)*r
 			if(Math.hypot(p.x-x,p.z-z)<8||enemies.some(e=>Math.hypot(x-e.x,z-e.z)<2.12))continue
 			if(spawn(x,z,Math.floor(rng(0,4)),b))return true
@@ -752,12 +777,12 @@ export function simulation(map,emit=()=>{}){
 		// Give a fresh frame room to collect a radio and armor before the first heavy.
 		if(!base&&k===2&&distance(home,{x,z})<36)k=3
 
-		if(inYard(x,z)||(!base&&map.bases.some(b=>distance(b,{x,z})<25)))return false
+		if(inYard(x,z)||(!base&&map.bases.some(b=>distance(b,{x,z})<baseRadius(b)+12.4)))return false
 		const tier=base?.tier??(Math.hypot(x,z)>280?2:Math.hypot(x,z)>140?1:0)
 		const {max:hp,speed,r,damage}=enemyStats(k,tier,!!base)
 		// Heavy Crushers and Tier 2+ patrols are armored elites.
 		const elite=k===2||tier>=2
-		if(inland(x,z)<3||distance(home,{x,z})<8||map.blocks.some(ob=>!ob.dead&&Math.abs(ob.x-x)<8&&Math.abs(ob.z-z)<8&&overlap(ob,{x,z},r)))return
+		if(inland(x,z)<3||distance(home,{x,z})<8||map.blocks.some(ob=>!ob.dead&&Math.abs(ob.x-x)<13&&Math.abs(ob.z-z)<13&&overlap(ob,{x,z},r)))return
 		enemies.push({eid:nextEid++,x,z,k,tier,elite,baseId:base?.id??-1,hp,max:hp,speed,r,damage,t:rng(0,TAU),yaw:rng(0,TAU),reload:rng(.57,2),flash:0,stun:0})
 		return true
 	}
@@ -801,7 +826,7 @@ export function simulation(map,emit=()=>{}){
 				const x=site.x+Math.sin(a)*rad,z=site.z+Math.cos(a)*rad
 				if(inYard(x,z)||inland(x,z)<4||distance(home,{x,z})<7)continue
 				if(enemies.some(e=>!e.dead&&Math.hypot(e.x-x,e.z-z)<1.8))continue
-				if(map.blocks.some(ob=>!ob.dead&&(ob.rect?Math.abs(ob.x-x)<ob.r+1.3&&Math.abs(ob.z-z)<(ob.rz??ob.r)+1.3:Math.hypot(ob.x-x,ob.z-z)<ob.r+1.5)))continue
+				if(map.blocks.some(ob=>!ob.dead&&overlap(ob,{x,z},ob.rect?1.3:1.5)))continue
 				enemies.push({eid:nextEid++,x,z,k,tier:0,elite:false,baseId:-1,site:site.key,phase:rng(0,TAU),hp,max:hp,speed,r,damage,t:rng(0,TAU),yaw:a+Math.PI,reload:rng(.57,2),flash:0,stun:0})
 				break
 			}
@@ -956,7 +981,7 @@ export function simulation(map,emit=()=>{}){
 	}
 
 	function updateNear(){
-		game.zone=map.bases.find(b=>b.active&&distance(p,b)<34)??null
+		game.zone=map.bases.find(b=>b.active&&distance(p,b)<baseRadius(b)+21.4)??null
 		nearby=map.blocks.filter(o=>!o.dead&&Math.abs(o.x-p.x)<32&&Math.abs(o.z-p.z)<32)
 		game.near=distance(home,p)<2.92?home:null
 		if(!game.near){
@@ -968,7 +993,7 @@ export function simulation(map,emit=()=>{}){
 		let best=null
 		const reach=scavengeReach()
 		for(const o of nearby){
-			if(o.scavenge&&distance(o,p)<o.r+reach&&(!best||distance(o,p)<distance(best,p)))best=o
+			if(o.scavenge&&(!o.yardJunk||p.hasMech)&&distance(o,p)<o.r+reach&&(!best||distance(o,p)<distance(best,p)))best=o
 		}
 		// Wrecks right beside the pad take priority over the Workshop prompt.
 		if(best&&(!game.near||game.near===home))game.near=best
@@ -985,6 +1010,20 @@ export function simulation(map,emit=()=>{}){
 				if(u===p&&(p.dash>0||p.legs===2)&&o.hp&&!o.base&&o.hp<=34){
 					damage(o,40)
 					if(o.dead)continue
+				}
+				if(o.front){
+					// Resolve along the shallowest local axis so movement slides along a curved street's facade.
+					const {fx,fz}=o.front,dx=u.x-o.x,dz=u.z-o.z
+					const a=dx*fz-dz*fx,b=dx*fx+dz*fz
+					const side=o.r+u.r-Math.abs(a),face=o.rz+u.r-Math.abs(b)
+					if(side<face){
+						const shift=(Math.sign(a)||1)*(side+.001)
+						u.x+=fz*shift;u.z-=fx*shift
+					}else{
+						const shift=(Math.sign(b)||1)*(face+.001)
+						u.x+=fx*shift;u.z+=fz*shift
+					}
+					continue
 				}
 				const offset=i?u.x-o.x:u.z-o.z
 				const limit=o.rect?(i?o.rz??o.r:o.r)+u.r:Math.sqrt(Math.max(0,(u.r+o.r)**2-offset**2))
@@ -1003,10 +1042,10 @@ export function simulation(map,emit=()=>{}){
 			if(d.dead)continue
 			if(d.key==='gate'&&(u===p||u.isPeer||u.site||u.state==='follow'))continue
 			const dx=u.x-d.x,dz=u.z-d.z
-			if(d.key==='barrier'){
+			if(d.key==='barrier'||d.key==='spikes'){
 				const c=Math.cos(-(d.rot||0)),s=Math.sin(-(d.rot||0))
 				const lx=dx*c-dz*s,lz=dx*s+dz*c
-				const hw=3.0+u.r,hd=.45+u.r
+				const hw=(d.key==='spikes'?1.5:3.0)+u.r,hd=(d.key==='spikes'?.55:.45)+u.r
 				if(Math.abs(lx)<hw&&Math.abs(lz)<hd){
 					const ox=hw-Math.abs(lx),oz=hd-Math.abs(lz)
 					let nlx=lx,nlz=lz
@@ -1287,7 +1326,7 @@ export function simulation(map,emit=()=>{}){
 			hit(o,col,heavy?24:14)
 		}
 		if(coopRole!=='guest'){
-			const items=rollYield(o.propKind||'car',false,rng,o.fuelCans)
+			const items=o.yardJunk&&o.yield?(rng()<.25?o.yield:[]):rollYield(o.propKind||'car',false,rng,o.fuelCans)
 			for(const type of items)dropItem(o,type,1,Math.max(.7,o.r*.65))
 		}
 		updateNear()
@@ -1459,8 +1498,8 @@ export function simulation(map,emit=()=>{}){
 		for(const a of dirs){
 			const tx=mx+Math.cos(heading+a)*1.35,tz=mz-Math.sin(heading+a)*1.35
 			if(inland(tx,tz)<.5)continue
-			if(map.bases.some(b=>b.shield&&Math.hypot(tx-b.x,tz-b.z)<fieldRadius+.45))continue
-			if(map.blocks.some(o=>!o.dead&&Math.abs(o.x-tx)<10&&Math.abs(o.z-tz)<10&&overlap(o,{x:tx,z:tz},.36)))continue
+			if(map.bases.some(b=>b.shield&&Math.hypot(tx-b.x,tz-b.z)<baseRadius(b)+.45))continue
+			if(map.blocks.some(o=>!o.dead&&Math.abs(o.x-tx)<13&&Math.abs(o.z-tz)<13&&overlap(o,{x:tx,z:tz},.36)))continue
 			return {x:tx,z:tz}
 		}
 		return {x:mx,z:mz}
@@ -1939,6 +1978,10 @@ export function simulation(map,emit=()=>{}){
 		emit('sfx',{kind:'hit',arg:t.yardHQ?'metal':'wood',source:pos})
 		if(t.hp<=0){
 			t.dead=true;t.hp=0
+			if(t.key){
+				updatePower()
+				if(t.key==='windmill'&&grid.offline)sharedNotify('Windmill down · '+grid.offline+' offline')
+			}
 			if(t.yardHQ){
 				game.hqDestroyed=true
 				hit(t,0xff4222,36)
@@ -1958,14 +2001,24 @@ export function simulation(map,emit=()=>{}){
 		}
 	}
 
+	function buildBlocker(def,x,z){
+		if(Math.hypot(x-home.x,z-home.z)<3.6)return 'Keep the workshop pad clear'
+		if(inland(x,z)<2)return 'Cannot build on water'
+		if(defenses.some(d=>!d.dead&&Math.hypot(d.x-x,d.z-z)<d.r+def.r-.35))return 'Too close to another structure'
+		const margin=def.halfD||def.r
+		for(const o of map.blocks){
+			if(o.dead||Math.abs(x-o.x)>20||Math.abs(z-o.z)>20)continue
+			if(overlap(o,{x,z},margin))return o.yardJunk?'Clear the junk here first':'Space is blocked'
+		}
+		return ''
+	}
 	function placeDefense(key,x,z,rot=0,fromRemote=false){
 		const def=basePieces.find(b=>b.key===key)
 		if(!def||!Number.isFinite(x)||!Number.isFinite(z))return false
 		if(!fromRemote){
 			if(!canAfford(def.cost,false)){emit('sfx',{kind:'full'});notify('Not enough resources for '+def.name);return false}
-			if(Math.hypot(x-home.x,z-home.z)<3.6){emit('sfx',{kind:'full'});notify('Keep the workshop pad clear');return false}
-			if(inland(x,z)<2){emit('sfx',{kind:'full'});notify('Cannot build on water');return false}
-			if(defenses.some(d=>!d.dead&&Math.hypot(d.x-x,d.z-z)<d.r+def.r-.35)){emit('sfx',{kind:'full'});notify('Too close to another structure');return false}
+			const reason=buildBlocker(def,x,z)
+			if(reason){emit('sfx',{kind:'full'});notify(reason);return false}
 			spendParts(def.cost,false)
 		}
 		if(!fromRemote&&coopRole==='guest'){
@@ -1977,9 +2030,10 @@ export function simulation(map,emit=()=>{}){
 		}
 		const item={id:nextDefId++,key:def.key,x:+x.toFixed(2),z:+z.toFixed(2),rot:+rot.toFixed(2),hp:def.hp,max:def.hp,r:def.r,open:0,aim:0,cool:0,dead:false}
 		defenses.push(item)
+		updatePower()
 		hit(item,0xffd76a,12)
 		emit('sfx',{kind:'assemble',source:item})
-		if(!fromRemote)notify('Built '+def.name)
+		if(!fromRemote)notify('Built '+def.name+(item.powered?'':' · Offline, build a windmill'))
 		save()
 		return true
 	}
@@ -2010,6 +2064,7 @@ export function simulation(map,emit=()=>{}){
 		target.dead=true
 		const idx=defenses.indexOf(target)
 		if(idx>=0)defenses.splice(idx,1)
+		updatePower()
 		hit(target,0xffbc48,10)
 		emit('sfx',{kind:'wrench',source:target})
 		if(!fromRemote)notify('Removed '+(def?.name||'Structure')+' (100% refunded)')
@@ -2232,7 +2287,7 @@ export function simulation(map,emit=()=>{}){
 			}
 		}
 		// Check shield pillars on the perimeter first
-		for(const b of map.bases)if(b.shield&&distance(strike,b)<fieldRadius+1.8){
+		for(const b of map.bases)if(b.shield&&distance(strike,b)<baseRadius(b)+1.8){
 			for(const post of b.pillars){
 				if(!post.dead&&distance(post,strike)<post.r+1.25){
 					damage(post,punchDmg)
@@ -2500,12 +2555,12 @@ export function simulation(map,emit=()=>{}){
 				b.clock-=dt
 				if(b.clock<=0){
 					const foundries=b.parts.filter(o=>o.type==='hatchery'&&!o.dead).length
-					const garrison=enemies.filter(o=>o.baseId===b.id&&!o.dead&&distance(o,b)<34).length
+					const garrison=enemies.filter(o=>o.baseId===b.id&&!o.dead&&distance(o,b)<baseRadius(b)+21.4).length
 					if(garrison<9+b.tier*2&&enemies.filter(o=>o.baseId===b.id).length<22)reinforce(b,rng(0,TAU))
 					b.clock=(11.5-1.55*foundries-b.tier*.86)/(1+game.night*.38)
 				}
 				if(b.shield)continue
-				const anyInZone=squad.some(m=>distance(m,b)<34)
+				const anyInZone=squad.some(m=>distance(m,b)<baseRadius(b)+21.4)
 				if(!anyInZone)continue
 				for(const gun of b.guns){
 					if(gun.dead)continue
@@ -2581,8 +2636,9 @@ export function simulation(map,emit=()=>{}){
 				const d=td
 				if(d>25&&!e.raider)continue
 				const post=map.bases[e.baseId]
+				const perimeter=post?baseRadius(post):0,fromPost=post?distance(post,e):0
 				const targetAtHome=!e.raider&&(tp===p||tp?.isPeer)&&distance(home,tp)<=2.96
-				const chase=e.raider||(d<(11.63+game.night*3.75+(post?2:0))&&!targetAtHome&&(!post||distance(post,e)<33))
+				const chase=e.raider||(d<(11.63+game.night*3.75+(post?2:0))&&!targetAtHome&&(!post||fromPost<perimeter+20.4||d<8))
 				if(chase&&tp===p)callOut(e)
 				const offset=chase?0:Math.sin(e.t*.81)*.018
 				e.yaw=chase?angle(tx-e.x,tz-e.z):e.yaw+offset*dt*60
@@ -2609,7 +2665,16 @@ export function simulation(map,emit=()=>{}){
 				const ranged=e.k===0||e.k===1
 				let eSpeed=chase?(ranged&&d<6.12?(d<3?-1.26:.05):e.speed):.52
 				if(e.stun>0)eSpeed=0
-				if(post&&distance(post,e)>25&&!chase){e.yaw=angle(post.x-e.x,post.z-e.z);eSpeed=2.87}
+				if(post&&!chase&&e.stun<=0){
+					// Patrol outside the actual shield instead of walking into its centre.
+					const outward=angle(e.x-post.x,e.z-post.z)
+					const error=fromPost-perimeter-6
+					if(error>6){e.yaw=outward+Math.PI;eSpeed=2.87}
+					else if(post.shield){
+						e.yaw=outward+(e.eid%2?1:-1)*(Math.PI/2+clamp(error*.24,-1.3,1.3))
+						eSpeed=1.12
+					}
+				}
 				if(!chase&&(tp===p||tp?.isPeer)&&distance(home,e)<5.5)e.yaw=angle(e.x-home.x,e.z-home.z)
 				const edx=Math.sin(e.yaw),edz=Math.cos(e.yaw)
 				let X=edx*eSpeed,Z=edz*eSpeed
@@ -2639,7 +2704,11 @@ export function simulation(map,emit=()=>{}){
 							if(coopRole==='host')netSend('meleeHurt',{peerId:tp.id,dmg:e.damage})
 						}
 					}else if(tp?.yardHQ||tp?.yardWall||tp?.key&&basePieces.some(b=>b.key===tp.key)){
-						if(e.stun<=0){damageStructureTarget(tp,e.damage,{x:tx,z:tz});e.stun=Math.max(e.stun,.35)}
+						if(e.stun<=0){
+							damageStructureTarget(tp,e.damage,{x:tx,z:tz})
+							if(tp.key==='spikes')damage(e,10)
+							e.stun=Math.max(e.stun,.35)
+						}
 					}else if(e.stun<=0){
 						damageNPC(tp,e.damage)
 						e.stun=Math.max(e.stun,.35)
@@ -2667,7 +2736,7 @@ export function simulation(map,emit=()=>{}){
 			if(d.key==='gate'){
 				const want=squad.some(m=>Math.hypot(m.x-d.x,m.z-d.z)<4.3)||npcs.some(n=>n.state==='follow'&&Math.hypot(n.x-d.x,n.z-d.z)<4.3)
 				d.open=clamp((d.open||0)+(want?1:-1)*dt*4.5,0,1)
-			}else if(d.key==='turret'&&coopRole!=='guest'){
+			}else if(d.key==='turret'&&d.powered&&coopRole!=='guest'){
 				d.cool=Math.max(0,(d.cool||0)-dt)
 				let best=null,bestD=18
 				for(const e of enemies){
@@ -2678,16 +2747,17 @@ export function simulation(map,emit=()=>{}){
 				if(best){
 					const a=angle(best.x-d.x,best.z-d.z)
 					d.aim=(d.aim||0)+shortAngle(d.aim||0,a)*Math.min(1,dt*14)
-					if(d.cool<=0){
+					if(d.cool<=0&&Math.abs(shortAngle(d.aim,a))<.15){
 						d.cool=.55
 						const dir=direction(a),sp=34
-						const sx=d.x+dir.x*.85,sz=d.z+dir.z*.85,sy=elevation(d.x,d.z)+1.85
+						const sx=d.x+dir.x*1.24,sz=d.z+dir.z*1.24,sy=elevation(d.x,d.z)+towerHeight
 						const endY=elevation(best.x,best.z)+.95
-						const dy=(endY-sy)*sp/Math.max(.5,bestD)
-						const sh={x:sx,y:sy,z:sz,dy,endY,angle:a,dx:dir.x*sp,dz:dir.z*sp,life:.6,maxLife:.6,color:0x7affd4,damage:14,friendly:true,age:0}
+						const flight=Math.max(.5,bestD-1.24)/sp
+						const sh={x:sx,y:sy,z:sz,dy:(endY-sy)/flight,endY,flight,startY:sy,angle:a,
+							dx:dir.x*sp,dz:dir.z*sp,life:.6,maxLife:.6,color:0x7affd4,damage:14,friendly:true,age:0}
 						shots.push(sh)
 						emit('sfx',{kind:'shoot',arg:0,extra:false,source:d})
-						if(coopRole==='host')netSend('pShot',{shots:[{x:+sx.toFixed(2),y:+sy.toFixed(2),z:+sz.toFixed(2),dy:+dy.toFixed(2),endY,angle:+a.toFixed(2),dx:+(dir.x*sp).toFixed(2),dz:+(dir.z*sp).toFixed(2),life:.6,maxLife:.6,color:0x7affd4,gunId:0}]})
+						if(coopRole==='host')netSend('pShot',{shots:[{...sh,gunId:0}]})
 					}
 				}
 			}
@@ -2790,7 +2860,12 @@ export function simulation(map,emit=()=>{}){
 			}else{
 				s.x+=s.dx*dt;s.z+=s.dz*dt
 			}
-			if(s.dy){
+			if(s.flight){
+				// Tower rounds stay high over the fence and drop into their target.
+				const t=Math.min(1,s.age/s.flight)
+				s.y=s.startY+(s.endY-s.startY)*t*t
+				s.dy=t<1?2*t*(s.endY-s.startY)/s.flight:0
+			}else if(s.dy){
 				s.y=(s.dy<0?Math.max:Math.min)(s.endY,s.y+s.dy*dt)
 				if(s.y===s.endY)s.dy=0
 			}
@@ -2807,7 +2882,7 @@ export function simulation(map,emit=()=>{}){
 			if(s.friendly){
 				// Flame puffs bathe a wider patch and pass through targets, scorching each one only once.
 				const fRange=s.flame?1.9:1.4,fRad=s.flame?.36:.221
-				for(const e of local){
+				for(const e of s.flight?enemies:local){
 					if(e.dead||s.pierce?.includes(e))continue
 					if(e!==contact&&(Math.abs(s.x-e.x)>fRange||!overlap(e,s,fRad)))continue
 					if(s.visual)hit(e,s.color,3)
@@ -2831,11 +2906,11 @@ export function simulation(map,emit=()=>{}){
 				for(const d of defenses){
 					if(d.dead)continue
 					let hitD=false
-					if(d.key==='barrier'){
+					if(d.key==='barrier'||d.key==='spikes'){
 						const c=Math.cos(-(d.rot||0)),sn=Math.sin(-(d.rot||0))
 						const dx=s.x-d.x,dz=s.z-d.z
 						const lx=dx*c-dz*sn,lz=dx*sn+dz*c
-						hitD=Math.abs(lx)<3.0+sRad&&Math.abs(lz)<.5+sRad
+						hitD=Math.abs(lx)<(d.key==='spikes'?1.5:3.0)+sRad&&Math.abs(lz)<(d.key==='spikes'?.6:.5)+sRad
 					}else{
 						hitD=Math.hypot(s.x-d.x,s.z-d.z)<(d.r||1)+sRad
 					}
@@ -2854,8 +2929,16 @@ export function simulation(map,emit=()=>{}){
 					}
 				}
 			}
-			if(s.life>0)for(const o of nearby){
+			if(s.life>0)for(const o of s.flight?map.blocks:nearby){
 				if(o.dead||!overlap(o,s,s.flame?.2:.09))continue
+				if(s.flight){
+					if(o.yardWall||o.gate){
+						// Maintain clearance even when the target is pressed up against the fence.
+						s.y=Math.max(s.y,elevation(o.x,o.z)+(o.gate?4.3:o.top+.16))
+						continue
+					}
+					if(o.top&&s.y>elevation(o.x,o.z)+o.top)continue
+				}
 				if(s.friendly&&(o.hp||o.base&&(!o.base.shield||o.type==='pillar'))){
 					if(s.flame){
 						if(!s.propHits)s.propHits=[]
@@ -3227,7 +3310,7 @@ export function simulation(map,emit=()=>{}){
 		;(map.structures||[]).forEach((o,i)=>{
 			if(snap?.structures?.[i]!=null){o.hp=snap.structures[i];o.dead=o.hp<=0}
 		})
-		for(const b of map.bases)syncBase(b)
+		for(const b of map.bases)syncBase(b,map.bases)
 		for(const s of snap?.npcs||[]){
 			if(s&&survivorRoles[s.key]&&siteByKey(s.key)){
 				const n=makeNpc(s.key,s)
@@ -3250,6 +3333,7 @@ export function simulation(map,emit=()=>{}){
 			const def=basePieces.find(b=>b.key===key)
 			if(def){defenses.push({id,key,x,z,rot,hp,max,r:def.r,open:0,aim:0,cool:0,dead:false});if(id>=nextDefId)nextDefId=id+1}
 		}
+		updatePower()
 		if(map.workshop&&Number.isFinite(snap?.yardHqHp)){map.workshop.hp=snap.yardHqHp;map.workshop.dead=snap.yardHqHp<=0}
 		if(Array.isArray(snap?.yardWallHp))(map.yardWalls||[]).forEach((w,i)=>{
 			const h=snap.yardWallHp[i]
@@ -3392,6 +3476,7 @@ export function simulation(map,emit=()=>{}){
 				const old=prev.get(id)
 				defenses.push({id,key,x,z,rot,hp,max,r:def.r,open:old?.open||0,aim:aim??old?.aim??0,cool:0,dead:false})
 			}
+			updatePower()
 		}
 		if(Number.isFinite(pkt.hqHp)&&map.workshop){
 			map.workshop.hp=pkt.hqHp;map.workshop.dead=pkt.hqHp<=0
@@ -3431,7 +3516,7 @@ export function simulation(map,emit=()=>{}){
 	game.spawnVisualShots=list=>{
 		for(const s of list){
 			shots.push({
-				x:s.x,y:s.y,z:s.z,dy:s.dy,endY:s.endY,angle:s.angle,armSide:s.armSide??1,
+				x:s.x,y:s.y,z:s.z,dy:s.dy,endY:s.endY,flight:s.flight,startY:s.startY,angle:s.angle,armSide:s.armSide??1,
 				footShot:!!s.footShot,turretShot:!!s.turretShot,
 				dx:s.dx,dz:s.dz,life:s.life,maxLife:s.maxLife??s.life,color:s.color,
 				damage:0,friendly:true,visual:true,energy:!!s.energy,
@@ -3544,6 +3629,7 @@ export function simulation(map,emit=()=>{}){
 		return out
 	}
 	game.defenses=defenses
+	game.buildBlocker=buildBlocker
 	game.placeDefense=placeDefense
 	game.removeDefense=removeDefense
 	game.findRemovableDefense=findRemovableDefense

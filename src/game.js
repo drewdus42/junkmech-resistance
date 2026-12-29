@@ -1,5 +1,5 @@
 import {simulation,basePieces,materials,saved,clearSave} from './survival.js'
-import {world,home} from './island.js'
+import {world} from './island.js'
 import {map,render,effect,aimAngle,gunMuzzle,canvas} from './view.js'
 import {screen,message,hud,dialog,hideDialog,atlasClientToWorld,drawMap,getMapView,resetMapView,panMapByPixels,zoomMapAtClient,panMapWorld} from './interface.js'
 import {sfx,unlockAudio,toggleSound,updateAudio,backgroundAudio,setAudioSetting,resetAudioSettings} from './audio.js'
@@ -51,7 +51,7 @@ game.buildPreviewPos=()=>{
 	if(!def)return null
 	const ang=p.yaw||0
 	const bx=p.x+Math.sin(ang)*5.2,bz=p.z+Math.cos(ang)*5.2
-	const ok=!(game.defenses||[]).some(d=>!d.dead&&Math.hypot(d.x-bx,d.z-bz)<d.r+def.r-.35)&&Math.hypot(bx-home.x,bz-home.z)>=3.6
+	const ok=!game.buildBlocker(def,bx,bz)
 	return {x:bx,z:bz,rot:game.buildRot,r:def.r,ok}
 }
 const coop=createCoop(game,{
@@ -620,6 +620,16 @@ function updateSlider(input,commit){
 ui.addEventListener('input',e=>updateSlider(e.target,false))
 ui.addEventListener('change',e=>updateSlider(e.target,true))
 
+// Scope the wheel to placing a piece. Keep map zoom and normal UI scrolling independent.
+addEventListener('wheel',e=>{
+	if(mode!=='play'||!game.buildPiece||game.buildPiece==='remove'||!e.deltaY||e.ctrlKey||e.metaKey)return
+	e.preventDefault()
+	setInputMode('kbm')
+	// Standard mouse ticks rotate 15 degrees. Smaller trackpad deltas allow fine alignment.
+	const ticks=e.deltaMode?Math.sign(e.deltaY):Math.max(-1,Math.min(1,e.deltaY/100))
+	game.buildRot-=ticks*Math.PI/12
+},{passive:false})
+
 // Interactive Island Map pan & zoom (mouse drag/wheel + touch two-finger pinch/pan + tap-to-pin waypoint).
 const mapPointers=new Map()
 let mapGesture={moved:false,pinchDist:0,pinchMid:null,startX:0,startY:0}
@@ -870,7 +880,16 @@ addEventListener('keydown',e=>{
 			else go('basebuild-place')
 			return
 		}
-		if(matchesKey('buildRotL',k)||matchesKey('buildRotR',k))return
+		const delta=matchesKey('buildPrev',k)?-1:matchesKey('buildNext',k)?1:0
+		if(delta){
+			e.preventDefault()
+			const index=basePieces.findIndex(b=>b.key===game.buildPiece)
+			// Remove is a separate action. Cycling only selects things that can be built.
+			const n=basePieces.length
+			const next=index<0?(delta>0?0:n-1):(index+delta+n)%n
+			go('basebuild-pick-'+basePieces[next].key)
+			return
+		}
 	}
 	if(matchesKey('boost',k))go('boost')
 	if(matchesKey('use',k))go('use')
@@ -978,10 +997,6 @@ function frame(now){
 	if(mode==='play'||liveCoop){
 		let input={dx:0,dz:0,aim:null,fire:false,sprint:false}
 		if(mode==='play'){
-			if(game.buildPiece&&game.buildPiece!=='remove'){
-				if(keyDownFor('buildRotL'))game.buildRot=(game.buildRot||0)+2.2*dt
-				if(keyDownFor('buildRotR'))game.buildRot=(game.buildRot||0)-2.2*dt
-			}
 			let fire=!game.buildPiece&&(mouse.down||mouse.tap)
 			if(game.buildPiece&&mouse.tap){
 				if(game.buildPiece==='remove')go('basebuild-remove')
@@ -1024,9 +1039,6 @@ function frame(now){
 	updateAudio(p,mode==='play',dt)
 	const flash=render(game,mode,elapsed,dt,preview)
 	if(mode==='play')hud(game,flash,coop)
-	if(!window.ready){
-		document.getElementById('load').remove();window.ready=true
-	}
 	requestAnimationFrame(frame)
 }
 let autoNew=false

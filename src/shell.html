@@ -11,9 +11,16 @@
 <canvas id="game"></canvas>
 <div id="vignette"></div>
 <div id="ui"></div>
-<div id="load">Starting the engine…</div>
+<div id="load">
+	<div class="bootPanel">
+		<img src="/*LOGO*/" width="730" height="253" alt="JunkMech Resistance">
+		<div class="bootReadout">
+			<div id="loadBar" role="progressbar" aria-label="Loading game" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+			<div class="bootStatus"><span id="loadStage" role="status">Starting engine</span><span id="loadPercent">0%</span></div>
+		</div>
+	</div>
+</div>
 <!--LICENSE-->
-<script>window.addEventListener("error", () => { const status=document.getElementById("load"); if(status)status.textContent="Unable to start. Use a browser with WebGL 2 and hardware acceleration enabled." })</script>
 <script>/*CODE*/</script>
 </body>
 </html>

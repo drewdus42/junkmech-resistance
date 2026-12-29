@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {group,PI,TAU,random,box,ball,cyl,hoop,rod,bake,shadow,label,glow,bright} from './model.js'
+import {group,PI,TAU,random,box,ball,cyl,hoop,rod,pipe,mesh,bake,shadow,label,glow,bright} from './model.js'
 import {salvaged} from './salvage.js'
 import {crystalCluster,plasma,plasmaHot} from './power.js'
 
@@ -148,23 +148,6 @@ export function tree(p,kind=0){
 	return g
 }
 
-export function sidewalk(p,sx,sz){
-	const g=group(p)
-	g.scale.set(sx,1,sz)
-	for(let i=0;i<7;i++)for(let j=0;j<7;j++){
-		if(i>1&&j>1)continue
-		const x=5.38+i*1.54,z=5.38+j*1.54
-		box(g,[0xb5ada1,0xada598,0xbcb4a8,0xa59d90][(i+j)%4],x,.075,z,1.51,.16,1.51)
-	}
-	for(let i=0;i<11;i++){
-		box(g,0xcac2b4,5.01+i,.115,4.55,.96,.23,.28)
-		box(g,0xcac2b4,4.55,.115,5.01+i,.28,.23,.96)
-	}
-	bake(g)
-	if(sx<0||sz<0)lamp(g,5.12,5.24,-PI*.74)
-	return g
-}
-
 function roofMoss(g,w,h,count=4){
 	for(let i=0;i<count;i++){
 		const x=rand(-w*.4,w*.4),z=rand(-w*.4,w*.4)
@@ -172,7 +155,7 @@ function roofMoss(g,w,h,count=4){
 	}
 }
 
-function facade(p,width,height,awning,sign){
+function facade(p,width,height,awning,sign,street){
 	const floors=Math.floor((height-2.86)/2.05)
 	box(p,0xa99e8e,0,.42,.04,width,.83,.18)
 	box(p,0x494443,0,1.3,.13,width*.75,2.28,.18)
@@ -182,7 +165,7 @@ function facade(p,width,height,awning,sign){
 		box(p,cream,t*width*.23,.61,.33,width*.23,.13,.17)
 		box(p,0xb8a890,t*width*.12,1.33,.29,.13,2.38,.15)
 	}
-	for(let i=0;i<9;i++){
+	if(street)for(let i=0;i<9;i++){
 		const col=i%2?0xf2e4c6:awning,x=width*.84*((i+.5)/9-.5)
 		box(p,col,x,2.56,.62,width*.094,.12,1.0).rotation.x=.35
 		box(p,col,x,2.27,1.05,width*.094,.28,.1)
@@ -197,7 +180,10 @@ function facade(p,width,height,awning,sign){
 			box(p,wood,x,y+.25*s,.23,1.3,.18,.08).rotation.z=.22*s
 		}
 	}
-	if(sign){
+	if(sign&&sign.length>4){
+		box(p,iron,0,3.42,.32,width*.83,.99,.21)
+		label(p,sign,0,3.42,.44,width*.8,.89,'#28464d','#ffe8af')
+	}else if(sign){
 		box(p,iron,-width*.41,3.52,.38,1.08,3.34,.36,.08)
 		sign.split('').forEach((v,i)=>label(p,v,-width*.41,4.68-i*.77,.58,.8,.76,'#28464d','#e8f0d8'))
 	}
@@ -210,7 +196,7 @@ export function shop(p,color,awning,height,sign){
 	for(let i=0;i<4;i++){
 		const f=group(g);f.rotation.y=i*PI*.5
 		const wall=group(f,0,0,w*.5)
-		facade(wall,w,height,awning,i===0?sign:null)
+		facade(wall,w,height,awning,i===0?sign:null,i===0)
 		box(wall,0xd6cbb8,0,height,0,w+.36,.32,.42)
 		box(wall,0x8b7b6a,0,2.96,.06,w+.12,.17,.24)
 	}
@@ -296,14 +282,114 @@ export function pharmacyLandmark(p){
 	return g
 }
 
-// Imported collapsed Gas Station canopy + pumps + lollipop sign from [SOURCE] Gas Station.zip.
+// Compact service station. The dispensers sit forward of the canopy posts
+// so their displays and hoses remain visible from the overhead camera.
 export function gasStationLandmark(p){
 	const g=group(p)
-	salvaged(g,'gas_station_annex_1',0,0,0,.74,0)
-	salvaged(g,'big_gas_sign_1',4.4,0,4.2,.76,-.35)
-	salvaged(g,'gas_pump_D_destroyed',-3.8,0,3.2,1.05,.3)
-	salvaged(g,'car_wreck_1',-.8,0,.4,.74,.22)
-	shadow(g,0,0,12.8,13.2,.76,.12)
+	const paint=0xd33725,trim=0xffb72e,porcelain=0xf5edcf,glass=0x224254
+	const light=bright(0xffebac)
+	box(g,0x81786c,0,-.11,0,8.72,.46,8.72)
+	box(g,0xb9ab96,0,.12,0,8.7,.06,8.7)
+	for(const x of [-3.15,-.06,3.06])box(g,cream,x,.16,2.36,.086,.025,3.34)
+	// Shop and wraparound glazing, with a service door and a vented roof unit.
+	box(g,porcelain,0,1.84,-2.67,7.3,3.4,2.84)
+	box(g,paint,0,.43,-2.67,7.38,.49,2.93)
+	box(g,glass,0,1.79,-1.21,6.93,2.05,.1)
+	for(const x of [-3.44,-2.06,-.69,.69,2.06,3.44]){
+		box(g,cream,x,1.78,-1.13,.095,2.2,.11)
+	}
+	box(g,iron,0,1.43,-1.12,1.29,2.56,.14)
+	box(g,glass,0,1.47,-1.03,1.08,2.31,.05)
+	box(g,chrome,.36,1.26,-.97,.06,.52,.08)
+	for(const s of [-1,1]){
+		box(g,glass,s*3.67,1.8,-2.64,.1,1.99,2.22)
+		box(g,cream,s*3.75,1.8,-2.64,.12,2,.09)
+		box(g,trim,s*3.73,3.05,-2.67,.1,.21,2.87)
+		box(g,paint,s*2.1,3.01,-1.06,2.79,.22,.28)
+	}
+	// Loading shutter and high windows face the back street.
+	box(g,iron,-1.58,1.57,-4.12,3.09,2.85,.12)
+	for(let j=0;j<11;j++)box(g,0x90979a,-1.58,.33+j*.23,-4.2,2.81,.202,.08)
+	for(const x of [.77,2.35]){
+		box(g,glass,x,2.22,-4.12,1.32,.94,.09)
+		box(g,chrome,x,1.73,-4.18,1.44,.09,.16)
+	}
+	box(g,paint,0,3.45,-2.65,7.68,.35,3.16)
+	box(g,0x8b8a82,0,3.65,-2.65,7.46,.12,2.94)
+	box(g,0xbfc1b6,-1.98,4.03,-2.72,1.68,.7,1.3)
+	cyl(g,iron,-1.98,4.41,-2.72,.49,.09,.49,12)
+	for(let i=-2;i<=2;i++)box(g,chrome,-1.98,4.47,-2.72+i*.16,.82-.06*Math.abs(i),.04,.045)
+	for(const x of [1.8,2.36]){
+		cyl(g,chrome,x,3.99,-3,.14,.63,.14,8)
+		cyl(g,iron,x,4.34,-3,.24,.12,.17,8)
+	}
+	// Raised red fascia with a gold pinstripe, under-canopy lights and a
+	// winged fuel badge on the roof, visible from either side of the road.
+	box(g,iron,0,4.31,1.05,8.18,.19,3.66)
+	box(g,paint,0,4.74,1.05,8.43,.77,3.88)
+	box(g,trim,0,4.52,1.05,8.48,.14,3.93)
+	box(g,porcelain,0,5.16,1.05,8.56,.14,4.02)
+	box(g,0xeee4ca,0,5.24,1.05,8.17,.055,3.7)
+	for(const s of [-1,1]){
+		for(let i=0;i<3;i++)box(g,paint,s*(1.91-i*.18),5.28,.71+i*.34,2.41-i*.36,.036,.19)
+	}
+	cyl(g,paint,0,5.31,1.05,1.18,.08,1.18,12)
+	cyl(g,trim,0,5.37,1.05,.94,.055,.94,12)
+	// The same simple lightning emblem on canopy and roadside sign.
+	const zigzag=new T.Shape()
+	zigzag.moveTo(.05,.78)
+	for(const [x,y] of [[.48,.78],[.08,.15],[.46,.15],[-.4,-.79],[-.09,-.11],[-.49,-.11]])zigzag.lineTo(x,y)
+	zigzag.closePath()
+	const emblem=new T.ExtrudeGeometry(zigzag,{depth:.026,bevelEnabled:false})
+	function bolt(root,x,y,z,scale){
+		const b=mesh(root,emblem,paint,x,y,z)
+		b.scale.setScalar(scale)
+		return b
+	}
+	bolt(g,0,5.428,1.05,1).rotation.x=-PI/2
+	for(const s of [-1,1]){
+		const x=1.72*s
+		box(g,iron,x,2.21,.56,.42,4.17,.48)
+		box(g,porcelain,x,2.42,.56,.48,3.46,.53)
+		box(g,paint,x,1.03,.56,.52,.61,.57)
+		box(g,light,x,4.2,1.96,1.43,.055,.24)
+		// Raised pump islands, guards, digital displays, hoses and nozzles.
+		box(g,0x938c81,x,.26,1.83,1.77,.23,3.35)
+		box(g,trim,x,.41,1.83,1.78,.09,3.36)
+		box(g,iron,x,.51,2.5,1.07,.18,.88)
+		box(g,paint,x,1.07,2.5,.94,1.12,.81)
+		box(g,porcelain,x,1.98,2.5,1.04,.98,.85)
+		box(g,paint,x,2.52,2.5,1.09,.18,.9)
+		box(g,rubber,x,2.12,2.947,.82,.44,.08)
+		box(g,bright(0x91d9bf),x,2.14,2.992,.62,.16,.025)
+		for(let i=-1;i<=1;i++)box(g,[red,trim,moss][i+1],x+i*.23,1.73,2.96,.15,.13,.08)
+		pipe(g,rubber,[[x+s*.43,2.33,2.52],[x+s*.78,2.14,2.58],[x+s*.84,.84,2.59],
+			[x+s*.62,.75,2.8],[x+s*.55,1.64,2.88]],.048)
+		box(g,iron,x+s*.52,1.74,2.91,.15,.39,.17).rotation.z=s*.24
+		for(const v of [-1,1]){
+			cyl(g,trim,x+v*.66,.84,3.32,.092,.89,.092,8)
+			cyl(g,rubber,x+v*.66,1.07,3.32,.096,.13,.096,8)
+		}
+	}
+	// Double-sided pole sign set clear of the canopy and both dispenser islands.
+	const sign=group(g,3.42,0,3.67)
+	cyl(sign,iron,0,2.67,0,.139,5.2,.139,10)
+	cyl(sign,trim,0,.55,0,.24,.8,.24,10)
+	box(sign,iron,0,4.43,0,1.43,1.11,.25)
+	box(sign,paint,0,5.92,0,1.86,1.91,.36)
+	for(const side of [0,PI]){
+		const face=group(sign);face.rotation.y=side
+		box(face,trim,0,6.26,.19,1.69,1,.04)
+		bolt(face,0,6.26,.235,.56)
+		label(face,'GAS',0,5.4,.2,1.72,.75,'#bf281e','#fff0b9')
+		for(let j=0;j<3;j++){
+			box(face,j===0?trim:cream,-.42,4.77-j*.31,.136,.36,.16,.03)
+			box(face,light,.24,4.77-j*.31,.136,.67,.13,.03)
+		}
+	}
+	label(g,'FUEL',0,4.83,3.01,2.43,.57,'#bc271d','#fff0b9')
+	shadow(g,0,0,12.8,12.8,.68)
+	bake(g)
 	return g
 }
 

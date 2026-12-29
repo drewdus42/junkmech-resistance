@@ -20,8 +20,8 @@ export const HOTKEY_DEFS=[
 	{id:'energy',label:'Energy / Ballistic Mode',group:'module',def:'KeyG'},
 	// Base Building hotkeys
 	{id:'buildToggle',label:'Base Build Menu',group:'build',def:'KeyB'},
-	{id:'buildRotL',label:'Rotate Piece Left',group:'build',def:'KeyQ'},
-	{id:'buildRotR',label:'Rotate Piece Right',group:'build',def:'KeyE'},
+	{id:'buildPrev',label:'Previous Buildable',group:'build',def:'KeyQ'},
+	{id:'buildNext',label:'Next Buildable',group:'build',def:'KeyE'},
 	{id:'buildPlace',label:'Place / Remove Piece',group:'build',def:'KeyX'},
 ]
 
@@ -51,6 +51,9 @@ export function setKey(id,code){
 	// If another action already uses this exact key, swap them so two actions don't silently collide.
 	const prev=bindings[id]
 	for(const other of HOTKEY_DEFS){
+		// Interact is inactive in build mode, so it can share E with selection.
+		if((id==='use'&&['buildPrev','buildNext'].includes(other.id))||
+			(other.id==='use'&&['buildPrev','buildNext'].includes(id)))continue
 		if(other.id!==id&&bindings[other.id]===code){
 			bindings[other.id]=prev
 			break

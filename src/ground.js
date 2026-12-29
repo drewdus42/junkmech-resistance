@@ -4,7 +4,7 @@ import {water} from './water.js'
 import {TAU,random,texture,mesh} from './model.js'
 import {YARD_DX,YARD_DZ} from './yard.js'
 
-import {extent,cell,coastline,inRoad,beachWidth,cities,shore,lake,lakeRadius,groundY,woodland,routes,districts,forests} from './geography.js'
+import {extent,cell,coastline,inRoad,beachWidth,cities,shore,lake,lakeRadius,groundY,woodland,routes,forests} from './geography.js'
 export {extent,inland,inRoad,roads} from './geography.js'
 
 export function lakeOutline(ctx){
@@ -22,7 +22,7 @@ export function outline(ctx){
 	ctx.closePath()
 }
 
-function paint(ctx,width,spots){
+function paint(ctx,width,spots,lots){
 	const rand=random(124),pick=arr=>arr[Math.floor(rand(0,arr.length))]
 	ctx.scale(width/(extent*2),width/(extent*2))
 	ctx.translate(extent,extent)
@@ -69,13 +69,24 @@ function paint(ctx,width,spots){
 		rect(bx,bz,bw,bh,'#a49883')
 		rect(bx+.5,bz+.5,bw-1,bh-1,'#847e77')
 	}
-	for(const [x,z] of districts.slice(2,14)){
-		for(const s of [-1,1])rect(x+6*s-(s<0?18:0),z-15,18,30,'#968a71')
-	}
 	for(const {line,width} of routes){
 		ctx.beginPath()
 		for(const p of line)ctx.lineTo(p.x,p.z)
 		ctx.lineJoin='round';ctx.strokeStyle='#a29272';ctx.lineWidth=width+2;ctx.stroke()
+	}
+	// Connect the full lot width to the road shoulder, with grass margins
+	// and a narrower front walk on residential lots.
+	for(const lot of lots){
+		const {x,z,w,d,fx,fz,type,parking}=lot
+		ctx.save()
+		ctx.translate(x,z);ctx.rotate(-Math.atan2(fx,fz))
+		if(type==='house'){
+			rect(-w,-d,w*2,2*d,'#849253')
+			rect(-.78,0,1.56,d+.25,'#c3b39a')
+		}else{
+			rect(-w,-d,w*2,d*2+.32,parking?'#66646a':'#b6ac99')
+		}
+		ctx.restore()
 	}
 	// Dirt floor inside the expanded home Junkyard compound (32x32 m)
 	rect(-33.2+YARD_DX,.9+YARD_DZ,32.4,32.3,'#8e7255')
@@ -233,8 +244,8 @@ function roadLayers(scene){
 	mesh(scene,stripes,new T.MeshStandardMaterial({color:0xeaddc9,side:T.DoubleSide}),0,0,0).castShadow=false
 }
 
-export function terrain(scene,spots){
-	const earth=texture(4096,4096,(c,w)=>paint(c,w,spots))
+export function terrain(scene,spots,lots){
+	const earth=texture(4096,4096,(c,w)=>paint(c,w,spots,lots))
 	earth.magFilter=T.LinearFilter
 	earth.minFilter=T.LinearMipmapLinearFilter
 	earth.anisotropy=8

@@ -42,7 +42,7 @@ function dome(p){
 	return g
 }
 
-function powerPlant(scene,add,valid){
+function powerPlant(scene,add,valid,plan){
 	const g=group(scene)
 	box(g,0x817e74,0,.09,0,17,.42,15)
 	box(g,0x80605a,0,3.2,0,16,6.4,14)
@@ -58,7 +58,7 @@ function powerPlant(scene,add,valid){
 	}
 	shadow(g,0,0,22,22);bake(g)
 	label(g,'ISLAND POWER',0,2.55,7.22,5.84,1.23,'#46353a','#ffcc66')
-	add(g,297,-105,8.45,0,true,21).district='plant'
+	plan.place(()=>g,297,-105,{district:'plant',type:'plant',r:8.45,d:7.6,height:21,setback:3,range:12,accept:(x,z)=>x>282})
 	for(const z of [-115,-99]){
 		const tower=group(scene)
 		const rings=[[0,6.1],[3,5.6],[9,3.74],[13,3.48],[17,3.83],[17.6,4.09]]
@@ -196,10 +196,10 @@ function hotel(p,i){
 	return g
 }
 
-export function landmarks(scene,add,valid,makeDestructible){
+export function landmarks(scene,add,valid,makeDestructible,plan){
 	const rng=random(6729),cache=new Group()
-	add(dome(scene),-361,354,7.25,0,false,12).district='observatory'
-	powerPlant(scene,add,valid)
+	plan.place(()=>dome(cache),-361,354,{district:'observatory',type:'observatory',r:7.25,height:12,setback:3.1,range:19})
+	powerPlant(scene,add,valid,plan)
 	const palmTree=palm(cache),shades=paints.map(c=>parasol(cache,c))
 	function plant(x,z,s){
 		if(onQuay(x,z)||inRoad(x,z,1.3)||!valid(x,z,2.4,3))return
@@ -210,12 +210,16 @@ export function landmarks(scene,add,valid,makeDestructible){
 	}
 	const shops=['SURF SHOP','TACOS','SALT & LIME','BEACH MART','SEAFOOD','ICE CREAM','ARCADE','PIZZA','SUNWEAR','GIFT SHOP']
 	for(const [i,x] of [72,124,186,244,144].entries()){
-		add(hotel(scene,i),x,430,6.28,0,true,15+3*(i%3)).district='hotel'
+		const options={district:'hotel',type:'hotel',r:6.28,d:5.8,height:15+3*(i%3),range:18,
+			accept:(x,z,a)=>a.fz>.86&&z<440&&a.z>431}
+		plan.place(()=>hotel(cache,i),x,430,{...options,parking:4})||
+			plan.place(()=>hotel(cache,i),x,430,{...options,setback:2.68})
 	}
 	for(const [i,x] of [68,82,94,117,131,145,176,191,207,235].entries()){
 		for(const z of [412,432]){
-			if(!valid(x,z,4.8)||inRoad(x,z,5))continue
-			add(shop(scene,[0xffc990,0xd58066,0x73a3a0,0xe3d398][i%4],paints[i%5],4.5+(i%3),shops[i]),x,z,3.87,0,true,7.6).district='resort'
+			if(i===6&&z===412)continue
+			plan.place(()=>shop(cache,[0xffc990,0xd58066,0x73a3a0,0xe3d398][i%4],paints[i%5],4.5+i%3,shops[i]),
+				x,z,{district:'resort',height:7.6,range:15,accept:(u,v)=>v<439&&v>403&&u<260&&u>54})
 		}
 	}
 	for(let x=59;x<268;x+=8){

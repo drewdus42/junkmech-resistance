@@ -6,7 +6,7 @@ import {pipe,group,PI,ball,cyl,rod,disc,glow,bright,bake,box,hoop,TAU,clamp} fro
 import {shard} from './props.js'
 import {mech,alien,poseAlien} from './actors.js'
 import {crystalDrop} from './power.js'
-import {dropsCrystal,infusions,modules,moduleLevels,compatibleModules,materials,survivorRoles,mechBuildTime,cinematicTime,guns} from './survival.js'
+import {towerHeight,dropsCrystal,infusions,modules,moduleLevels,compatibleModules,materials,survivorRoles,mechBuildTime,cinematicTime,guns} from './survival.js'
 import {survivor,poseSurvivor} from './npc.js'
 import {salvaged} from './salvage.js'
 
@@ -75,7 +75,10 @@ const fill=new T.DirectionalLight(0xffbe7a,.48)
 fill.position.set(-15,10,22)
 scene.add(sun,ambient,sun.target,fill)
 
-const map=island(scene)
+let map
+export function* prepareWorld(){
+	map=yield* island(scene)
+}
 let hero=mech(scene,[0,2],{gun:2,drive:1,armor:1,magnet:1},1,0,{core:1,weapon:1,drive:1,shield:1,modules:['boost','burner','rig','plating','sight','radio']})
 hero.root.rotation.y=yaw+.494
 
@@ -278,15 +281,41 @@ const holoMatBad=new T.MeshBasicMaterial({color:0xff5b4d,transparent:true,opacit
 const removeRing=hoop(scene,bright(0xff5b4d),0,.2,0,1.5,.14,true,28)
 removeRing.visible=false
 let holoView=null,holoKey=''
+// The imported mill is one non-indexed mesh. Split the blades and front
+// hub at the axle seam once, sharing both geometries across every instance.
+let millTemplate
+function windmill(root){
+	if(!millTemplate){
+		const model=salvaged(new T.Group(),'ImprovisedWindmill1',0,0,0,.52)
+		const src=model.geometry,pos=src.attributes.position,still=[],moving=[]
+		const rotorVertex=i=>pos.getZ(i)<-.457&&pos.getY(i)>12.5
+		for(let i=0;i<pos.count;i+=3){
+			const indices=rotorVertex(i)&&rotorVertex(i+1)&&rotorVertex(i+2)?moving:still
+			indices.push(i,i+1,i+2)
+		}
+		const hub=new T.Vector3(.0015,16.261,0)
+		const rotor=model.clone()
+		model.geometry=src.clone().setIndex(still)
+		rotor.geometry=src.clone().setIndex(moving).translate(-hub.x,-hub.y,0)
+		rotor.position.copy(hub).multiplyScalar(.52)
+		millTemplate={model,rotor}
+	}
+	const rotor=millTemplate.rotor.clone()
+	root.add(millTemplate.model.clone(),rotor)
+	return rotor
+}
 function makeDefenseMesh(key,holo=false){
 	const root=group(scene)
-	let head=null,leaves=null
+	let head=null,leaves=null,rotor=null,indicator=null
 	if(key==='barrier'){
 		// 2x wider Scrap Barrier (6.0 m wide)
 		box(root,0x6e7b7e,0,.95,0,6.0,1.9,.6)
 		for(let i=-4;i<=4;i++)box(root,0x8f5536,i*.68,.95,.32,.14,1.86,.14)
 		for(let i=-2;i<=2;i++)box(root,0xf5b52e,i*1.1,1.45,.33,.46,.18,.08).rotation.z=.4
 		box(root,0x49403e,0,.22,0,6.18,.44,.8)
+	}else if(key==='spikes'){
+		// Spiked wooden barricade (same asset used around the island!)
+		salvaged(root,'wooden_spike_barricade',0,0,0,1.15,0)
 	}else if(key==='gate'){
 		// 1.5x wider and 1.5x taller Auto Gate
 		for(const s of [-1,1]){
@@ -300,14 +329,27 @@ function makeDefenseMesh(key,holo=false){
 			box(lf,0xf5b52e,0,2.45,.11,1.8,.22,.08)
 			return lf
 		})
+	}else if(key==='windmill'){
+		rotor=windmill(root)
+		box(root,0x46515b,0,1.08,.43,.91,1.19,.42)
+		for(let i=0;i<3;i++)box(root,bright(0x7affd4),0,.91+i*.19,.65,.58,.068,.05)
 	}else if(key==='turret'){
-		cyl(root,0x4c484f,0,.45,0,.92,.9,.74,10)
-		cyl(root,0x707b80,0,1.08,0,.62,.42,.56,10)
-		head=group(root,0,1.52,0)
-		box(head,0x58656c,0,0,0,.78,.54,.92)
-		cyl(head,0x333940,-.22,.02,.78,.08,.95,.08,8).rotation.x=PI/2
-		cyl(head,0x333940,.22,.02,.78,.08,.95,.08,8).rotation.x=PI/2
-		box(head,bright(0x7affd4),0,.16,.46,.32,.14,.1)
+		cyl(root,0x4c484f,0,.37,0,.94,.74,.81,10)
+		cyl(root,0x656e73,0,2.18,0,.42,3.05,.33,10)
+		for(const s of [-1,1])for(const t of [-1,1]){
+			rod(root,0x423b3a,[s*.58,.52,t*.58],[s*.26,3.65,t*.26],.09,.07,6)
+		}
+		for(const y of [.72,2.05,3.49])cyl(root,0xe8a532,0,y,0,.84-y*.07,.14,.84-y*.07,10)
+		cyl(root,0x363439,0,3.73,0,.83,.34,.86,10)
+		cyl(root,0x969c94,0,3.95,0,.55,.18,.5,10)
+		head=group(root,0,towerHeight,0)
+		box(head,0x58656c,0,0,0,1.04,.68,1.08)
+		for(const s of [-1,1]){
+			box(head,0xcb762b,s*.52,0,-.09,.17,.53,.81)
+			cyl(head,0x333940,s*.24,0,.78,.093,.95,.093,8).rotation.x=PI/2
+			cyl(head,0x161c24,s*.24,0,1.17,.113,.18,.113,8).rotation.x=PI/2
+		}
+		indicator=box(head,bright(0x7affd4),0,.19,.55,.58,.14,.1)
 	}else if(key==='floodlight'){
 		// Tall spotlight tower shining a wide bright SpotLight angled ~20° downward into the yard (no visible cone mesh).
 		cyl(root,0x4b444a,0,.35,0,.85,.7,.72,8)
@@ -316,7 +358,7 @@ function makeDefenseMesh(key,holo=false){
 		const lampHead=group(root,0,5.2,0)
 		lampHead.rotation.x=.35 // ~20° downward tilt
 		box(lampHead,0x3b353c,0,0,0,1.65,.58,.46)
-		box(lampHead,bright(0xfff5d4),0,-.02,.26,1.45,.42,.08)
+		indicator=box(lampHead,bright(0xfff5d4),0,-.02,.26,1.45,.42,.08)
 		if(!holo){
 			const spot=new T.SpotLight(0xfff1cc,0,48,.96,.65,1.05)
 			spot.position.set(0,5.2,.35)
@@ -328,7 +370,7 @@ function makeDefenseMesh(key,holo=false){
 	if(holo){
 		root.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;o.material=holoMatOk}})
 	}
-	return {root,key,head,leaves}
+	return {root,key,head,leaves,rotor,indicator}
 }
 function updateDefenses(game,show,t){
 	const list=game.defenses||[]
@@ -345,6 +387,8 @@ function updateDefenses(game,show,t){
 		v.root.visible=show
 		v.root.position.set(d.x,elevation(d.x,d.z),d.z)
 		v.root.rotation.y=d.rot||0
+		if(v.rotor)v.rotor.rotation.z=t*1.55+d.id
+		if(v.indicator)v.indicator.material=bright(d.powered?(v.head?0x7affd4:0xfff5d4):0x542b23)
 		if(v.head)v.head.rotation.y=(d.aim||0)-(d.rot||0)
 		if(v.leaves){
 			const slide=(d.open||0)*2.08
@@ -353,7 +397,8 @@ function updateDefenses(game,show,t){
 		}
 		if(v.root.userData.floodSpot){
 			const nGlow=Math.max(0,(game.night||0)-.15)/.85
-			v.root.userData.floodSpot.intensity=show?nGlow*68:0
+			v.root.userData.floodSpot.visible=show&&d.powered&&nGlow>0
+			v.root.userData.floodSpot.intensity=show&&d.powered?nGlow*68:0
 		}
 	}
 	for(const [id,v] of defenseViews.entries()){

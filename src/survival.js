@@ -976,14 +976,15 @@ export function simulation(map,emit=()=>{}){
 					emit('sfx',{kind:'radio'})
 					emit('dialog',{speaker:'RADIO',role:'DISTRESS SIGNAL',text:info.role+' '+info.name+' is trapped on a roof nearby. Follow the arrow!',tone:'radio'})
 				}
-				if(!n.met&&dp<12.5){
+				if(!n.met&&dp<16){
 					n.met=true
 					n.heading=Math.atan2(lead.x-site.x,lead.z-site.z)
 					sharedDialog({speaker:info.name,role:info.role,text:info.shout,tone:'shout'})
 				}
-				if(n.met&&!n.clearedNotice&&guardCount(site.key)===0){
+				if((n.met||dp<22)&&!n.clearedNotice&&guardCount(site.key)===0){
 					n.clearedNotice=true
-					sharedDialog({speaker:info.name,role:info.role,text:'They\'re clear! I\'m coming down—get ready!',tone:'shout'})
+					const leadId=lead?.isPeer?lead.id:'host'
+					tryRescue(site,leadId)
 				}
 				continue
 			}
@@ -2829,8 +2830,12 @@ export function simulation(map,emit=()=>{}){
 				e.t+=dt;e.reload-=dt;e.flash-=dt;e.stun-=dt;e.burn=Math.max(0,(e.burn||0)-dt)
 				const site=e.site?siteByKey(e.site):null
 				const siteNpc=site?npcs.find(n=>n.key===site.key):null
-				if(siteNpc&&siteNpc.state==='stranded'&&squad.every(m=>Math.hypot(m.x-site.x,m.z-site.z)>13.5)){
-					// Rooftop guards circle the building, keeping the survivor trapped, until any mech arrives!
+				const guardAlerted=siteNpc&&siteNpc.state==='stranded'&&(
+					e.hp<e.max||
+					squad.some(m=>Math.hypot(m.x-site.x,m.z-site.z)<=(site.r||4)+18||Math.hypot(m.x-e.x,m.z-e.z)<=14)
+				)
+				if(siteNpc&&siteNpc.state==='stranded'&&!guardAlerted){
+					// Rooftop guards circle the building, keeping the survivor trapped, until any mech approaches or attacks!
 					const ang=e.t*.33+(e.phase||0)
 					const tx=site.x+Math.sin(ang)*(site.r+4.2),tz=site.z+Math.cos(ang)*(site.r+4.2)
 					const dxo=tx-e.x,dzo=tz-e.z,disto=Math.hypot(dxo,dzo)||1
@@ -2871,7 +2876,7 @@ export function simulation(map,emit=()=>{}){
 				const post=map.bases[e.baseId]
 				const perimeter=post?baseRadius(post):0,fromPost=post?distance(post,e):0
 				const targetAtHome=!e.raider&&!e.poiId&&(tp===p||tp?.isPeer)&&distance(home,tp)<=2.96
-				const chase=e.raider||!!e.poiId||(d<(11.63+game.night*3.75+(post?2:0))&&!targetAtHome&&(!post||fromPost<perimeter+20.4||d<8))
+				const chase=e.raider||!!e.poiId||!!guardAlerted||(d<(11.63+game.night*3.75+(post?2:0))&&!targetAtHome&&(!post||fromPost<perimeter+20.4||d<8))
 				if(chase&&tp===p)callOut(e)
 				const offset=chase?0:Math.sin(e.t*.81)*.018
 				e.yaw=chase?angle(tx-e.x,tz-e.z):e.yaw+offset*dt*60

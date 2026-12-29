@@ -797,6 +797,13 @@ assert(Math.abs((sprintFuel/sprintDist)/(walkFuel/walkDist)-1.25)<.03,'sprinting
 	const sim=globalThis.test.simulation({structures:[],scrap:[],destructibles:[],blocks:[],bases:[],stepFlashes(){}})
 	sim.start(null);sim.debug.completeIntro();sim.enemies.length=0
 	const q=sim.p
+	assert.equal(q.cheats.mechSpeed,1,'new games start at normal mech speed')
+	const legacy=structuredClone(q)
+	delete legacy.cheats.mechSpeed
+	sim.start({p:legacy,loot:[],enemies:[]})
+	assert.equal(q.cheats.mechSpeed,1,'older games without a speed setting default to 1x')
+	sim.start({p:{...legacy,cheats:{...legacy.cheats,mechSpeed:3.5}},loot:[],enemies:[]})
+	assert.equal(q.cheats.mechSpeed,3.5,'explicit speed survives a reload')
 	function distanceAt(multiplier,sprint=false,foot=false,boost=false){
 		Object.assign(q,{x:40,z:0,heading:Math.PI/2,onFoot:foot,dir:Math.PI/2,dash:boost?.5:0,carryX:0,carryZ:0,fuel:100})
 		sim.debug.setMechSpeed(multiplier)

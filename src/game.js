@@ -293,7 +293,7 @@ function startNewInSlot(n){
 	game.hostSlot=slot
 	started=false
 	try{
-		if(!started&&p.cheats.mechSpeed&&!saved())sessionStorage.setItem('junkmech.startSpeed',String(p.cheats.mechSpeed))
+		if(!started&&p.cheats.mechSpeed>1&&!saved())sessionStorage.setItem('junkmech.startSpeed',String(p.cheats.mechSpeed))
 		sessionStorage.setItem('junkmech.startNew','1')
 		sessionStorage.setItem('junkmech.startNewSlot',String(slot))
 	}catch{}

@@ -269,7 +269,7 @@ export function simulation(map,emit=()=>{}){
 		recallCool:0,missileCool:0,turretCool:0,turretAim:0,mechDefendCool:0,
 		repairing:0,repairDur:0,repairHeal:0,repairCost:null,
 		montage:0,montageTick:0,introGreeted:false,cinematic:0,
-		rescued:[],radioSeen:false,cheats:{invincible:false,infiniteFuel:false},
+		rescued:[],radioSeen:false,cheats:{invincible:false,infiniteFuel:false,mechSpeed:1},
 		armTimers:[0,0],punchAnim:[0,0],kickAnim:[0,0],nextPunchSide:0,
 		scavengeTarget:null,scavengeProgress:0,scavengeHold:false,aiming:0,
 		elapsed:0,kills:0,salvaged:0,walk:0,dead:false
@@ -666,7 +666,7 @@ export function simulation(map,emit=()=>{}){
 				repairing:0,repairDur:0,repairHeal:0,repairCost:null,
 				montage:0,montageTick:0,introGreeted:false,cineHold:false,cinematic:.0001,r:.34,
 				rescued:[],radioSeen:false,carryX:0,carryZ:0,
-				cheats:{invincible:false,infiniteFuel:false},
+				cheats:{invincible:false,infiniteFuel:false,mechSpeed:1},
 				elapsed:0,kills:0,salvaged:0,dead:false,walk:0,
 				armTimers:[0,0],punchAnim:[0,0],kickAnim:[0,0],nextPunchSide:0,
 				scavengeTarget:null,scavengeProgress:0,scavengeHold:false
@@ -2792,7 +2792,7 @@ export function simulation(map,emit=()=>{}){
 			repairing:0,repairDur:0,repairHeal:0,repairCost:null,
 			onFoot:false,montage:0,montageTick:0,cinematic:0,introGreeted:true,
 			rescued:[...(snap?.rescued||[])],
-			radioSeen:false,cheats:{invincible:false,infiniteFuel:false},
+			radioSeen:false,cheats:{invincible:false,infiniteFuel:false,mechSpeed:1},
 			walking:0,gait:0,cool:0,dash:0,carryX:0,carryZ:0,iframes:2.5,walk:0,
 			armTimers:[0,0],punchAnim:[0,0],kickAnim:[0,0],nextPunchSide:0,
 			scavengeTarget:null,scavengeProgress:0,scavengeHold:false,

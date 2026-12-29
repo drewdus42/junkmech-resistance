@@ -1,6 +1,6 @@
 import {simulation,basePieces,materials,saved,clearSave} from './survival.js'
 import {world} from './island.js'
-import {map,render,effect,aimAngle,gunMuzzle,canvas,setPixelStyle} from './view.js'
+import {map,render,effect,aimAngle,gunMuzzle,canvas} from './view.js'
 import {screen,message,hud,dialog,hideDialog,atlasClientToWorld,drawMap,getMapView,resetMapView,panMapByPixels,zoomMapAtClient,panMapWorld} from './interface.js'
 import {sfx,unlockAudio,toggleSound,updateAudio,backgroundAudio,setAudioSetting,resetAudioSettings} from './audio.js'
 import {applyLayout,setLayoutPos,clearLayout,placeControl} from './layout.js'
@@ -422,8 +422,6 @@ function go(action){
 		sfx('punch',0,true)
 	}else if(action==='audio-reset'&&mode==='settings'){
 		resetAudioSettings();sfx('ui');screen(mode,game,preview,coop);message('Audio reset to defaults')
-	}else if(action.startsWith('pixel-')&&mode==='settings'){
-		setPixelStyle(action.slice(6));sfx('ui');screen(mode,game,preview,coop)
 	}else if(action==='wp-clear'&&mode==='map'){
 		sfx('ui');game.clearWaypoint();screen(mode,game,preview,coop)
 	}else if(action==='map-zoom-in'&&mode==='map'){

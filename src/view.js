@@ -24,31 +24,14 @@ function layFlat(m,x,z){
 	m.rotation.set(-PI/2-Math.atan(v),0,Math.atan(u),'ZXY')
 }
 
-const PIXEL_KEY='junkmech.pixelStyle'
-const PIXEL_HEIGHTS={off:0,fine:420,classic:320,chunky:240}
-let pixelStyle='classic'
-try{
-	const savedPx=localStorage.getItem(PIXEL_KEY)
-	if(savedPx&&Object.prototype.hasOwnProperty.call(PIXEL_HEIGHTS,savedPx))pixelStyle=savedPx
-}catch{}
-export function getPixelStyle(){return pixelStyle}
-export function setPixelStyle(mode){
-	if(!Object.prototype.hasOwnProperty.call(PIXEL_HEIGHTS,mode))return
-	pixelStyle=mode
-	try{localStorage.setItem(PIXEL_KEY,mode)}catch{}
-	if(typeof document!=='undefined'&&document.body?.dataset)document.body.dataset.pixel=mode
-	W=0;H=0
-}
-if(typeof document!=='undefined'&&document.body?.dataset)document.body.dataset.pixel=pixelStyle
-
-const renderer=new T.WebGLRenderer({canvas,antialias:pixelStyle==='off',alpha:false,powerPreference:'high-performance'})
+const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})
 renderer.shadowMap.enabled=true
 renderer.shadowMap.type=T.PCFSoftShadowMap
 renderer.toneMapping=T.ACESFilmicToneMapping
-renderer.toneMappingExposure=1.12
+renderer.toneMappingExposure=1.06
 
 const scene=new T.Scene()
-const dayFog=new T.Color(0x5c9db5),nightFog=new T.Color(0x121933)
+const dayFog=new T.Color(0xd5b999),nightFog=new T.Color(0x1f2138)
 scene.background=dayFog.clone()
 scene.fog=new T.Fog(dayFog.clone(),52,152)
 
@@ -79,8 +62,8 @@ camera.rotation.order='YXZ'
 camera.rotation.y=yaw
 camera.rotation.x=-.68
 
-const ambient=new T.HemisphereLight(0xb8e8ff,0x1d4d6b,1.48)
-const sun=new T.DirectionalLight(0xfff0b8,3.45)
+const ambient=new T.HemisphereLight(0xe4ecfa,0x917e6b,1.55)
+const sun=new T.DirectionalLight(0xffe1b5,3.2)
 sun.castShadow=true
 const shadowSize=matchMedia('(pointer: coarse)').matches?1024:2048
 sun.shadow.mapSize.set(shadowSize,shadowSize)
@@ -88,7 +71,7 @@ Object.assign(sun.shadow.camera,{near:1,far:120,left:-28,right:28,top:28,bottom:
 sun.shadow.camera.updateProjectionMatrix()
 sun.shadow.normalBias=.035;sun.shadow.bias=-.00022
 
-const fill=new T.DirectionalLight(0x52b8e0,.52)
+const fill=new T.DirectionalLight(0xffbe7a,.48)
 fill.position.set(-15,10,22)
 scene.add(sun,ambient,sun.target,fill)
 
@@ -1218,9 +1201,9 @@ function createPartLoot(kind){
 	return g
 }
 
-const daylight=new T.Color(0xfff0b8),moon=new T.Color(0x7a9cff)
-const daySky=new T.Color(0xb8e8ff),nightSky=new T.Color(0x4c68b8)
-const dayGround=new T.Color(0x1d4d6b),nightGround=new T.Color(0x1b2747)
+const daylight=new T.Color(0xffe0b2),moon=new T.Color(0x889cff)
+const daySky=new T.Color(0xdbe7fa),nightSky=new T.Color(0x6e80c4)
+const dayGround=new T.Color(0x988370),nightGround=new T.Color(0x52416a)
 
 function bayBounds(rig){
 	if(rig.bayBounds)return rig.bayBounds
@@ -1303,16 +1286,8 @@ export function render(game,mode,t,dt,preview=0){
 
 	if(innerWidth!==W||innerHeight!==H){
 		W=innerWidth;H=innerHeight
-		const targetH=PIXEL_HEIGHTS[pixelStyle]||0
-		if(targetH>0){
-			const ph=Math.min(H,targetH)
-			const pw=Math.max(1,Math.round(ph*(W/Math.max(1,H))))
-			renderer.setPixelRatio(1)
-			renderer.setSize(pw,ph,false)
-		}else{
-			renderer.setPixelRatio(Math.min(devicePixelRatio,Math.sqrt(2600000/Math.max(1,W*H)),2))
-			renderer.setSize(W,H,false)
-		}
+		renderer.setPixelRatio(Math.min(devicePixelRatio,Math.sqrt(2600000/Math.max(1,W*H)),2))
+		renderer.setSize(W,H)
 	}
 
 	const buildMode=mode==='build'
@@ -1461,13 +1436,9 @@ export function render(game,mode,t,dt,preview=0){
 	sun.color.copy(daylight).lerp(moon,night)
 	ambient.color.copy(daySky).lerp(nightSky,night)
 	ambient.groundColor.copy(dayGround).lerp(nightGround,night)
-	ambient.intensity=1.48-night*.22
-	sun.intensity=3.55-night*2.45
-	fill.intensity=.54-.4*night
-	if(typeof document!=='undefined'&&document.documentElement?.style?.setProperty){
-		const rayOp=Math.max(0,(1-night)*(run||menu?.85:.25))
-		document.documentElement.style.setProperty('--sunray-op',rayOp.toFixed(2))
-	}
+	ambient.intensity=1.52-night*.18
+	sun.intensity=3.45-night*2.35
+	fill.intensity=.52-.4*night
 	// Twin headlights: only light up when the Twin headlights module is equipped on the mech at night (driving or parked).
 	const beamOn=run&&(!p.onFoot||p.hasMech)&&!(p.montage>0)&&!(p.cinematic>0)&&shownMods.includes('headlights')&&night>.02
 	const beamAt=outerFoot?{x:p.mechX,z:p.mechZ}:at

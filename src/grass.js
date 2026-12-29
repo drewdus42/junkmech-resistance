@@ -12,16 +12,15 @@ function buildPatch(rng){
 		const h=rng(.184,.761)*(1.21-d*d*.67)
 		const dx=Math.cos(dir)*w,dz=Math.sin(dir)*w
 		const bend=rng(-.106,.178)*h
-		const shade=rng(.74,1.14)
-		const vein=rng()>.58?[.58,.84,.20]:[.22,.64,.24]
+		const shade=rng(.68,1.08)
+		const vein=rng()>.68?[.72,.61,.31]:[.47,.53,.26]
 		pos.push(x-dx,0,z-dz,x+dx,0,z+dz,x+bend,h,z+.042)
-		color.push(.07,.25,.18,.09,.28,.20,...vein.map(c=>c*shade))
+		color.push(.26,.30,.15,.28,.33,.16,...vein.map(c=>c*shade))
 		uv.push(0,0,1,0,.5,1)
-		if(i%7===0){
-			const t=h+.11
-			const fl=i%21===0?[.98,.88,.26]:i%14===0?[.42,.78,1.0]:[.95,.98,1.0]
-			pos.push(x+bend-.032,h-.08,z+.049,x+bend+.032,h-.08,z+.049,x+bend+.018,t,z+.046)
-			color.push(fl[0]*.72,fl[1]*.72,fl[2]*.72,fl[0]*.84,fl[1]*.84,fl[2]*.84,...fl)
+		if(i%11===0){
+			const t=h+.096
+			pos.push(x+bend-.028,h-.09,z+.049,x+bend+.026,h-.09,z+.049,x+bend+.02,t,z+.046)
+			color.push(.58,.47,.22,.68,.56,.26,.86,.72,.38)
 			uv.push(0,0,1,0,.5,1)
 		}
 	}
@@ -72,9 +71,9 @@ export function makeGrass(scene,occupied){
 			transform.scale.set(o.size,o.size*o.height,o.size)
 			transform.updateMatrix()
 			m.setMatrixAt(k,transform.matrix)
-			if(o.hue<.35)tint.setRGB(.58,.92,.76)
-			else if(o.hue>.78)tint.setRGB(1.06,1.08,.62)
-			else tint.setRGB(.78,1.0,.68)
+			if(o.hue<.35)tint.setRGB(.78,.86,.72)
+			else if(o.hue>.8)tint.setRGB(1.12,.92,.74)
+			else tint.setRGB(.94,.92,.82)
 			m.setColorAt(k,tint)
 		})
 		m.position.set(cx,0,cz)

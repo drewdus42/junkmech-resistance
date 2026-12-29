@@ -40,7 +40,7 @@ function paint(ctx,width,spots,lots){
 	ctx.fillStyle='#e3c78f'
 	ctx.fillRect(-extent,-extent,extent*2,extent*2)
 	// Dune margins follow the contour, including interior coves and the lake.
-	ctx.fillStyle='#3b7d44'
+	ctx.fillStyle='#85894f'
 	for(let z=-extent;z<extent;z+=2)for(let x=-extent;x<extent;x+=2){
 		const d=shore(x,z)-beachWidth(x,z)
 		if(d< -5)continue
@@ -52,13 +52,13 @@ function paint(ctx,width,spots,lots){
 		for(let j=0;j<110;j++){
 			const a=rand(0,TAU),r=Math.sqrt(rand())
 			const u=x+w*Math.cos(a)*r,v=z+h*Math.sin(a)*r
-			if(shore(u,v)>30)poly(u,v,rand(12,39),8,pick(['#1a4c4252','#225e4652','#2d704a5a']))
+			if(shore(u,v)>30)poly(u,v,rand(12,39),8,pick(['#354e3548','#465f4048','#46634455']))
 		}
 	}
 	for(let i=0;i<11500;i++){
 		const x=rand(-648,648),z=rand(-648,648),h=groundY(x,z)
 		if(shore(x,z)<beachWidth(x,z)+12||x>30&&x<300&&z>423)continue
-		const tones=h>26?['#6a7a6e59','#4c646659','#7c806a59']:woodland(x,z)?['#22584558','#18463e52']:['#4a924358','#6cad4252','#2a684754','#3a80484e']
+		const tones=h>26?['#a0866759','#80736359','#92775f59']:woodland(x,z)?['#4a634855','#334e3848']:['#7a814d55','#b9a76e55','#6d76464f','#bc9c6542']
 		poly(x,z,rand(5,26),6,pick(tones),rand(0,TAU))
 	}
 	// A broad uninterrupted sand strip on the resort side of the boardwalk.

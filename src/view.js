@@ -509,6 +509,48 @@ function updateDropships(game,show,t){
 	}
 }
 
+// Highlight the 5 starter Junkyard scrap piles during on-foot intro (and then the yellow pad once all 5 are scavenged).
+const introMarkers=[]
+const introRingGeo=new T.RingGeometry(1.15,1.38,28)
+const introArrowGeo=new T.ConeGeometry(.34,.66,4)
+introArrowGeo.rotateX(PI)
+function makeIntroMarker(){
+	const root=group(scene)
+	const ringMat=new T.MeshBasicMaterial({color:0xffd448,transparent:true,opacity:.85,side:T.DoubleSide,depthWrite:false})
+	const ring=new T.Mesh(introRingGeo,ringMat)
+	ring.rotation.x=-PI/2;ring.position.y=.18;ring.renderOrder=4
+	const arrowMat=new T.MeshBasicMaterial({color:0xffe46b,transparent:true,opacity:.95})
+	const arrow=new T.Mesh(introArrowGeo,arrowMat)
+	arrow.position.y=2.15
+	const halo=glow(root,0xffc83d,0,1.25,0,2.8,.62)
+	root.add(ring,arrow)
+	return {root,ring,ringMat,arrow,halo}
+}
+function updateIntroHighlights(game,show,t){
+	const targets=[]
+	if(show){
+		const left=(game.map.introPiles||[]).filter(o=>!o.dead)
+		if(left.length){
+			for(const o of left)targets.push({x:o.x,z:o.z,s:1})
+		}else{
+			targets.push({x:home.x,z:home.z,s:2.15})
+		}
+	}
+	while(introMarkers.length<targets.length)introMarkers.push(makeIntroMarker())
+	for(let i=0;i<introMarkers.length;i++){
+		const m=introMarkers[i],tg=targets[i]
+		m.root.visible=!!tg
+		if(!tg)continue
+		const gy=elevation(tg.x,tg.z)
+		m.root.position.set(tg.x,gy,tg.z)
+		const pulse=1+.08*Math.sin(t*5+i*1.1)
+		m.ring.scale.set(tg.s*pulse,tg.s*pulse,1)
+		m.ringMat.opacity=.62+.32*Math.sin(t*5+i*1.1)
+		m.arrow.position.y=(tg.s>1.5?2.85:2.05)+.22*Math.sin(t*4.5+i*1.1)
+		m.arrow.rotation.y=t*2.4+i
+	}
+}
+
 const remotePeerViews=new Map()
 function updateRemotePeers(game,t,dt,show,radius){
 	const peers=game.peers
@@ -1558,6 +1600,7 @@ export function render(game,mode,t,dt,preview=0){
 	updateUnloadFlows(dt,p,game)
 	updateDefenses(game,run,t)
 	updateDropships(game,run,t)
+	updateIntroHighlights(game,onFootIntro&&!cine,t)
 	updateMissiles(game,run,dt)
 	updateObjects(game,run,t,dt,cineArc>.2?75:Math.max(22,radius-6),at)
 	updateNpcs(game,t,run)

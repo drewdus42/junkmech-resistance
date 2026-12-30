@@ -1,6 +1,6 @@
 import {logo} from './logo.js'
 import {dialImg} from './dial.js'
-import {guns,basePieces,moduleLock,blueprintLock,energyGuns,infusions,modules,materials,materialKeys,saved,parts,survivorRoles,mechBuildCost,mechBuildTime,cinematicTime,CYCLE_LEN} from './survival.js'
+import {guns,basePieces,moduleLock,blueprintLock,energyGuns,infusions,modules,materials,materialKeys,saved,parts,survivorRoles,mechBuildCost,mechBuildTime,cinematicTime,CYCLE_LEN,YARD_BUILD_RADIUS} from './survival.js'
 import {home,yaw,distance} from './island.js'
 import {outline,lakeOutline,extent} from './ground.js'
 import {elevation,shore,woodland,routes,piers} from './geography.js'
@@ -9,7 +9,7 @@ import {isMuted,getAudioSettings} from './audio.js'
 import {HOTKEY_DEFS,getKey,keyLabel,keyGlyphName} from './hotkeys.js'
 import {slotSummaries,getActiveSlot,slotDetail,SLOT_COUNT} from './saves.js'
 
-export const GAME_VERSION='v0.9.1'
+export const GAME_VERSION='v0.9.2'
 const ui=document.querySelector('#ui')
 const id=k=>document.getElementById(k)
 
@@ -424,6 +424,7 @@ function debugPanel(game){
 				<button class="miniAct" data-go="debug-all-mods">Fit compatible modules (${modCount}/${modules.length})</button>
 				<button class="miniAct ${p.cheats?.invincible?'on':''}" data-go="debug-invincible">Invincible: ${p.cheats?.invincible?'ON':'OFF'}</button>
 				<button class="miniAct ${p.cheats?.infiniteFuel?'on':''}" data-go="debug-infinite-fuel">Infinite fuel: ${p.cheats?.infiniteFuel?'ON':'OFF'}</button>
+				<button class="miniAct ${p.cheats?.freeBuild?'on':''}" data-go="debug-free-build">No build cost: ${p.cheats?.freeBuild?'ON':'OFF'}</button>
 			</div>
 			<p class="fitHint">Debug unlocks and cheats are applied to the current save immediately.</p></section>
 		</div>
@@ -1220,10 +1221,11 @@ export function hud(game,flash,coop){
 	id('cargoTxt').textContent=full?`FULL ${used}/${cap}`:`${used}/${cap}`
 	id('cargoBox').classList?.toggle('cargoFull',full)
 
-	const total=game.totalParts()
+	// Show combined Junkyard + mech inventory when within 30 m of the Junkyard; otherwise mech cargo only.
+	const hudParts=distance(p,home)<=YARD_BUILD_RADIUS?game.totalParts():p.cargo
 	for(const k of materialKeys){
 		const el=id('res-'+k)
-		if(el)el.textContent=total[k]||0
+		if(el)el.textContent=hudParts[k]||0
 	}
 	id('crystals').textContent=p.crystals
 

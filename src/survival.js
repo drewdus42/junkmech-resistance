@@ -393,10 +393,12 @@ export function simulation(map,emit=()=>{}){
 		return total
 	}
 	function canAfford(cost,useStashOnly=false){
+		if(p.cheats?.freeBuild)return true
 		const pool=useStashOnly?p.stash:totalParts()
 		return Object.entries(cost||{}).every(([k,n])=>(pool[k]||0)>=n)
 	}
 	function spendParts(cost,preferCargo=false){
+		if(p.cheats?.freeBuild)return true
 		if(!canAfford(cost,false))return false
 		for(const [k,need] of Object.entries(cost||{})){
 			let left=need
@@ -410,9 +412,11 @@ export function simulation(map,emit=()=>{}){
 	}
 
 	function canAffordCargo(cost){
+		if(p.cheats?.freeBuild)return true
 		return Object.entries(cost||{}).every(([k,n])=>(p.cargo[k]||0)>=n)
 	}
 	function spendCargo(cost){
+		if(p.cheats?.freeBuild)return true
 		if(!canAffordCargo(cost))return false
 		for(const [k,need] of Object.entries(cost||{}))p.cargo[k]=(p.cargo[k]||0)-need
 		return true
@@ -3444,6 +3448,10 @@ export function simulation(map,emit=()=>{}){
 			p.cheats.infiniteFuel=!p.cheats.infiniteFuel
 			if(p.cheats.infiniteFuel)p.fuel=p.maxFuel
 			notify('Debug: infinite fuel '+(p.cheats.infiniteFuel?'ON':'OFF'));save()
+		},
+		toggleFreeBuild(){
+			p.cheats.freeBuild=!p.cheats.freeBuild
+			notify('Debug: no build cost '+(p.cheats.freeBuild?'ON':'OFF'));save()
 		},
 		completeIntro(){
 			for(const o of map.introPiles||[]){o.dead=true;o.hp=0;o.m.visible=false}

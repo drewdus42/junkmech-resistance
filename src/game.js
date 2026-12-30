@@ -511,6 +511,7 @@ function go(action){
 		}
 		else if(a==='invincible')game.debug.toggleInvincible()
 		else if(a==='infinite-fuel')game.debug.toggleInfiniteFuel()
+		else if(a==='free-build')game.debug.toggleFreeBuild()
 		sfx('ui');screen(mode,game,preview,coop)
 	}
 	else if(action==='basebuild-toggle'&&mode==='play'){

@@ -837,6 +837,12 @@ addEventListener('keydown',e=>{
 	}
 	if(k==='Space'||k==='Tab'||matchesKey('sprint',k)||matchesKey('boost',k)||isMoveCode(k))e.preventDefault()
 	if(e.repeat)return
+	if(k==='Backquote'&&debugUnlocked){
+		e.preventDefault()
+		if(mode==='debug')go('back')
+		else go('debug')
+		return
+	}
 	if(k==='Enter'&&e.target?.tagName==='BUTTON')return
 	if(k==='Escape'){
 		if(mode==='play'&&game.buildPiece){game.buildPiece='';sfx('ui');return}

@@ -627,7 +627,7 @@ export function simulation(map,emit=()=>{}){
 				npcs:npcs.map(n=>({key:n.key,x:n.x,z:n.z,state:n.state,hp:n.hp,downTimer:n.downTimer,alerted:n.alerted,met:n.met,clearedNotice:n.clearedNotice})),
 				defenses:defenses.filter(d=>!d.dead).map(d=>({id:d.id,key:d.key,x:d.x,z:d.z,rot:d.rot,hp:d.hp,max:d.max})),
 				pois:(map.pois||[]).map(q=>({id:q.id,state:q.state})),
-				bridges:drawbridges.map(b=>({id:b.id,lowered:!!b.lowered})),
+				bridges:drawbridges.map(b=>({id:b.id,lowered:!!b.lowered,bossDefeated:!!b.bossDefeated})),
 				yardHqHp:map.workshop?.hp??600,
 				yardWallHp:(map.yardWalls||[]).map(w=>w.dead?0:w.hp)
 			}))
@@ -648,11 +648,14 @@ export function simulation(map,emit=()=>{}){
 		if(map.workshop){map.workshop.hp=map.workshop.max||600;map.workshop.dead=false}
 		for(const w of map.yardWalls||[]){w.hp=w.max||180;w.dead=false;if(w.m)w.m.visible=true}
 		for(const q of map.pois||[]){q.state='idle';q.timer=0;q.spawned=0}
-		for(const b of drawbridges){b.lowered=false;b.open=0;b.bossAlive=false;b.powered=false}
+		for(const b of drawbridges){b.lowered=false;b.open=0;b.bossAlive=false;b.bossDefeated=false;b.powered=false}
 		if(data?.p){
 			if(Array.isArray(data.bridges))for(const sb of data.bridges){
 				const b=drawbridges.find(x=>x.id===sb.id)
-				if(b&&sb.lowered){b.lowered=true;b.open=1}
+				if(b){
+					if(sb.lowered){b.lowered=true;b.open=1}
+					if(sb.bossDefeated||sb.lowered)b.bossDefeated=true
+				}
 			}
 			if(Array.isArray(data.pois))for(const sp of data.pois){
 				const q=(map.pois||[]).find(x=>x.id===sp.id)
@@ -761,7 +764,7 @@ export function simulation(map,emit=()=>{}){
 			for(const e of (data.enemies||[]).filter(x=>!x.dead)){
 				const eid=e.eid||nextEid++
 				if(eid>=nextEid)nextEid=eid+1
-				const next=enemyStats(e.k,e.tier||0,e.baseId>=0)
+				const next=e.boss?{max:e.max||520,speed:e.speed||2.75,r:e.r||1.15,damage:e.damage||20}:enemyStats(e.k,e.tier||0,e.baseId>=0)
 				const restored={...e,eid,...next,hp:next.max*clamp(e.hp/(e.max||next.max),0,1)}
 				// Older saves can have an entire garrison pinned to, or inside, the Nexus.
 				const post=map.bases[e.baseId]
@@ -815,9 +818,9 @@ export function simulation(map,emit=()=>{}){
 				if(Math.hypot(x,z)>21)spawn(x,z,Math.floor(rng(0,4)))
 			}
 		}
-		// Spawn a Boss Alien guarding the south approach of each raised Drawbridge on the island map.
+		// Spawn a Boss Alien guarding the south approach of each raised Drawbridge (never respawns once defeated!).
 		if(map.bases?.length)for(const b of drawbridges){
-			if(b.lowered||enemies.some(e=>!e.dead&&e.bridgeId===b.id))continue
+			if(b.lowered||b.bossDefeated||enemies.some(e=>!e.dead&&e.bridgeId===b.id))continue
 			enemies.push({
 				eid:nextEid++,x:b.x,z:b.z+23,k:2,tier:3,elite:true,boss:true,baseId:-1,bridgeId:b.id,
 				hp:520,max:520,speed:2.75,r:1.15,damage:20,t:rng(0,TAU),yaw:0,reload:1.6,flash:0,stun:0
@@ -1345,10 +1348,16 @@ export function simulation(map,emit=()=>{}){
 	}
 	function tickDrawbridges(dt){
 		for(const b of drawbridges){
-			b.bossAlive=enemies.some(e=>!e.dead&&e.bridgeId===b.id)
+			const aliveNow=enemies.some(e=>!e.dead&&e.bridgeId===b.id)
+			if(b.bossAlive&&!aliveNow&&!b.bossDefeated){
+				b.bossDefeated=true
+				save()
+			}
+			b.bossAlive=aliveNow&&!b.bossDefeated
 			b.powered=defenses.some(d=>!d.dead&&d.key==='windmill'&&Math.hypot(d.x-b.x,d.z-(b.z+17))<=POWER_RADIUS)
 			if(!b.lowered&&!b.bossAlive&&b.powered&&coopRole!=='guest'){
 				b.lowered=true
+				b.bossDefeated=true
 				hit({x:b.x,z:b.z+15},0x63ffb2,26)
 				emit('sfx',{kind:'rescue'})
 				sharedNotify(b.name+' LOWERED · Crossing to the North Half is open!')
@@ -1486,9 +1495,9 @@ export function simulation(map,emit=()=>{}){
 			emit('scavengeFlow',{from:{x:o.x,z:o.z,r:o.r},items:flowItems})
 			if(coopRole!=='none')netSend('flow',{kind:'scavenge',from:{x:+o.x.toFixed(2),z:+o.z.toFixed(2),r:+(o.r||1).toFixed(2)},items:flowItems.slice(0,12)})
 		}
-		// Spawn a Boss Alien guarding the south approach of each raised Drawbridge on the island map.
+		// Spawn a Boss Alien guarding the south approach of each raised Drawbridge (never respawns once defeated!).
 		if(map.bases?.length)for(const b of drawbridges){
-			if(b.lowered||enemies.some(e=>!e.dead&&e.bridgeId===b.id))continue
+			if(b.lowered||b.bossDefeated||enemies.some(e=>!e.dead&&e.bridgeId===b.id))continue
 			enemies.push({
 				eid:nextEid++,x:b.x,z:b.z+23,k:2,tier:3,elite:true,boss:true,baseId:-1,bridgeId:b.id,
 				hp:520,max:520,speed:2.75,r:1.15,damage:20,t:rng(0,TAU),yaw:0,reload:1.6,flash:0,stun:0
@@ -1591,9 +1600,9 @@ export function simulation(map,emit=()=>{}){
 			const items=o.yardJunk&&o.yield?(rng()<.25?o.yield:[]):rollYield(o.propKind||'car',false,rng,o.fuelCans)
 			for(const type of items)dropItem(o,type,1,Math.max(.7,o.r*.65))
 		}
-		// Spawn a Boss Alien guarding the south approach of each raised Drawbridge on the island map.
+		// Spawn a Boss Alien guarding the south approach of each raised Drawbridge (never respawns once defeated!).
 		if(map.bases?.length)for(const b of drawbridges){
-			if(b.lowered||enemies.some(e=>!e.dead&&e.bridgeId===b.id))continue
+			if(b.lowered||b.bossDefeated||enemies.some(e=>!e.dead&&e.bridgeId===b.id))continue
 			enemies.push({
 				eid:nextEid++,x:b.x,z:b.z+23,k:2,tier:3,elite:true,boss:true,baseId:-1,bridgeId:b.id,
 				hp:520,max:520,speed:2.75,r:1.15,damage:20,t:rng(0,TAU),yaw:0,reload:1.6,flash:0,stun:0
@@ -2839,13 +2848,6 @@ export function simulation(map,emit=()=>{}){
 			for(const b of map.bases){
 				if(!b.active)continue
 				b.flash=Math.max(0,(b.flash||0)-dt)
-				b.clock-=dt
-				if(b.clock<=0){
-					const foundries=b.parts.filter(o=>o.type==='hatchery'&&!o.dead).length
-					const garrison=enemies.filter(o=>o.baseId===b.id&&!o.dead&&distance(o,b)<baseRadius(b)+21.4).length
-					if(garrison<9+b.tier*2&&enemies.filter(o=>o.baseId===b.id).length<22)reinforce(b,rng(0,TAU))
-					b.clock=(11.5-1.55*foundries-b.tier*.86)/(1+game.night*.38)
-				}
 				if(b.shield)continue
 				const anyInZone=squad.some(m=>distance(m,b)<baseRadius(b)+21.4)
 				if(!anyInZone)continue

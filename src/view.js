@@ -513,9 +513,9 @@ function updateDropships(game,show,t){
 const bridgeViews=new Map()
 function makeDrawbridgeMesh(b){
 	const root=group(scene,b.x,0,b.z)
-	// North & South concrete piers + twin steel gantry towers
+	// North & South concrete piers (flush underneath the road deck!) + twin steel gantry towers
 	for(const s of [-1,1]){
-		box(root,0x585c62,0,.45,s*14.2,13.6,2.2,4.2)
+		box(root,0x585c62,0,-1.15,s*14.2,13.6,2.2,4.2)
 		for(const sx of [-5.9,5.9]){
 			box(root,0x3c434a,sx,4.4,s*13.8,.95,7.8,.95)
 			box(root,0xf0b232,sx,2.2,s*13.8,1.02,.45,1.02)

@@ -90,12 +90,13 @@ function lakeEdge(x,z){
 	const u=(x-lake.x)/lake.rx,v=(z-lake.z)/lake.rz
 	return (Math.hypot(u,v)-lakeRadius(Math.atan2(v,u)))*lake.rz
 }
-// East-west river splitting the island into South Half (Junkyard, Weapons, Engineer) and North Half (Scientist, Power Station, Nexus).
-export const riverZ=x=>-120-5*Math.sin(x*.009)
-export const riverHalfW=7
-// Two drawbridges on the West and East ends of the river: guarded by Boss Aliens and lowered by 1 Windmill within 30 m.
+// Winding East-West river splitting the island into South Half (Junkyard, Weapons, Engineer) and North Half (Scientist, Power Station, Nexus).
+export const riverZ=x=>-117+12*Math.sin(x*.0072-1.1)-6*Math.cos(x*.014)
+export const riverHalfW=7.5
+// Three drawbridges (West, Foundry City center, and East): each guarded by a Boss Alien and lowered by 1 Windmill within 30 m.
 export const drawbridges=[
 	{id:'west_bridge',name:'West Drawbridge',x:-445,z:Math.round(riverZ(-445)),w:12,len:24,lowered:false,open:0},
+	{id:'city_bridge',name:'Foundry Drawbridge',x:0,z:Math.round(riverZ(0)),w:12,len:24,lowered:false,open:0},
 	{id:'east_bridge',name:'East Drawbridge',x:395,z:Math.round(riverZ(395)),w:12,len:24,lowered:false,open:0}
 ]
 export function shore(x,z){
@@ -258,10 +259,9 @@ function route(width,points,closed=false){
 }
 const highway=points=>route(10.3,points),lane=(points,loop=false)=>route(6.8,points,loop)
 highway([[-489,14],[-463,1],[-430,0],[-402,7],[-362,30],[-312,29],[-265,25],[-218,2],[-185,0],[-151,0],[-92,-21],[-49,0],[-35,0],[0,0],[35,0],[57,0],[106,25],[155,0],[185,0],[218,0],[292,-39],[357,16],[399,0],[430,0],[455,30],[482,40],[519,40]])
-// Split central highway at the river; West & East highways cross via the two Drawbridges!
-highway([[-18,-504],[0,-476],[0,-455],[0,-430],[0,-395],[43,-320],[-19,-251],[0,-214],[0,-185],[0,-158]])
-highway([[0,-105],[0,-68],[0,-34],[0,0],[0,34],[0,58],[-25,99],[0,154],[0,185],[0,218],[23,264],[-17,345],[0,399],[0,430],[0,466],[-47,518]])
-highway([[-430,0],[-456,-68],[-445,-96],[-445,Math.round(riverZ(-445))],[-445,-152],[-437,-158],[-375,-212],[-291,-194],[-219,-185],[-185,-185],[-155,-185],[-80,-168],[-31,-185],[0,-185],[28,-185],[111,-212],[156,-185],[185,-185],[219,-185],[292,-185],[380,-205],[395,-162],[395,Math.round(riverZ(395))],[395,-92],[430,-33],[430,0]])
+// Central highway crosses at Foundry Drawbridge (x = 0); West & East highways cross via West & East Drawbridges!
+highway([[-18,-504],[0,-476],[0,-455],[0,-430],[0,-395],[43,-320],[-19,-251],[0,-214],[0,-185],[0,-158],[0,Math.round(riverZ(0))],[0,-105],[0,-68],[0,-34],[0,0],[0,34],[0,58],[-25,99],[0,154],[0,185],[0,218],[23,264],[-17,345],[0,399],[0,430],[0,466],[-47,518]])
+highway([[-430,0],[-456,-68],[-445,-82],[-445,Math.round(riverZ(-445))],[-445,-145],[-437,-158],[-375,-212],[-291,-194],[-219,-185],[-185,-185],[-155,-185],[-80,-168],[-31,-185],[0,-185],[28,-185],[111,-212],[156,-185],[185,-185],[219,-185],[292,-185],[380,-205],[395,-145],[395,Math.round(riverZ(395))],[395,-75],[430,-33],[430,0]])
 highway([[-430,0],[-407,98],[-329,152],[-258,215],[-218,185],[-185,185],[-154,190],[-81,221],[-28,185],[0,185],[31,185],[46,160],[67,160],[90,160],[114,160],[154,185],[185,185],[215,185],[291,152],[363,166],[430,32],[430,0]])
 lane([[-185,-185],[-185,-160]])
 lane([[-162,-84],[-185,-34],[-185,0],[-185,34],[-219,101],[-185,156],[-185,185],[-185,217],[-143,313],[-201,394],[-98,432],[0,430]])

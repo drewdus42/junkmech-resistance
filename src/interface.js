@@ -3,13 +3,13 @@ import {dialImg} from './dial.js'
 import {guns,basePieces,moduleLock,blueprintLock,energyGuns,infusions,modules,materials,materialKeys,saved,parts,survivorRoles,mechBuildCost,mechBuildTime,cinematicTime,CYCLE_LEN,YARD_BUILD_RADIUS} from './survival.js'
 import {home,yaw,distance} from './island.js'
 import {outline,lakeOutline,extent} from './ground.js'
-import {elevation,shore,woodland,routes,piers} from './geography.js'
+import {elevation,shore,woodland,routes,piers,riverZ,riverHalfW} from './geography.js'
 import {project,projectDir} from './view.js'
 import {isMuted,getAudioSettings} from './audio.js'
 import {HOTKEY_DEFS,getKey,keyLabel,keyGlyphName} from './hotkeys.js'
 import {slotSummaries,getActiveSlot,slotDetail,SLOT_COUNT} from './saves.js'
 
-export const GAME_VERSION='v0.9.3'
+export const GAME_VERSION='v0.9.4'
 const ui=document.querySelector('#ui')
 const id=k=>document.getElementById(k)
 
@@ -821,13 +821,26 @@ function terrainChart(){
 	outline(c);c.fillStyle='#d8c18a';c.fill()
 	c.save();c.clip()
 	for(let z=-extent;z<extent;z+=5)for(let x=-extent;x<extent;x+=5){
-		if(shore(x,z)<10)continue
+		if(shore(x,z)<(Math.abs(z-riverZ(x))<30?2:10))continue
 		const h=elevation(x,z),s=elevation(x+4,z+3)-elevation(x-4,z-3)
 		const trees=woodland(x,z)
 		const tone=Math.max(23,Math.round((trees?34:h>25?50:48)+s*3-(Math.floor(h/5)!==Math.floor(elevation(x+5,z)/5)?6:0)))
 		c.fillStyle='hsl('+(trees?139:h>25?41:77)+',24%,'+tone+'%)'
 		c.fillRect(x,z,5,5)
 	}
+	c.restore()
+	// Paint the winding East-West river water in blue (#327c8c) with soft sand banks, clipped cleanly inside the island outline.
+	c.save()
+	outline(c);c.clip()
+	c.beginPath()
+	for(let x=-extent;x<=extent;x+=8){
+		const rz=riverZ(x)
+		if(x===-extent)c.moveTo(x,rz)
+		else c.lineTo(x,rz)
+	}
+	c.lineCap='round';c.lineJoin='round'
+	c.lineWidth=riverHalfW*2+6;c.strokeStyle='#efd18a';c.stroke()
+	c.lineWidth=riverHalfW*2+1;c.strokeStyle='#327c8c';c.stroke()
 	c.restore()
 	lakeOutline(c);c.fillStyle='#327c8c';c.fill();c.lineWidth=3;c.strokeStyle='#efd18a';c.stroke()
 	c.lineCap=c.lineJoin='round'
@@ -842,7 +855,7 @@ function terrainChart(){
 	return relief
 }
 const districtsOnMap=[
-	['FOUNDRY CITY',-42,-135],['Mill Park',197,15],['Glenview',12,210],
+	['FOUNDRY CITY',-35,-75],['Mill Park',197,15],['Glenview',12,210],
 	['Lake Harbor',-310,26],['Alder Lake',-319,-76],['Pine Hollow',-188,-226],
 	['Eastgate',387,-59],['Shipping Port',514,69],['North Pass',0,-453],
 	['Observatory',-361,354],['Power Station',265,-265],['Sunset Beach',169,474],['Sycamore',155,241],['Highfield',0,458],['Cinder Ridge',270,-286],['Fir Woods',-531,-137]

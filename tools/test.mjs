@@ -2426,9 +2426,9 @@ console.log('PASS  PeerJS 4-PIN host/join, assembled base mechs, independent inv
 {
 	const brSim=globalThis.test.simulation(game.map,()=>{})
 	brSim.start(null);brSim.debug.completeIntro()
-	assert.equal(brSim.drawbridges.length,2,'2 drawbridges span the East-West river')
-	const [westB,eastB]=brSim.drawbridges
-	assert(westB.x<-300&&eastB.x>300,'drawbridges sit on the west and east ends of the river')
+	assert.equal(brSim.drawbridges.length,3,'3 drawbridges span the curved East-West river')
+	const [westB,cityB,eastB]=brSim.drawbridges
+	assert(westB.x<-300&&cityB.x===0&&eastB.x>300,'drawbridges sit at west, Foundry City center, and east ends of the river')
 	// South vs North placement checks
 	const wSite=game.map.rescueSites.find(s=>s.key==='weapons')
 	const eSite=game.map.rescueSites.find(s=>s.key==='engineer')
@@ -2445,7 +2445,11 @@ console.log('PASS  PeerJS 4-PIN host/join, assembled base mechs, independent inv
 	// Building a Windmill alone (while boss is alive) does NOT lower the drawbridge
 	for(const k of matKeys)brSim.p.cargo[k]=40
 	brSim.p.x=westB.x;brSim.p.z=westB.z+25
-	assert(brSim.placeDefense('windmill',westB.x+8,westB.z+22),'place Windmill within 30 m of West Drawbridge')
+	let placedMill=false
+	for(const [ox,oz] of [[8,22],[-10,22],[12,25],[-12,25],[0,26],[14,20],[-14,20]]){
+		if(brSim.placeDefense('windmill',westB.x+ox,westB.z+oz)){placedMill=true;break}
+	}
+	assert(placedMill,'place Windmill within 30 m of West Drawbridge')
 	brSim.tick(.05,{})
 	assert.equal(westB.lowered,false,'drawbridge stays raised while its Boss Alien is still alive')
 	// Defeating the Boss Alien with the Windmill powered lowers the drawbridge!

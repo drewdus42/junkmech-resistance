@@ -7,7 +7,7 @@ export const sites=[
 	['Red Mesa',345,320,2],
 	['Black Refinery',-418,254,3],
 	['Crown Point',377,-371,3],
-	['Overlord Nexus',365,-95,4,true]
+	['Overlord Nexus',345,-265,4,true]
 ]
 
 
@@ -31,7 +31,7 @@ export const districts=[
 	[0,185,59,9],[0,-185,44,9],[185,185,46,9],[-185,185,40,9],
 	[185,-185,42,9],[-185,-185,42,9],[430,0,45,9],[-430,0,40,0],
 	[0,430,47,8],[0,-430,46,13],[-312,22,43,0],[495,42,66,0],
-	[-361,354,21,21],[297,-105,36,8],
+	[-361,354,21,21],[265,-265,36,9],
 	...estates.map(([x,z,h])=>[x,z,46,h]),
 	...sites.map(([,x,z,tier,isBoss])=>[x,z,isBoss?52:30,isBoss?8:z<-380?13:z>400?8:tier===1?9:tier===2?10:3])
 ]
@@ -90,15 +90,28 @@ function lakeEdge(x,z){
 	const u=(x-lake.x)/lake.rx,v=(z-lake.z)/lake.rz
 	return (Math.hypot(u,v)-lakeRadius(Math.atan2(v,u)))*lake.rz
 }
+// East-west river splitting the island into South Half (Junkyard, Weapons, Engineer) and North Half (Scientist, Power Station, Nexus).
+export const riverZ=x=>-120-5*Math.sin(x*.009)
+export const riverHalfW=7
+// Two drawbridges on the West and East ends of the river: guarded by Boss Aliens and lowered by 1 Windmill within 30 m.
+export const drawbridges=[
+	{id:'west_bridge',name:'West Drawbridge',x:-445,z:Math.round(riverZ(-445)),w:12,len:24,lowered:false,open:0},
+	{id:'east_bridge',name:'East Drawbridge',x:395,z:Math.round(riverZ(395)),w:12,len:24,lowered:false,open:0}
+]
 export function shore(x,z){
 	const ocean=seaDistance(x,z)
-	return x< -150&&x> -480&&z<70&&z> -230?Math.min(ocean,lakeEdge(x,z)):ocean
+	const river=Math.abs(z-riverZ(x))-riverHalfW
+	const land=Math.min(ocean,river)
+	return x< -150&&x> -480&&z<70&&z> -230?Math.min(land,lakeEdge(x,z)):land
 }
-// Wooden finger piers and reinforced container wharves extend beyond the shore.
+// Wooden finger piers and reinforced container wharves extend beyond the shore; lowered drawbridges span the river.
 export const piers=[[-326,-9,4,22],[-303,-7,4,18],[545,14,32,9],[545,67,32,9]]
 export function inland(x,z){
 	let d=shore(x,z)
-	if(d<5)for(const [cx,cz,w,h] of piers)d=Math.max(d,Math.min(w/2-Math.abs(x-cx),h/2-Math.abs(z-cz)))
+	if(d<5){
+		for(const [cx,cz,w,h] of piers)d=Math.max(d,Math.min(w/2-Math.abs(x-cx),h/2-Math.abs(z-cz)))
+		for(const b of drawbridges)if(b.lowered)d=Math.max(d,Math.min(b.w/2-Math.abs(x-b.x),b.len/2-Math.abs(z-b.z)))
+	}
 	return d
 }
 export function onQuay(x,z){
@@ -106,15 +119,17 @@ export function onQuay(x,z){
 }
 
 export function beachWidth(x,z){
+	if(Math.abs(z-riverZ(x))<32)return 4
 	return (x>32&&x<291&&z>440?31:14)+3*Math.sin(x*.067+z*.093)+1.4*Math.cos(z*.24-x*.124)
 }
 export const cities=[[-185,-185],[185,185],[0,-430]]
 function rawHeight(x,z){
 	const edge=shore(x,z)
+	if(edge<=2)return 0
+	if(cities.some(([a,b])=>Math.abs(x-a)<56&&Math.abs(z-b)<55))return z< -350?13:9
 	if(edge<=10)return 0
 	if(x>=34&&x<=285&&z>376)return 0
 	if(Math.abs(x)<110&&z>=-108&&z<=65)return 0
-	if(cities.some(([a,b])=>Math.abs(x-a)<56&&Math.abs(z-b)<55))return z< -350?13:9
 	let h=12+5*Math.sin(.019*x+.007*z)*Math.cos(.016*z)+2.2*Math.sin(.04*x-.022*z)+1.3*Math.cos(.048*z+.016*x)
 	for(const [a,b,w,height] of peaks){
 		const d=((x-a)**2+(z-b)**2)/(w*w)
@@ -197,6 +212,7 @@ export function elevation(x,z){
 	const y=groundY(x,z)
 	if(y>=0||onQuay(x,z))return Math.max(0,y)
 	for(const [a,b,w,h] of piers)if(Math.abs(a-x)<=w/2+.1&&Math.abs(b-z)<=h/2+.1)return 0
+	for(const b of drawbridges)if(Math.abs(b.x-x)<=b.w/2+.6&&Math.abs(b.z-z)<=b.len/2+1)return Math.max(0,y)
 	return y
 }
 
@@ -242,11 +258,15 @@ function route(width,points,closed=false){
 }
 const highway=points=>route(10.3,points),lane=(points,loop=false)=>route(6.8,points,loop)
 highway([[-489,14],[-463,1],[-430,0],[-402,7],[-362,30],[-312,29],[-265,25],[-218,2],[-185,0],[-151,0],[-92,-21],[-49,0],[-35,0],[0,0],[35,0],[57,0],[106,25],[155,0],[185,0],[218,0],[292,-39],[357,16],[399,0],[430,0],[455,30],[482,40],[519,40]])
-highway([[-18,-504],[0,-476],[0,-455],[0,-430],[0,-395],[43,-320],[-19,-251],[0,-214],[0,-185],[0,-147],[0,-105],[0,-68],[0,-34],[0,0],[0,34],[0,58],[-25,99],[0,154],[0,185],[0,218],[23,264],[-17,345],[0,399],[0,430],[0,466],[-47,518]])
-highway([[-430,0],[-461,-77],[-437,-158],[-375,-212],[-291,-194],[-219,-185],[-185,-185],[-155,-185],[-80,-149],[-31,-185],[0,-185],[28,-185],[111,-212],[156,-185],[185,-185],[219,-185],[292,-155],[380,-205],[438,-111],[430,-33],[430,0]])
+// Split central highway at the river; West & East highways cross via the two Drawbridges!
+highway([[-18,-504],[0,-476],[0,-455],[0,-430],[0,-395],[43,-320],[-19,-251],[0,-214],[0,-185],[0,-158]])
+highway([[0,-105],[0,-68],[0,-34],[0,0],[0,34],[0,58],[-25,99],[0,154],[0,185],[0,218],[23,264],[-17,345],[0,399],[0,430],[0,466],[-47,518]])
+highway([[-430,0],[-456,-68],[-445,-96],[-445,Math.round(riverZ(-445))],[-445,-152],[-437,-158],[-375,-212],[-291,-194],[-219,-185],[-185,-185],[-155,-185],[-80,-168],[-31,-185],[0,-185],[28,-185],[111,-212],[156,-185],[185,-185],[219,-185],[292,-185],[380,-205],[395,-162],[395,Math.round(riverZ(395))],[395,-92],[430,-33],[430,0]])
 highway([[-430,0],[-407,98],[-329,152],[-258,215],[-218,185],[-185,185],[-154,190],[-81,221],[-28,185],[0,185],[31,185],[46,160],[67,160],[90,160],[114,160],[154,185],[185,185],[215,185],[291,152],[363,166],[430,32],[430,0]])
-lane([[-185,-185],[-185,-147],[-162,-84],[-185,-34],[-185,0],[-185,34],[-219,101],[-185,156],[-185,185],[-185,217],[-143,313],[-201,394],[-98,432],[0,430]])
-lane([[185,-185],[211,-139],[169,-79],[185,-30],[185,0],[185,34],[158,75],[185,150],[185,185],[185,214],[229,321],[108,421],[0,430]])
+lane([[-185,-185],[-185,-160]])
+lane([[-162,-84],[-185,-34],[-185,0],[-185,34],[-219,101],[-185,156],[-185,185],[-185,217],[-143,313],[-201,394],[-98,432],[0,430]])
+lane([[185,-185],[195,-164]])
+lane([[169,-79],[185,-30],[185,0],[185,34],[158,75],[185,150],[185,185],[185,214],[229,321],[108,421],[0,430]])
 lane([[-430,0],[-450,108],[-462,215],[-452,305],[-360,285],[-258,215]])
 lane([[-437,-158],[-412,-307],[-332,-372],[-268,-439],[-149,-385],[-60,-431],[0,-430],[80,-434],[170,-380],[262,-402],[376,-422],[402,-307],[380,-205]])
 lane([[229,321],[320,353],[420,280],[452,166],[470,86],[482,40]])
@@ -270,7 +290,7 @@ for(const [x,z] of districts.slice(2,14)){
 // Ridge pass and the new oceanfront boulevard.
 lane([[-452,305],[-478,374],[-454,430],[-416,475],[-390,470],[-413,450],[-446,421],[-409,380],[-353,381],[-347,419],[-362,448],[-333,468],[-290,454],[-259,403],[-201,394]])
 lane([[-353,381],[-347,361],[-347,342]])
-lane([[292,-155],[282,-128],[282,-83],[296,-39]])
+lane([[265,-265],[278,-225],[292,-185]])
 // Short flush apron connecting the Junkyard south gate (67, 152) directly onto the straight Glenview-Sycamore highway (z = 160).
 lane([[67,153.5],[67,160]])
 lane([[0,430],[49,444],[104,445],[165,445],[221,445],[273,439],[312,400],[320,353]])

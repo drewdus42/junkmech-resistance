@@ -1,7 +1,7 @@
 import {home,yaw,distance} from './island.js'
 import {baseRadius,syncBase} from './strongholds.js'
 import {inYard} from './yard.js'
-import {inland,elevation} from './geography.js'
+import {inland,elevation,drawbridges} from './geography.js'
 import {clamp,random,TAU} from './model.js'
 import {getActiveSlot,slotKey} from './saves.js'
 import {BLUEPRINTS,ALL_BLUEPRINT_KEYS,requiredBlueprint} from './pois.js'
@@ -454,7 +454,7 @@ export function simulation(map,emit=()=>{}){
 		}
 	}
 	const game={
-		p,enemies,shots,loot,npcs,peers,map,missiles,grid,dropships,
+		p,enemies,shots,loot,npcs,peers,map,missiles,grid,dropships,drawbridges,
 		// Co-op colour of the LOCAL player's mech (0xRRGGBB while in co-op, null in single-player) — view.js tints the hero with it.
 		coopTint:null,hostSlot:1,
 		start,tick,interact,setScavengeHold,dropCargo,
@@ -627,6 +627,7 @@ export function simulation(map,emit=()=>{}){
 				npcs:npcs.map(n=>({key:n.key,x:n.x,z:n.z,state:n.state,hp:n.hp,downTimer:n.downTimer,alerted:n.alerted,met:n.met,clearedNotice:n.clearedNotice})),
 				defenses:defenses.filter(d=>!d.dead).map(d=>({id:d.id,key:d.key,x:d.x,z:d.z,rot:d.rot,hp:d.hp,max:d.max})),
 				pois:(map.pois||[]).map(q=>({id:q.id,state:q.state})),
+				bridges:drawbridges.map(b=>({id:b.id,lowered:!!b.lowered})),
 				yardHqHp:map.workshop?.hp??600,
 				yardWallHp:(map.yardWalls||[]).map(w=>w.dead?0:w.hp)
 			}))
@@ -647,7 +648,12 @@ export function simulation(map,emit=()=>{}){
 		if(map.workshop){map.workshop.hp=map.workshop.max||600;map.workshop.dead=false}
 		for(const w of map.yardWalls||[]){w.hp=w.max||180;w.dead=false;if(w.m)w.m.visible=true}
 		for(const q of map.pois||[]){q.state='idle';q.timer=0;q.spawned=0}
+		for(const b of drawbridges){b.lowered=false;b.open=0;b.bossAlive=false;b.powered=false}
 		if(data?.p){
+			if(Array.isArray(data.bridges))for(const sb of data.bridges){
+				const b=drawbridges.find(x=>x.id===sb.id)
+				if(b&&sb.lowered){b.lowered=true;b.open=1}
+			}
 			if(Array.isArray(data.pois))for(const sp of data.pois){
 				const q=(map.pois||[]).find(x=>x.id===sp.id)
 				if(q&&sp.state==='done'){q.state='done';q.timer=0}
@@ -808,6 +814,14 @@ export function simulation(map,emit=()=>{}){
 				const x=rng(-span,span),z=rng(-span,span)
 				if(Math.hypot(x,z)>21)spawn(x,z,Math.floor(rng(0,4)))
 			}
+		}
+		// Spawn a Boss Alien guarding the south approach of each raised Drawbridge on the island map.
+		if(map.bases?.length)for(const b of drawbridges){
+			if(b.lowered||enemies.some(e=>!e.dead&&e.bridgeId===b.id))continue
+			enemies.push({
+				eid:nextEid++,x:b.x,z:b.z+23,k:2,tier:3,elite:true,boss:true,baseId:-1,bridgeId:b.id,
+				hp:520,max:520,speed:2.75,r:1.15,damage:20,t:rng(0,TAU),yaw:0,reload:1.6,flash:0,stun:0
+			})
 		}
 		updateNear()
 		save()
@@ -1329,6 +1343,22 @@ export function simulation(map,emit=()=>{}){
 		else sharedNotify(`${poi.name} active · Hold out for ${poi.holdTime}s!`)
 		save()
 	}
+	function tickDrawbridges(dt){
+		for(const b of drawbridges){
+			b.bossAlive=enemies.some(e=>!e.dead&&e.bridgeId===b.id)
+			b.powered=defenses.some(d=>!d.dead&&d.key==='windmill'&&Math.hypot(d.x-b.x,d.z-(b.z+17))<=POWER_RADIUS)
+			if(!b.lowered&&!b.bossAlive&&b.powered&&coopRole!=='guest'){
+				b.lowered=true
+				hit({x:b.x,z:b.z+15},0x63ffb2,26)
+				emit('sfx',{kind:'rescue'})
+				sharedNotify(b.name+' LOWERED · Crossing to the North Half is open!')
+				save()
+			}
+			const target=b.lowered?1:0
+			b.open=clamp((b.open||0)+clamp(target-(b.open||0),-dt*.65,dt*.65),0,1)
+		}
+	}
+
 	function tickPOIs(dt){
 		const t=p.elapsed
 		for(const q of map.pois||[]){
@@ -1456,6 +1486,14 @@ export function simulation(map,emit=()=>{}){
 			emit('scavengeFlow',{from:{x:o.x,z:o.z,r:o.r},items:flowItems})
 			if(coopRole!=='none')netSend('flow',{kind:'scavenge',from:{x:+o.x.toFixed(2),z:+o.z.toFixed(2),r:+(o.r||1).toFixed(2)},items:flowItems.slice(0,12)})
 		}
+		// Spawn a Boss Alien guarding the south approach of each raised Drawbridge on the island map.
+		if(map.bases?.length)for(const b of drawbridges){
+			if(b.lowered||enemies.some(e=>!e.dead&&e.bridgeId===b.id))continue
+			enemies.push({
+				eid:nextEid++,x:b.x,z:b.z+23,k:2,tier:3,elite:true,boss:true,baseId:-1,bridgeId:b.id,
+				hp:520,max:520,speed:2.75,r:1.15,damage:20,t:rng(0,TAU),yaw:0,reload:1.6,flash:0,stun:0
+			})
+		}
 		updateNear()
 		save()
 	}
@@ -1552,6 +1590,14 @@ export function simulation(map,emit=()=>{}){
 		if(coopRole!=='guest'){
 			const items=o.yardJunk&&o.yield?(rng()<.25?o.yield:[]):rollYield(o.propKind||'car',false,rng,o.fuelCans)
 			for(const type of items)dropItem(o,type,1,Math.max(.7,o.r*.65))
+		}
+		// Spawn a Boss Alien guarding the south approach of each raised Drawbridge on the island map.
+		if(map.bases?.length)for(const b of drawbridges){
+			if(b.lowered||enemies.some(e=>!e.dead&&e.bridgeId===b.id))continue
+			enemies.push({
+				eid:nextEid++,x:b.x,z:b.z+23,k:2,tier:3,elite:true,boss:true,baseId:-1,bridgeId:b.id,
+				hp:520,max:520,speed:2.75,r:1.15,damage:20,t:rng(0,TAU),yaw:0,reload:1.6,flash:0,stun:0
+			})
 		}
 		updateNear()
 		save()
@@ -2975,6 +3021,7 @@ export function simulation(map,emit=()=>{}){
 
 		tickNPCs(dt)
 		tickPOIs(dt)
+		tickDrawbridges(dt)
 		tickDropships(dt)
 		// Player-built base defenses (auto-gates + auto-turrets) and Night Junkyard Raid Waves!
 		for(let i=defenses.length-1;i>=0;i--){
@@ -3504,6 +3551,7 @@ export function simulation(map,emit=()=>{}){
 		rescued:[...p.rescued],
 		blueprints:[...p.blueprints],
 		pois:(map.pois||[]).map(q=>[q.id,q.state,+(q.timer||0).toFixed(1)]),
+		bridges:drawbridges.map(b=>[b.id,b.lowered?1:0]),
 		structures:(map.structures||[]).map(o=>o.dead?0:Math.ceil(o.hp)),
 		worldState:(map.destructibles||[]).map(o=>o.dead?[0,o.x,o.z]:[Math.ceil(o.hp),+o.x.toFixed(2),+o.z.toFixed(2)]),
 		npcs:npcs.map(n=>({
@@ -3617,6 +3665,11 @@ export function simulation(map,emit=()=>{}){
 			const q=(map.pois||[]).find(x=>x.id===id)
 			if(q){q.state=st;q.timer=tmr||0}
 		}
+		for(const b of drawbridges){b.lowered=false;b.open=0}
+		for(const [id,low] of snap?.bridges||[]){
+			const b=drawbridges.find(x=>x.id===id)
+			if(b&&low){b.lowered=true;b.open=1}
+		}
 		updateNear();save()
 	}
 
@@ -3664,8 +3717,9 @@ export function simulation(map,emit=()=>{}){
 		const baseKey=hqHp+'|'+wallHp.join(',')+'|'+defSnap.map(r=>r.join(',')).join(';')
 		if(baseKey!==netBaseKey){netBaseKey=baseKey;pkt.defenses=defSnap;pkt.hqHp=hqHp;pkt.wallHp=wallHp}
 		const poiSnap=(map.pois||[]).map(q=>[q.id,q.state,Math.ceil(q.timer||0)])
-		const poiKey=p.blueprints.join(',')+'|'+poiSnap.map(r=>r.join(':')).join(';')
-		if(poiKey!==netPoiKey){netPoiKey=poiKey;pkt.blueprints=[...p.blueprints];pkt.pois=poiSnap}
+		const brSnap=drawbridges.map(b=>[b.id,b.lowered?1:0])
+		const poiKey=p.blueprints.join(',')+'|'+poiSnap.map(r=>r.join(':')).join(';')+'|'+brSnap.map(r=>r.join(':')).join(';')
+		if(poiKey!==netPoiKey){netPoiKey=poiKey;pkt.blueprints=[...p.blueprints];pkt.pois=poiSnap;pkt.bridges=brSnap}
 		return pkt
 	}
 
@@ -3774,6 +3828,12 @@ export function simulation(map,emit=()=>{}){
 			for(const [id,st,tmr] of pkt.pois){
 				const q=(map.pois||[]).find(x=>x.id===id)
 				if(q){q.state=st;q.timer=tmr||0}
+			}
+		}
+		if(Array.isArray(pkt.bridges)){
+			for(const [id,low] of pkt.bridges){
+				const b=drawbridges.find(x=>x.id===id)
+				if(b&&low&&!b.lowered){b.lowered=true;emit('sfx',{kind:'rescue'})}
 			}
 		}
 	}

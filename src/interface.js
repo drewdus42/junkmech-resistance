@@ -9,7 +9,7 @@ import {isMuted,getAudioSettings} from './audio.js'
 import {HOTKEY_DEFS,getKey,keyLabel,keyGlyphName} from './hotkeys.js'
 import {slotSummaries,getActiveSlot,slotDetail,SLOT_COUNT} from './saves.js'
 
-export const GAME_VERSION='v0.8.7'
+export const GAME_VERSION='v0.9.0'
 const ui=document.querySelector('#ui')
 const id=k=>document.getElementById(k)
 
@@ -844,7 +844,7 @@ const districtsOnMap=[
 	['FOUNDRY CITY',-42,-135],['Mill Park',197,15],['Glenview',12,210],
 	['Lake Harbor',-310,26],['Alder Lake',-319,-76],['Pine Hollow',-188,-226],
 	['Eastgate',387,-59],['Shipping Port',514,69],['North Pass',0,-453],
-	['Observatory',-361,354],['Power Station',297,-105],['Sunset Beach',169,474],['Sycamore',155,241],['Highfield',0,458],['Cinder Ridge',270,-286],['Fir Woods',-531,-137]
+	['Observatory',-361,354],['Power Station',265,-265],['Sunset Beach',169,474],['Sycamore',155,241],['Highfield',0,458],['Cinder Ridge',270,-286],['Fir Woods',-531,-137]
 ]
 const mapView={zoom:1,panX:0,panZ:0}
 function clampMapPan(){
@@ -983,6 +983,26 @@ export function drawMap(canvas,game,full){
 		c.save();c.translate(n.x,n.z);c.rotate(-yaw)
 		c.fillStyle=down?'#ffb0a8':'#ffe27a';c.font=`900 ${((full?38:10.4)*inv).toFixed(1)}px Impact, sans-serif`;c.textAlign='center';c.textBaseline='middle'
 		c.fillText('?',0,(full?5:1)*inv)
+		c.restore()
+	}
+	// Drawbridges across the East-West River (always visible on the full map so players can find both crossings).
+	for(const b of game.drawbridges||[]){
+		if(!full&&distance(p,b)>64)continue
+		const r=(full?22:5)*inv
+		c.save();c.translate(b.x,b.z);c.rotate(-yaw)
+		c.beginPath();c.roundRect?.(-r,-r*.65,r*2,r*1.3,r*.28)??c.rect(-r,-r*.65,r*2,r*1.3)
+		c.fillStyle=b.lowered?'#17422a':'#4a1f1b';c.fill()
+		c.strokeStyle=b.lowered?'#5dff9e':'#ff9d42';c.lineWidth=(full?6:1.2)*inv;c.stroke()
+		c.fillStyle=b.lowered?'#89ffb8':'#ffd68a'
+		c.font=`900 ${((full?22:7.5)*inv).toFixed(1)}px Arial, sans-serif`;c.textAlign='center';c.textBaseline='middle'
+		c.fillText(b.lowered?'=':'▲',0,0)
+		if(full){
+			c.font=`bold ${(22*inv).toFixed(1)}px Arial, sans-serif`
+			c.lineWidth=6*inv;c.strokeStyle='rgba(12,18,26,.92)'
+			const bl=b.lowered?`${b.name} (OPEN)`:`${b.name} (LOCKED)`
+			c.strokeText(bl,0,-r-16*inv)
+			c.fillStyle=b.lowered?'#89ffb8':'#ffd68a';c.fillText(bl,0,-r-16*inv)
+		}
 		c.restore()
 	}
 	// Points of Interest (Radio Towers, Roadblocks, Convoys, Cargo Ship, Distress Beacons): revealed by Salvage Radio!
@@ -1364,9 +1384,15 @@ export function hud(game,flash,coop){
 	}
 	const damagedBldg=game.findDamagedBuilding?.(5.8)
 	const activePoi=(game.map.pois||[]).find(q=>q.state==='active'&&distance(p,q)<46)
+	const nearBridge=(game.drawbridges||[]).find(b=>!b.lowered&&Math.hypot(p.x-b.x,p.z-(b.z+17))<36)
 	let tipText=''
 	if(game.buildPiece==='remove')tipText=`REMOVE MODE  ·  Move near a placed piece and Click to remove (100% refund)  ·  ${keyLabel(getKey('buildRemove'))} to build  ·  Esc to exit`
 	else if(game.buildPiece)tipText=`BASE BUILD MODE  ·  ${keyLabel(getKey('buildPrev'))} / ${keyLabel(getKey('buildNext'))} select  ·  Mouse wheel rotates  ·  Click to place  ·  ${keyLabel(getKey('buildRemove'))} remove mode  ·  ${keyLabel(getKey('buildToggle'))} or Esc to exit`
+	else if(nearBridge){
+		if(nearBridge.bossAlive&&!nearBridge.powered)tipText=`${nearBridge.name.toUpperCase()} LOCKED  ·  Defeat the Bridge Boss & build 1 Windmill within 30 m to lower it`
+		else if(nearBridge.bossAlive)tipText=`${nearBridge.name.toUpperCase()} POWERED  ·  Defeat the Bridge Boss to lower the drawbridge`
+		else tipText=`${nearBridge.name.toUpperCase()} CLEAR  ·  Build 1 Windmill within 30 m to power & lower the drawbridge`
+	}
 	else if(activePoi){
 		if(activePoi.holdTime>0)tipText=`${activePoi.name.toUpperCase()}  ·  DEFEND SIGNAL (${Math.ceil(activePoi.timer)}s left)  ·  Stay nearby to complete blueprint download`
 		else{

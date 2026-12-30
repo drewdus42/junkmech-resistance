@@ -2011,13 +2011,14 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 	}
 	let area=0
 	for(let z=-650;z<=650;z+=5)for(let x=-650;x<=650;x+=5)if(shore(x,z)>0)area+=25
-	assert(Math.abs(area/1901188-.5)<.005,'island has half the former land area')
+	assert(Math.abs(area/1901188-.5)<.025,'island has half the former land area (minus east-west river)')
 	assert(shore(lake.x,lake.z)<-60&&inland(lake.x,lake.z)<-50)
 	assert.equal(elevation(0,0),0)
 	let high=0
 	for(const {line,width} of routes){
 		for(const {x,z} of line){
-			assert(shore(x,z)>width/2,'road clears both shores at '+[x,z])
+			const onDrawbridge=(game.drawbridges||[]).some(b=>Math.abs(x-b.x)<b.w&&Math.abs(z-b.z)<b.len)
+			assert(onDrawbridge||shore(x,z)>width/2,'road clears both shores at '+[x,z])
 			assert(inRoad(x,z),'placement recognises the rendered centreline')
 			assert(game.map.bases.every(b=>Math.hypot(x-b.x,z-b.z)>12.6+width/2))
 			assert(Math.hypot(elevation(x+1,z)-elevation(x,z),elevation(x,z+1)-elevation(x,z))<.28)
@@ -2419,4 +2420,37 @@ console.log('PASS  PeerJS 4-PIN host/join, assembled base mechs, independent inv
 	assert.equal(nearTurret.powered,true,'turret within 30m of windmill is powered')
 	assert.equal(farTurret.powered,false,'turret beyond 30m of windmill is offline')
 	console.log('PASS  12 POIs, Dropships, Cargo/30m build & 30m power radius, and Blueprint progression')
+}
+
+// 12. East-West River split, 2 Boss-guarded Windmill Drawbridges, South/North NPC & Nexus placement.
+{
+	const brSim=globalThis.test.simulation(game.map,()=>{})
+	brSim.start(null);brSim.debug.completeIntro()
+	assert.equal(brSim.drawbridges.length,2,'2 drawbridges span the East-West river')
+	const [westB,eastB]=brSim.drawbridges
+	assert(westB.x<-300&&eastB.x>300,'drawbridges sit on the west and east ends of the river')
+	// South vs North placement checks
+	const wSite=game.map.rescueSites.find(s=>s.key==='weapons')
+	const eSite=game.map.rescueSites.find(s=>s.key==='engineer')
+	const sSite=game.map.rescueSites.find(s=>s.key==='scientist')
+	const nexus=game.map.bases.find(b=>b.boss)
+	assert(homePos.z>-110,'Junkyard is on the south half')
+	assert(wSite.z>-110&&eSite.z>-110,'Weapons Specialist and Engineer are on the south half')
+	assert(sSite.z<-150,'Scientist is on the north half')
+	assert(nexus.z<-200,'Overlord Nexus is on the north half')
+	// Each drawbridge starts raised and guarded by a Boss Alien
+	assert(!westB.lowered&&!eastB.lowered,'drawbridges start raised')
+	const westBoss=brSim.enemies.find(e=>!e.dead&&e.bridgeId===westB.id)
+	assert(westBoss&&westBoss.boss,'West Drawbridge is guarded by a Boss Alien')
+	// Building a Windmill alone (while boss is alive) does NOT lower the drawbridge
+	for(const k of matKeys)brSim.p.cargo[k]=40
+	brSim.p.x=westB.x;brSim.p.z=westB.z+25
+	assert(brSim.placeDefense('windmill',westB.x+8,westB.z+22),'place Windmill within 30 m of West Drawbridge')
+	brSim.tick(.05,{})
+	assert.equal(westB.lowered,false,'drawbridge stays raised while its Boss Alien is still alive')
+	// Defeating the Boss Alien with the Windmill powered lowers the drawbridge!
+	westBoss.dead=true
+	brSim.tick(.05,{})
+	assert.equal(westB.lowered,true,'defeating the Boss Alien + 1 Windmill within 30 m lowers the drawbridge')
+	console.log('PASS  East-West river split, 2 Boss-guarded Windmill Drawbridges, and North/South NPC & Nexus placement')
 }

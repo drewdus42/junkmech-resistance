@@ -65,7 +65,7 @@ function paint(ctx,width,spots,lots){
 	ctx.fillStyle='#e3c78f';ctx.fillRect(56,453,216,50)
 	const rect=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
 	// Paved downtown lots and port hardstand. Outlying villages retain grassy verges.
-	for(const [bx,bz,bw,bh] of [[-84,-109,168,154],...cities.map(([x,z])=>[x-38,z-37,76,74]),[49,399,218,49],[457,2,75,80],[284,-124,35,39],[-341,0,58,18]]){
+	for(const [bx,bz,bw,bh] of [[-84,-109,168,154],...cities.map(([x,z])=>[x-38,z-37,76,74]),[49,399,218,49],[457,2,75,80],[248,-284,35,39],[-341,0,58,18]]){
 		rect(bx,bz,bw,bh,'#a49883')
 		rect(bx+.5,bz+.5,bw-1,bh-1,'#847e77')
 	}

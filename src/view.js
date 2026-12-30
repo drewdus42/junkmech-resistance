@@ -2,7 +2,7 @@ import * as T from 'three'
 import {elevation} from './geography.js'
 
 import {island,world,yaw,cos,sin,home,storageBin,distance} from './island.js'
-import {pipe,group,PI,ball,cyl,rod,disc,glow,bright,bake,box,hoop,TAU,clamp} from './model.js'
+import {pipe,group,PI,ball,cyl,rod,disc,glow,bright,bake,box,hoop,label,TAU,clamp} from './model.js'
 import {shard} from './props.js'
 import {mech,alien,poseAlien} from './actors.js'
 import {crystalDrop} from './power.js'
@@ -506,6 +506,57 @@ function updateDropships(game,show,t){
 	}
 	for(const [id,v] of dropshipViews.entries()){
 		if(!seen.has(id)){v.root.removeFromParent();dropshipViews.delete(id)}
+	}
+}
+
+// 3D Animated Drawbridges spanning the East-West River (raised at 72° until Boss Alien defeated + Windmill within 30 m).
+const bridgeViews=new Map()
+function makeDrawbridgeMesh(b){
+	const root=group(scene,b.x,0,b.z)
+	// North & South concrete piers + twin steel gantry towers
+	for(const s of [-1,1]){
+		box(root,0x585c62,0,.45,s*14.2,13.6,2.2,4.2)
+		for(const sx of [-5.9,5.9]){
+			box(root,0x3c434a,sx,4.4,s*13.8,.95,7.8,.95)
+			box(root,0xf0b232,sx,2.2,s*13.8,1.02,.45,1.02)
+		}
+		box(root,0x3a4048,0,8.1,s*13.8,12.8,.65,.85)
+	}
+	// South-bank control house with sign
+	box(root,0x49535c,7.4,1.6,16.5,3.2,2.8,3.0)
+	box(root,0x273c4a,7.4,1.95,18.04,2.1,.95,.1)
+	label(root,'DRAWBRIDGE',7.4,2.75,18.06,2.9,.42,'#1b232b','#ffd666')
+	bake(root)
+	// Hinged North & South drawbridge leaves (pivot at z = ±13.2, swing from 72° raised down to 0° flat!)
+	const leaves=[-1,1].map(s=>{
+		const piv=group(root,0,.18,s*12.2)
+		const len=12.3
+		box(piv,0x4c545c,0,-.18,-s*len*.5,11.4,.42,len)
+		box(piv,0x393f46,0,.06,-s*len*.5,9.6,.08,len-.2)
+		for(const sx of [-5.45,5.45])box(piv,0xd99b2a,sx,.52,-s*len*.5,.36,.75,len)
+		for(let i=0;i<5;i++)box(piv,0xf5d262,0,.11,-s*(1.4+i*2.4),.24,.04,1.1)
+		bake(piv)
+		return piv
+	})
+	const beacon=ball(root,bright(0xff4a38),7.4,3.45,16.5,.42,.42,.42,8)
+	beacon.material=beacon.material.clone()
+	const halo=glow(root,0xff4a38,7.4,3.45,16.5,3.8,.85)
+	halo.material=halo.material.clone()
+	return {root,leaves,beacon,halo}
+}
+function updateDrawbridges(game,show,t){
+	for(const b of game.drawbridges||[]){
+		let v=bridgeViews.get(b.id)
+		if(!v){v=makeDrawbridgeMesh(b);bridgeViews.set(b.id,v)}
+		v.root.visible=show
+		if(!show)continue
+		const ang=(1-(b.open||0))*1.24 // 71° raised -> 0° flat
+		v.leaves[0].rotation.x=-ang
+		v.leaves[1].rotation.x=ang
+		const col=b.lowered?0x5dff9e:!b.bossAlive?0xffbe42:0xff4a38
+		v.beacon.material.color.setHex(col)
+		v.halo.material.color?.setHex(col)
+		v.halo.material.opacity=b.lowered?.75:(.45+.4*Math.sin(t*5))
 	}
 }
 
@@ -1106,6 +1157,7 @@ function updateObjects(game,show,t,dt,radius,focus){
 		m.root.visible=true
 		m.root.position.set(e.x,elevation(e.x,e.z)+.038,e.z)
 		m.root.rotation.y=e.yaw
+		m.root.scale.setScalar(e.boss?1.45:1)
 		poseAlien(m,e.t,e.gait??.25,e.flash>0||(e.burn||0)>0,e.charge)
 	}
 	for(let k=0;k<4;k++){
@@ -1605,6 +1657,7 @@ export function render(game,mode,t,dt,preview=0){
 
 	updateUnloadFlows(dt,p,game)
 	updateDefenses(game,run,t)
+	updateDrawbridges(game,run,t)
 	updateDropships(game,run,t)
 	updateIntroHighlights(game,onFootIntro&&!cine,t)
 	updateMissiles(game,run,dt)

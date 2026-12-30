@@ -122,11 +122,11 @@ export function* island(scene){
 
 	const {workshop,pad,gate,updateGate,yardWalls}=createYard(scene,add,blocks,cars,junkHeaps,makeDestructible)
 
-	// Rooftop rescue sites: Weapons Specialist at Sunset Beach, Engineer on a Shipping Port container, Scientist in Foundry City.
+	// Rooftop rescue sites: Weapons Specialist (Sunset Beach, South), Engineer (Shipping Port, South), Scientist (Summit Research Lab, North Half!).
 	const rescueSites=[
 		{key:'weapons',x:176,z:412,r:3.87,roofX:176,roofZ:412,roofY:4.65,facing:-PI/2,rescue:true,place:'Sunset Beach Roof'},
 		{key:'engineer',x:493,z:59,r:3.1,roofX:493,roofZ:59,roofY:5.05,facing:2.4,rescue:true,place:'Shipping Port Container'},
-		{key:'scientist',x:10.97,z:-10.97,r:3.78,roofX:10.97,roofZ:-10.97,roofY:7.65,facing:3.8,rescue:true,place:'Foundry City Cafe Roof'}
+		{key:'scientist',x:12,z:-185,r:3.78,roofX:12,roofZ:-185,roofY:6.25,facing:3.8,rescue:true,place:'Summit Research Lab Roof'}
 	]
 
 	// Indestructible towers & windmills + scavengeable containers & explosive fuel tanks
@@ -246,8 +246,8 @@ export function* island(scene){
 	]
 	// Place rescue buildings first. Keep the rooftop marker and guard spawns
 	// tied to the actual address even if the road changes in a future layout.
-	const cafe=plan.place(()=>shop(prototypes,0xae5c45,0xc64335,7.6,'CAFE'),11,-11,
-		{district:'city',height:7.6,range:24})
+	const cafe=plan.place(()=>shop(prototypes,0x5c7ca8,0x3b638f,6.2,'RESEARCH LAB'),12,-185,
+		{district:'north',height:6.2,range:34,accept:(x,z)=>z<-158})
 	const beachShop=plan.place(()=>shop(prototypes,0x73a3a0,0x468c92,4.5,'SURF SHOP'),176,412,
 		{district:'resort',height:4.5,range:26,accept:(x,z)=>z>403&&z<430})
 	for(const [site,o] of [[rescueSites[0],beachShop],[rescueSites[2],cafe]]){

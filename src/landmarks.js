@@ -58,8 +58,8 @@ function powerPlant(scene,add,valid,plan){
 	}
 	shadow(g,0,0,22,22);bake(g)
 	label(g,'ISLAND POWER',0,2.55,7.22,5.84,1.23,'#46353a','#ffcc66')
-	plan.place(()=>g,297,-105,{district:'plant',type:'plant',r:8.45,d:7.6,height:21,setback:3,range:12,accept:(x,z)=>x>282})
-	for(const z of [-115,-99]){
+	plan.place(()=>g,265,-265,{district:'plant',type:'plant',r:8.45,d:7.6,height:21,setback:3,range:16,accept:(x,z)=>z<-210})
+	for(const z of [-275,-259]){
 		const tower=group(scene)
 		const rings=[[0,6.1],[3,5.6],[9,3.74],[13,3.48],[17,3.83],[17.6,4.09]]
 		for(let j=1;j<rings.length;j++){
@@ -72,7 +72,7 @@ function powerPlant(scene,add,valid,plan){
 			box(f,steel,0,1.39,5.85,1.34,2.6,.48)
 		}
 		shadow(tower,0,0,18,18);bake(tower)
-		add(tower,313,z,6.14,0,false,18).district='plant'
+		add(tower,281,z,6.14,0,false,18).district='plant'
 	}
 	const pole=new Group()
 	for(const s of [-1,1]){
@@ -120,8 +120,8 @@ function powerPlant(scene,add,valid,plan){
 			}
 		}
 	}
-	connect([[296,-91],[238,-45],[130,-74],[104,-116],[28,-158],[-126,-150]])
-	connect([[313,-87],[385,-42],[391,52],[332,131],[236,154],[135,208],[41,236]])
+	connect([[265,-250],[210,-210],[130,-195],[45,-195],[-80,-185],[-185,-185]])
+	connect([[281,-250],[345,-210],[395,-165],[420,-40],[332,131],[236,154],[135,208],[41,236]])
 }
 
 function palm(p){

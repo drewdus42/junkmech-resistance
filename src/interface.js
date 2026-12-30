@@ -9,7 +9,7 @@ import {isMuted,getAudioSettings} from './audio.js'
 import {HOTKEY_DEFS,getKey,keyLabel,keyGlyphName} from './hotkeys.js'
 import {slotSummaries,getActiveSlot,slotDetail,SLOT_COUNT} from './saves.js'
 
-export const GAME_VERSION='v0.9.4'
+export const GAME_VERSION='v0.9.5'
 const ui=document.querySelector('#ui')
 const id=k=>document.getElementById(k)
 
@@ -1613,14 +1613,14 @@ export function hud(game,flash,coop){
 		}
 		if(target&&hasRadio){
 			const n=target
-			const [sx,sy]=project(n.x,(n.state==='stranded'?(n.site?.roofY??n.roofY??0):1.25)+1.25,n.z)
+			const ny=(n.state==='stranded'?(n.site?.roofY??n.roofY??0):1.25)+1.25
+			const [sx,sy]=project(n.x,ny,n.z)
+			const [ndx,ndy,behind]=projectDir(n.x,ny,n.z)
 			const mx=62,my=78,mb=150
-			const onScreen=sx>mx&&sx<innerWidth-mx&&sy>my&&sy<innerHeight-mb
+			const onScreen=!behind&&sx>mx&&sx<innerWidth-mx&&sy>my&&sy<innerHeight-mb
 			if(!onScreen){
 				const cx=innerWidth/2,cy=innerHeight/2
-				let dx=sx-cx,dy=sy-cy
-				const len=Math.hypot(dx,dy)||1
-				dx/=len;dy/=len
+				const dx=ndx,dy=ndy
 				const tx=Math.abs(dx)>.001?(dx>0?(innerWidth-mx-cx):(mx-cx))/dx:1e9
 				const ty=Math.abs(dy)>.001?(dy>0?(innerHeight-mb-cy):(my-cy))/dy:1e9
 				const t=Math.min(tx,ty),ax=cx+dx*t,ay=cy+dy*t

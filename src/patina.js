@@ -57,7 +57,7 @@ export function weather(material,terrain=false){
 				// Foliage gets warm sunlit top-scatter; metal/concrete get realistic grime & subtle patina.
 				vec3 leafTint=mix(vec3(.88,.94,.86),vec3(1.08,1.10,.92),clamp(vPbrNorm.y*.5+.5,0.,1.));
 				float grime=mix(.90,1.08,wear)*mix(.96,1.04,fine);
-				diffuseColor.rgb*=mix(grime*ao,leafTint*mix(.92,1.06,wear),isLeaf);
+				diffuseColor.rgb*=mix(vec3(grime*ao),leafTint*mix(.92,1.06,wear),isLeaf);
 				diffuseColor.rgb*=mix(1.0,mix(.92,1.06,jmNoise(triUV*vec2(2.0,16.0))),isWood);
 				`:`
 				diffuseColor.rgb*=ao*mix(.92,1.06,wear)*mix(.97,1.03,fine);

@@ -22,7 +22,7 @@ function geometry(key,make){
 }
 function surface(c){
 	if(c.isMaterial)return c
-	if(!materials.has(c))materials.set(c,new T.MeshStandardMaterial({color:c,roughness:.84,metalness:.06,flatShading:true}))
+	if(!materials.has(c))materials.set(c,weather(new T.MeshStandardMaterial({color:c,roughness:.52,metalness:.22,flatShading:false})))
 	return materials.get(c)
 }
 export function mesh(p,g,c,x,y,z){
@@ -32,33 +32,35 @@ export function mesh(p,g,c,x,y,z){
 }
 const boxGeo=new T.BoxGeometry()
 export function box(p,c,x,y,z,w,h,d,r=0){
-	const m=mesh(p,r?geometry([w,h,d,r].join(','),()=>new RoundedBoxGeometry(w,h,d,1,r)):boxGeo,c,x,y,z)
+	const m=mesh(p,r?geometry([w,h,d,r].join(','),()=>new RoundedBoxGeometry(w,h,d,3,r)):boxGeo,c,x,y,z)
 	if(!r)m.scale.set(w,h,d)
 	return m
 }
-export function ball(p,c,x,y,z,w,h=w,d=w,n=16){
-	n=Math.max(5,Math.round(n*.743))
-	const m=mesh(p,geometry('b'+n,()=>new T.SphereGeometry(1,n,Math.ceil(n*.7))),c,x,y,z)
+export function ball(p,c,x,y,z,w,h=w,d=w,n=20){
+	n=Math.min(28,Math.max(14,Math.round(n*1.35)))
+	const m=mesh(p,geometry('b'+n,()=>new T.SphereGeometry(1,n,Math.ceil(n*.75))),c,x,y,z)
 	m.scale.set(w,h,d)
 	return m
 }
-export function cyl(p,c,x,y,z,r,h,rt=r,n=16){
-	const m=mesh(p,geometry('c'+n+':'+rt/r,()=>new T.CylinderGeometry(rt/r,1,1,n)),c,x,y,z)
+export function cyl(p,c,x,y,z,r,h,rt=r,n=20){
+	n=Math.min(28,Math.max(14,Math.round(n*1.4)))
+	const m=mesh(p,geometry('c'+n+':'+(rt/r).toFixed(3),()=>new T.CylinderGeometry(rt/r,1,1,n)),c,x,y,z)
 	m.scale.set(r,h,r)
 	return m
 }
-export function disc(p,c,x,y,z,r,h,n=16){
+export function disc(p,c,x,y,z,r,h,n=20){
 	const m=cyl(p,c,x,y,z,r,h,r,n)
 	m.rotation.x=PI/2
 	return m
 }
-export function hoop(p,c,x,y,z,r,t,flat=false,n=24){
-	const m=mesh(p,geometry('t'+[r,t,n].join(','),()=>new T.TorusGeometry(r,t,5,n)),c,x,y,z)
+export function hoop(p,c,x,y,z,r,t,flat=false,n=28){
+	n=Math.min(36,Math.max(20,n))
+	const m=mesh(p,geometry('t'+[r,t,n].join(','),()=>new T.TorusGeometry(r,t,12,n)),c,x,y,z)
 	if(flat)m.rotation.x=PI/2
 	return m
 }
 const a=new T.Vector3(), b=new T.Vector3(),up=new T.Vector3(0,1,0)
-export function rod(p,c,from,to,r,r2=r,n=8){
+export function rod(p,c,from,to,r,r2=r,n=12){
 	a.fromArray(from)
 	b.fromArray(to).sub(a)
 	const m=cyl(p,c,0,0,0,r,b.length(),r2,n)
@@ -68,9 +70,9 @@ export function rod(p,c,from,to,r,r2=r,n=8){
 }
 export function pipe(p,c,points,r){
 	const path=new T.CatmullRomCurve3(points.map(x=>new T.Vector3(...x)))
-	return mesh(p,new T.TubeGeometry(path,points.length*3,r,6,false),c,0,0,0)
+	return mesh(p,new T.TubeGeometry(path,points.length*7,r,12,false),c,0,0,0)
 }
-export const metal=weather(new T.MeshStandardMaterial({vertexColors:true,roughness:.85,metalness:.07,flatShading:true}))
+export const metal=weather(new T.MeshStandardMaterial({vertexColors:true,roughness:.46,metalness:.34,flatShading:false}))
 // Bake each rigid part to one flat-shaded low-poly vertex-colored mesh. Keep glass, decals and lights separate.
 export function bake(root){
 	root.updateWorldMatrix(true,true)
@@ -97,9 +99,9 @@ export function bake(root){
 		for(let i=0;i<(id?id.count:position.count);i++)idx[k++]=j+(id?id.array[i]:i)
 		for(let i=0;i<position.count;i++){
 			a.fromBufferAttribute(position,i).applyMatrix4(mat).toArray(pos,j*3)
-			b.fromBufferAttribute(normal,i).applyNormalMatrix(nm).toArray(norm,j*3)
+			b.fromBufferAttribute(normal,i).applyNormalMatrix(nm).normalize().toArray(norm,j*3)
 			kinds[j]=kind
-			const tint=.904+.096*b.y
+			const tint=.93+.07*b.y
 			color[j*3]=c.r*tint
 			color[j*3+1]=c.g*tint
 			color[j*3+2]=c.b*tint

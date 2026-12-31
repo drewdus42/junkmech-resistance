@@ -37,10 +37,10 @@ function paint(ctx,width,spots,lots){
 		ctx.closePath()
 		ctx.fill()
 	}
-	ctx.fillStyle='#e3c78f'
+	ctx.fillStyle='#dac395'
 	ctx.fillRect(-extent,-extent,extent*2,extent*2)
 	// Dune margins follow the contour, including interior coves and the lake.
-	ctx.fillStyle='#85894f'
+	ctx.fillStyle='#6c7f46'
 	for(let z=-extent;z<extent;z+=2)for(let x=-extent;x<extent;x+=2){
 		const d=shore(x,z)-beachWidth(x,z)
 		if(d< -5)continue
@@ -52,17 +52,17 @@ function paint(ctx,width,spots,lots){
 		for(let j=0;j<110;j++){
 			const a=rand(0,TAU),r=Math.sqrt(rand())
 			const u=x+w*Math.cos(a)*r,v=z+h*Math.sin(a)*r
-			if(shore(u,v)>30)poly(u,v,rand(12,39),8,pick(['#354e3548','#465f4048','#46634455']))
+			if(shore(u,v)>30)poly(u,v,rand(12,39),10,pick(['#2d4a314c','#3c5a384c','#3b5d3c58']))
 		}
 	}
 	for(let i=0;i<11500;i++){
 		const x=rand(-648,648),z=rand(-648,648),h=groundY(x,z)
 		if(shore(x,z)<beachWidth(x,z)+12||x>30&&x<300&&z>423)continue
-		const tones=h>26?['#a0866759','#80736359','#92775f59']:woodland(x,z)?['#4a634855','#334e3848']:['#7a814d55','#b9a76e55','#6d76464f','#bc9c6542']
-		poly(x,z,rand(5,26),6,pick(tones),rand(0,TAU))
+		const tones=h>26?['#8c7d6b5c','#726b615c','#85735e5c']:woodland(x,z)?['#3e5b3f58','#2c47324c']:['#65784255','#a3986452','#596c3c4f','#a8915c42']
+		poly(x,z,rand(5,26),8,pick(tones),rand(0,TAU))
 	}
 	// A broad uninterrupted sand strip on the resort side of the boardwalk.
-	ctx.fillStyle='#e3c78f';ctx.fillRect(56,453,216,50)
+	ctx.fillStyle='#dac395';ctx.fillRect(56,453,216,50)
 	const rect=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
 	// Paved downtown lots and port hardstand. Outlying villages retain grassy verges.
 	for(const [bx,bz,bw,bh] of [[-84,-109,168,154],...cities.map(([x,z])=>[x-38,z-37,76,74]),[49,399,218,49],[457,2,75,80],[248,-284,35,39],[-341,0,58,18]]){
@@ -220,7 +220,7 @@ function roadLayers(scene){
 			strip(a,b,width>8?.095:.073,.945,.975,.033)
 		}
 	}
-	const material=new T.MeshStandardMaterial({map:tile,roughness:.93,side:T.DoubleSide})
+	const material=new T.MeshStandardMaterial({map:tile,roughness:.85,metalness:.05,side:T.DoubleSide})
 	for(const {pos,uv,idx} of bins.values()){
 		const g=new T.BufferGeometry()
 		g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
@@ -249,7 +249,7 @@ export function terrain(scene,spots,lots){
 	earth.magFilter=T.LinearFilter
 	earth.minFilter=T.LinearMipmapLinearFilter
 	earth.anisotropy=8
-	const mat=weather(new T.MeshStandardMaterial({map:earth,roughness:.94,metalness:0,flatShading:true}),true)
+	const mat=weather(new T.MeshStandardMaterial({map:earth,roughness:.90,metalness:.02,flatShading:false}),true)
 	const size=23
 	for(let tx=-extent;tx<extent;tx+=cell*size)for(let tz=-extent;tz<extent;tz+=cell*size){
 		const pos=[],uv=[],idx=[]

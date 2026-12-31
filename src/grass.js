@@ -12,10 +12,10 @@ function buildPatch(rng){
 		const h=rng(.184,.761)*(1.21-d*d*.67)
 		const dx=Math.cos(dir)*w,dz=Math.sin(dir)*w
 		const bend=rng(-.106,.178)*h
-		const shade=rng(.68,1.08)
-		const vein=rng()>.68?[.72,.61,.31]:[.47,.53,.26]
+		const shade=rng(.72,1.12)
+		const vein=rng()>.72?[.66,.58,.29]:[.38,.50,.22]
 		pos.push(x-dx,0,z-dz,x+dx,0,z+dz,x+bend,h,z+.042)
-		color.push(.26,.30,.15,.28,.33,.16,...vein.map(c=>c*shade))
+		color.push(.18,.26,.12,.20,.28,.13,...vein.map(c=>c*shade))
 		uv.push(0,0,1,0,.5,1)
 		if(i%11===0){
 			const t=h+.096
@@ -34,7 +34,7 @@ function buildPatch(rng){
 
 export function makeGrass(scene,occupied){
 	const rng=random(964),blade=buildPatch(rng)
-	const mat=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true})
+	const mat=new T.MeshStandardMaterial({side:T.DoubleSide,vertexColors:true,roughness:.76,metalness:.02})
 	const transform=new T.Object3D(),patches=[],spots=[]
 	const tint=new T.Color()
 	const tileSize=48

@@ -1852,7 +1852,7 @@ console.log('PASS  Starter zone has no shooting aliens, gate lamp moved, Exit/En
 		const sc=new SceneCtor()
 		const rig=globalThis.mechDebug.mech(sc,[-1,-1],{gun:0,drive:0,armor:0,magnet:0},0,0,{modules:[],tint})
 		// The baked body mesh is the one carrying bake()'s finishID attribute (other children are shared salvage meshes).
-		const mesh=rig.body.children.find(m=>m.isMesh&&m.geometry?.attributes?.finishID&&m.geometry.attributes.color)
+		const mesh=rig.body.children.find(m=>m.isMesh&&!m.userData.shared&&m.geometry?.attributes?.finishID&&m.geometry.attributes.color)
 		const arr=Array.from(mesh.geometry.attributes.color.array)
 		rig.root.removeFromParent?.()
 		return arr

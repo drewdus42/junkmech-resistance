@@ -28,28 +28,86 @@ const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPrefe
 renderer.shadowMap.enabled=true
 renderer.shadowMap.type=T.PCFSoftShadowMap
 renderer.toneMapping=T.ACESFilmicToneMapping
-renderer.toneMappingExposure=1.06
+renderer.toneMappingExposure=1.04
 
 const scene=new T.Scene()
 const dayFog=new T.Color(0xb8ddf4),nightFog=new T.Color(0x181d34)
 scene.background=dayFog.clone()
 scene.fog=new T.Fog(dayFog.clone(),95,280)
 
-const sky=new T.Mesh(new T.SphereGeometry(390,32,16),new T.ShaderMaterial({
-	side:T.BackSide,depthWrite:false,fog:false,uniforms:{night:{value:0}},
+// Procedural realistic outdoor Sky IBL (PMREM environment map) so metallic mech armor,
+// weapons, vehicles, shipping containers, and bridges reflect the sky, sun, and horizon.
+try{
+	if(renderer.getContext?.()){
+		const pmrem=new T.PMREMGenerator(renderer)
+		const envScene=new T.Scene()
+		const envDome=new T.Mesh(
+			new T.SphereGeometry(20,32,16),
+			new T.ShaderMaterial({
+				side:T.BackSide,
+				vertexShader:`varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+				fragmentShader:`varying vec3 vDir;
+				void main(){
+					vec3 d=normalize(vDir);
+					float up=clamp(d.y,0.,1.);
+					float dn=clamp(-d.y,0.,1.);
+					vec3 skyCol=mix(vec3(.76,.88,.96),vec3(.24,.56,.88),pow(up,.55));
+					vec3 gndCol=mix(vec3(.54,.50,.42),vec3(.26,.28,.22),pow(dn,.5));
+					vec3 col=d.y>=0.?skyCol:gndCol;
+					float sun=max(dot(d,normalize(vec3(.6,.45,-.68))),0.);
+					col+=vec3(1.,.92,.76)*(pow(sun,12.)*.65+pow(sun,160.)*3.2);
+					gl_FragColor=vec4(col,1.);
+				}`
+			})
+		)
+		envScene.add(envDome)
+		scene.environment=pmrem.fromScene(envScene,0.035).texture
+		scene.environmentIntensity=0.85
+		envDome.geometry.dispose()
+		envDome.material.dispose()
+		pmrem.dispose()
+	}
+}catch{}
+
+const sky=new T.Mesh(new T.SphereGeometry(390,48,24),new T.ShaderMaterial({
+	side:T.BackSide,depthWrite:false,fog:false,uniforms:{night:{value:0},time:{value:0}},
 	vertexShader:`varying vec3 dir;
 	void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
 	fragmentShader:`varying vec3 dir;
-	uniform float night;
+	uniform float night,time;
+	float sHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+	float sNoise(vec2 p){
+		vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+		return mix(mix(sHash(i),sHash(i+vec2(1.,0.)),f.x),mix(sHash(i+vec2(0.,1.)),sHash(i+vec2(1.,1.)),f.x),f.y);
+	}
+	float clouds(vec2 p){
+		return sNoise(p)*.52+sNoise(p*2.13+3.1)*.28+sNoise(p*4.41+7.7)*.14+sNoise(p*8.8+1.9)*.06;
+	}
 	void main(){
 		vec3 v=normalize(dir);
-		float h=smoothstep(0.,.42,max(0.,v.y));
-		vec3 col=mix(vec3(.72,.87,.96),vec3(.22,.54,.88),sqrt(h));
-		float sun=max(dot(v,normalize(vec3(.6,.39,-.7))),0.);
-		col+=vec3(1.,.86,.56)*(.35*pow(sun,24.)+step(.998,sun));
-		vec2 p=floor(v.xz/max(.05,v.y)*145.);
-		float stars=step(.9983,fract(sin(dot(p,vec2(7.7,41.9)))*4375.4))*h;
-		col=mix(col,mix(vec3(.02,.03,.08),vec3(.005,.01,.035),h)+stars,night);
+		float h=smoothstep(0.,.48,max(0.,v.y));
+		// Realistic Rayleigh atmospheric sky gradient
+		vec3 horizon=vec3(.74,.88,.97);
+		vec3 zenith=vec3(.19,.49,.86);
+		vec3 col=mix(horizon,zenith,pow(h,.62));
+		// Soft Mie sun scattering & crisp solar disc
+		vec3 sunDir=normalize(vec3(.6,.39,-.7));
+		float sun=max(dot(v,sunDir),0.);
+		col+=vec3(1.,.90,.68)*(.26*pow(sun,10.)+.45*pow(sun,48.)+smoothstep(.9975,.9992,sun)*1.6);
+		// Drifting procedural cumulus clouds in the upper hemisphere
+		if(v.y>.02){
+			vec2 cuv=v.xz/(v.y+.18)*1.55+vec2(time*.007,time*.004);
+			float c=clouds(cuv);
+			float mask=smoothstep(.47,.76,c)*smoothstep(.02,.22,v.y);
+			float cLit=smoothstep(.44,.82,clouds(cuv+sunDir.xz*.12));
+			vec3 cCol=mix(vec3(.78,.84,.90),vec3(1.,.98,.94),clamp(.45+cLit*.55+pow(sun,6.)*.3,0.,1.));
+			col=mix(col,cCol,mask*.72*(1.-night*.85));
+		}
+		// Crisp night sky + starfield
+		vec2 p=floor(v.xz/max(.05,v.y)*165.);
+		float stars=step(.9982,fract(sin(dot(p,vec2(7.7,41.9)))*4375.4))*h;
+		vec3 nCol=mix(vec3(.025,.038,.09),vec3(.006,.012,.038),h)+vec3(.88,.93,1.)*stars;
+		col=mix(col,nCol,night);
 		gl_FragColor=vec4(col,1.);
 		#include <colorspace_fragment>
 	}`
@@ -1099,9 +1157,9 @@ const missilePool=[]
 function createMissileVisual(){
 	const g=new T.Group()
 	g.rotation.order='YXZ'
-	const mat=(c)=>new T.MeshStandardMaterial({color:c,roughness:.55,metalness:.15,flatShading:true})
-	const body=new T.Mesh(new T.CylinderGeometry(.075,.075,.56,8),mat(0xc3ccd6));body.rotation.x=Math.PI/2
-	const nose=new T.Mesh(new T.CylinderGeometry(.02,.08,.24,8),mat(0xd8442f));nose.rotation.x=Math.PI/2;nose.position.z=.4
+	const mat=(c)=>new T.MeshStandardMaterial({color:c,roughness:.36,metalness:.48,flatShading:false})
+	const body=new T.Mesh(new T.CylinderGeometry(.075,.075,.56,16),mat(0xc3ccd6));body.rotation.x=Math.PI/2
+	const nose=new T.Mesh(new T.CylinderGeometry(.016,.078,.26,16),mat(0xd8442f));nose.rotation.x=Math.PI/2;nose.position.z=.4
 	const fins=new T.Mesh(new T.CylinderGeometry(.165,.15,.2,4),mat(0x5c6672));fins.rotation.x=Math.PI/2;fins.position.z=-.24
 	g.add(body,nose,fins)
 	const flame=glow(g,0xffb347,0,0,-.44,1.5,.9)
@@ -1527,7 +1585,8 @@ export function render(game,mode,t,dt,preview=0){
 	}
 	camera.updateMatrixWorld()
 
-	sky.position.copy(camera.position);sky.material.uniforms.night.value=night
+	sky.position.copy(camera.position);sky.material.uniforms.night.value=night;sky.material.uniforms.time.value=t
+	if(scene.environment)scene.environmentIntensity=.85-night*.62
 	scene.background.copy(dayFog).lerp(nightFog,night)
 	scene.fog.color.copy(scene.background)
 	scene.fog.near=cine?(135+(cine.arc||0)*120):shop?95:95

@@ -290,8 +290,8 @@ function walker(parent,kind,paint,strength,drive,infused){
 }
 
 const padGeo=new T.BoxGeometry(.78,.11,.2)
-const padMaterial=new T.MeshStandardMaterial({color:0x3f3c39,roughness:.62,metalness:.38,flatShading:false})
-const plasmaPadMaterial=new T.MeshStandardMaterial({color:0x4b4159,roughness:.48,metalness:.46,flatShading:false})
+const padMaterial=new T.MeshStandardMaterial({color:0x4b4741,roughness:.85,flatShading:true})
+const plasmaPadMaterial=new T.MeshStandardMaterial({color:0x52485c,roughness:.8,flatShading:true})
 
 // 02 - TANK TRACKS: Heavy bulldozer/excavator tracked chassis (+ glowing purple
 // plasma drive sprockets and lower hull vents when Phase Drive is infused!).

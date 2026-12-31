@@ -9,7 +9,7 @@ import {isMuted,getAudioSettings} from './audio.js'
 import {HOTKEY_DEFS,getKey,keyLabel,keyGlyphName} from './hotkeys.js'
 import {slotSummaries,getActiveSlot,slotDetail,SLOT_COUNT} from './saves.js'
 
-export const GAME_VERSION='v1.0.1'
+export const GAME_VERSION='v0.10.0'
 const ui=document.querySelector('#ui')
 const id=k=>document.getElementById(k)
 
@@ -425,6 +425,7 @@ function debugPanel(game){
 				<button class="miniAct ${p.cheats?.invincible?'on':''}" data-go="debug-invincible">Invincible: ${p.cheats?.invincible?'ON':'OFF'}</button>
 				<button class="miniAct ${p.cheats?.infiniteFuel?'on':''}" data-go="debug-infinite-fuel">Infinite fuel: ${p.cheats?.infiniteFuel?'ON':'OFF'}</button>
 				<button class="miniAct ${p.cheats?.freeBuild?'on':''}" data-go="debug-free-build">No build cost: ${p.cheats?.freeBuild?'ON':'OFF'}</button>
+				<button class="miniAct" data-go="debug-weather">Weather: ${(game.weather?.state||'clear').toUpperCase()}</button>
 			</div>
 			<p class="fitHint">Debug unlocks and cheats are applied to the current save immediately.</p></section>
 		</div>
@@ -807,7 +808,9 @@ function drawMinimap(game){
 	drawMap(id('mini'),game,false)
 	const day=1+Math.floor(game.p.elapsed/900)
 	const waveTag=game.night>.41&&game.waveActive?` · Wave ${game.waveNum||day}`:''
-	id('clock').textContent='Day '+day+'  ·  '+(game.night>.41?'Night'+waveTag:'Daylight')
+	const wst=game.weather?.state
+	const wTag=wst&&wst!=='clear'?(' · '+wst[0].toUpperCase()+wst.slice(1)):''
+	id('clock').textContent='Day '+day+'  ·  '+(game.night>.41?'Night'+waveTag:'Daylight')+wTag
 }
 
 // Bake the static relief once. Only markers, visibility and orientation change in play.

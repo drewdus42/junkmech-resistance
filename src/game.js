@@ -512,6 +512,7 @@ function go(action){
 		else if(a==='invincible')game.debug.toggleInvincible()
 		else if(a==='infinite-fuel')game.debug.toggleInfiniteFuel()
 		else if(a==='free-build')game.debug.toggleFreeBuild()
+		else if(a==='weather')game.debug.cycleWeather()
 		sfx('ui');screen(mode,game,preview,coop)
 	}
 	else if(action==='basebuild-toggle'&&mode==='play'){
@@ -1043,7 +1044,7 @@ function frame(now){
 		}
 	}
 	coop.step(dt)
-	updateAudio(p,mode==='play',dt)
+	updateAudio(p,mode==='play',dt,game.weather)
 	const flash=render(game,mode,elapsed,dt,preview)
 	if(mode==='play')hud(game,flash,coop)
 	requestAnimationFrame(frame)

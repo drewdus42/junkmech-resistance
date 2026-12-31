@@ -112,21 +112,21 @@ export function shard(p,large=false){
 }
 
 export function bush(p,x,y,z,s=1){
-	const palette=[0x587238,0x6d8442,0x8b8644]
-	for(let i=0;i<7;i++){
-		const a=i*TAU/7,d=rand(.14,.38)*s
-		ball(p,palette[i%3],x+Math.sin(a)*d,y+.18*s,z+Math.cos(a)*d,.28*s,.23*s,.26*s,12)
+	const palette=[0x6d7f44,0x86944c,0xa59249]
+	for(let i=0;i<6;i++){
+		const a=i*TAU/6,d=rand(.16,.4)*s
+		ball(p,palette[i%3],x+Math.sin(a)*d,y+.18*s,z+Math.cos(a)*d,.28*s,.22*s,.26*s,6)
 	}
 }
 
-// Smooth higher-poly trees combining the 3 seasonal Into-The-Wild trees with lush canopies.
+// Low-poly trees combining the 3 seasonal Into-The-Wild trees with crisp faceted canopies.
 export function tree(p,kind=0){
 	const g=group(p)
 	shadow(g,0,0,4.2,3.7,.48)
 	if(kind===5){
-		cyl(g,0x543c2e,0,1.25,0,.27,3.12,.16,14)
-		for(let i=0;i<5;i++){
-			const m=cyl(g,[0x244232,0x2c4e36,0x375f40,0x446d46,0x567b48][i],0,1.88+i*.74,0,1.56-i*.24,2.15,.05,14)
+		cyl(g,0x5a4334,0,1.25,0,.27,3.12,.16,7)
+		for(let i=0;i<4;i++){
+			const m=cyl(g,[0x294838,0x33593c,0x426c49,0x63834a][i],0,2.02+i*.86,0,1.51-i*.27,2.35,.03,7)
 			m.rotation.y=.63*i
 		}
 		bake(g)
@@ -134,15 +134,15 @@ export function tree(p,kind=0){
 		const names=['tree_1_b','tree_2_b','tree_3_b']
 		salvaged(g,names[kind],0,0,0,.92,0)
 	}else{
-		// Smooth broadleaf olive/autumn canopy tree.
-		cyl(g,0x684a36,0,1.28,0,.31,2.56,.18,12)
-		const tones=kind===3?[0x526b36,0x647d40,0x768d4a]:[0xa67330,0xb8843b,0x96602a]
-		for(let i=0;i<7;i++){
-			const a=i*TAU/7+rand(-.25,.25),r=rand(.45,.95),x=Math.cos(a)*r,z=Math.sin(a)*r,h=rand(2.25,3.35)
-			rod(g,0x624532,[0,1.45,0],[x,h,z],.14,.065,10)
-			ball(g,tones[i%3],x,h,z,1.12,.92,1.1,12)
+		// Faceted Polygon-Apocalypse olive/ochre tree.
+		cyl(g,0x73523c,0,1.28,0,.31,2.56,.19,6)
+		const tones=kind===3?[0x6b7e46,0x7f914e,0x8fa056]:[0xb8843b,0xc99645,0xa86f32]
+		for(let i=0;i<5;i++){
+			const x=rand(-.88,.88),z=rand(-.85,.85),h=rand(2.2,3.3)
+			rod(g,0x6e4e3a,[0,1.45,0],[x,h,z],.15,.07,5)
+			ball(g,tones[i%3],x,h,z,1.18,.95,1.15,6)
 		}
-		ball(g,tones[1],0,3.52,0,1.24,.94,1.26,12)
+		ball(g,tones[1],0,3.45,0,1.25,.92,1.28,6)
 		bake(g)
 	}
 	return g
@@ -151,7 +151,7 @@ export function tree(p,kind=0){
 function roofMoss(g,w,h,count=4){
 	for(let i=0;i<count;i++){
 		const x=rand(-w*.4,w*.4),z=rand(-w*.4,w*.4)
-		ball(g,i%2?moss:0x5b7236,x,h+.08,z,rand(.35,.75),.12,rand(.32,.68),10)
+		ball(g,i%2?moss:0x6b7e3e,x,h+.08,z,rand(.35,.75),.12,rand(.32,.68),6)
 	}
 }
 

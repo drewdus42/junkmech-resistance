@@ -1,6 +1,6 @@
 {
   "name": "junkmech-resistance",
-  "version": "1.0.1",
+  "version": "0.10.0",
   "private": true,
   "type": "module",
   "scripts": {

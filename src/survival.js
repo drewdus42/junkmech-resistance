@@ -284,6 +284,9 @@ export function simulation(map,emit=()=>{}){
 		emit('sfx',{kind:'alert',arg:e.k,source:e,elite:e.elite})
 	}
 	const enemies=[],shots=[],loot=[],npcs=[],missiles=[],defenses=[],dropships=[]
+	const weather={state:'clear',timer:140,rain:0,clouds:0,flash:0,boltIn:10}
+	const WEATHER_STATES=['clear','overcast','rain','storm']
+	const WEATHER_TARGET={clear:{rain:0,clouds:0},overcast:{rain:0,clouds:.45},rain:{rain:.65,clouds:.76},storm:{rain:1,clouds:.96}}
 	const peers=new Map() // peerId -> remote co-op mech state
 	const waypoints=new Map() // ownerId ('self' | peerId) -> {x, z, color, label}
 	const recentDeadEids=[]
@@ -458,7 +461,7 @@ export function simulation(map,emit=()=>{}){
 		}
 	}
 	const game={
-		p,enemies,shots,loot,npcs,peers,map,missiles,grid,dropships,drawbridges,
+		p,enemies,shots,loot,npcs,peers,map,missiles,grid,dropships,drawbridges,weather,
 		// Co-op colour of the LOCAL player's mech (0xRRGGBB while in co-op, null in single-player) — view.js tints the hero with it.
 		coopTint:null,hostSlot:1,
 		start,tick,interact,setScavengeHold,dropCargo,
@@ -653,6 +656,7 @@ export function simulation(map,emit=()=>{}){
 		for(const w of map.yardWalls||[]){w.hp=w.max||180;w.dead=false;if(w.m)w.m.visible=true}
 		for(const q of map.pois||[]){q.state='idle';q.timer=0;q.spawned=0}
 		for(const b of drawbridges){b.lowered=false;b.open=0;b.bossAlive=false;b.bossDefeated=false;b.powered=false}
+		Object.assign(weather,{state:'clear',timer:140,rain:0,clouds:0,flash:0,boltIn:10})
 		if(data?.p){
 			if(Array.isArray(data.bridges))for(const sb of data.bridges){
 				const b=drawbridges.find(x=>x.id===sb.id)
@@ -1350,6 +1354,35 @@ export function simulation(map,emit=()=>{}){
 		else sharedNotify(`${poi.name} active · Hold out for ${poi.holdTime}s!`)
 		save()
 	}
+	function tickWeather(dt){
+		const tgt=WEATHER_TARGET[weather.state]||WEATHER_TARGET.clear
+		const rate=Math.min(1,dt*.18)
+		weather.rain+=(tgt.rain-weather.rain)*rate
+		weather.clouds+=(tgt.clouds-weather.clouds)*rate
+		weather.flash=Math.max(0,weather.flash-dt*3.8)
+		if(coopRole!=='guest'&&p.hasMech&&!p.dead){
+			weather.timer-=dt
+			if(weather.timer<=0){
+				const r=rng()
+				const next=r<.45?'clear':r<.65?'overcast':r<.87?'rain':'storm'
+				if(next!==weather.state){
+					weather.state=next
+					if(next==='storm')sharedNotify('A thunderstorm is rolling in!')
+					else if(next==='rain')sharedNotify('Rain begins to fall across the island')
+				}
+				weather.timer=rng(110,210)
+			}
+			if(weather.state==='storm'&&weather.rain>.72){
+				weather.boltIn-=dt
+				if(weather.boltIn<=0){
+					weather.flash=1
+					weather.boltIn=rng(7,17)
+					emit('sfx',{kind:'thunder'})
+				}
+			}
+		}
+	}
+
 	function tickDrawbridges(dt){
 		for(const b of drawbridges){
 			const aliveNow=enemies.some(e=>!e.dead&&e.bridgeId===b.id)
@@ -3028,6 +3061,7 @@ export function simulation(map,emit=()=>{}){
 		tickNPCs(dt)
 		tickPOIs(dt)
 		tickDrawbridges(dt)
+		tickWeather(dt)
 		tickDropships(dt)
 		// Player-built base defenses (auto-gates + auto-turrets) and Night Junkyard Raid Waves!
 		for(let i=defenses.length-1;i>=0;i--){
@@ -3453,6 +3487,15 @@ export function simulation(map,emit=()=>{}){
 			p.cheats.freeBuild=!p.cheats.freeBuild
 			notify('Debug: no build cost '+(p.cheats.freeBuild?'ON':'OFF'));save()
 		},
+		cycleWeather(){
+			const idx=(WEATHER_STATES.indexOf(weather.state)+1)%WEATHER_STATES.length
+			weather.state=WEATHER_STATES[idx]
+			weather.timer=180
+			const tgt=WEATHER_TARGET[weather.state]
+			weather.rain=tgt.rain;weather.clouds=tgt.clouds
+			if(weather.state==='storm'){weather.flash=1;weather.boltIn=6;emit('sfx',{kind:'thunder'})}
+			notify('Debug: weather → '+weather.state.toUpperCase())
+		},
 		completeIntro(){
 			for(const o of map.introPiles||[]){o.dead=true;o.hp=0;o.m.visible=false}
 			p.stash=emptyBag();p.cargo=emptyBag();p.montage=0;p.montageTick=0;p.cinematic=0;p.onFoot=false;p.hasMech=true;p.r=.743
@@ -3562,6 +3605,7 @@ export function simulation(map,emit=()=>{}){
 		blueprints:[...p.blueprints],
 		pois:(map.pois||[]).map(q=>[q.id,q.state,+(q.timer||0).toFixed(1)]),
 		bridges:drawbridges.map(b=>[b.id,b.lowered?1:0]),
+		weather:weather.state,
 		structures:(map.structures||[]).map(o=>o.dead?0:Math.ceil(o.hp)),
 		worldState:(map.destructibles||[]).map(o=>o.dead?[0,o.x,o.z]:[Math.ceil(o.hp),+o.x.toFixed(2),+o.z.toFixed(2)]),
 		npcs:npcs.map(n=>({
@@ -3680,6 +3724,11 @@ export function simulation(map,emit=()=>{}){
 			const b=drawbridges.find(x=>x.id===id)
 			if(b&&low){b.lowered=true;b.open=1}
 		}
+		if(snap?.weather&&WEATHER_TARGET[snap.weather]){
+			weather.state=snap.weather
+			weather.rain=WEATHER_TARGET[snap.weather].rain
+			weather.clouds=WEATHER_TARGET[snap.weather].clouds
+		}
 		updateNear();save()
 	}
 
@@ -3728,8 +3777,8 @@ export function simulation(map,emit=()=>{}){
 		if(baseKey!==netBaseKey){netBaseKey=baseKey;pkt.defenses=defSnap;pkt.hqHp=hqHp;pkt.wallHp=wallHp}
 		const poiSnap=(map.pois||[]).map(q=>[q.id,q.state,Math.ceil(q.timer||0)])
 		const brSnap=drawbridges.map(b=>[b.id,b.lowered?1:0])
-		const poiKey=p.blueprints.join(',')+'|'+poiSnap.map(r=>r.join(':')).join(';')+'|'+brSnap.map(r=>r.join(':')).join(';')
-		if(poiKey!==netPoiKey){netPoiKey=poiKey;pkt.blueprints=[...p.blueprints];pkt.pois=poiSnap;pkt.bridges=brSnap}
+		const poiKey=p.blueprints.join(',')+'|'+poiSnap.map(r=>r.join(':')).join(';')+'|'+brSnap.map(r=>r.join(':')).join(';')+'|'+weather.state
+		if(poiKey!==netPoiKey){netPoiKey=poiKey;pkt.blueprints=[...p.blueprints];pkt.pois=poiSnap;pkt.bridges=brSnap;pkt.weather=weather.state}
 		return pkt
 	}
 
@@ -3846,6 +3895,7 @@ export function simulation(map,emit=()=>{}){
 				if(b&&low&&!b.lowered){b.lowered=true;emit('sfx',{kind:'rescue'})}
 			}
 		}
+		if(pkt.weather&&WEATHER_TARGET[pkt.weather])weather.state=pkt.weather
 	}
 
 	game.applyPropPacket=msg=>{

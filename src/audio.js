@@ -156,8 +156,12 @@ function sustain(key,name,level,pitch,pan=0,hold=.09){
 	if(v.src.playbackRate.setTargetAtTime)v.src.playbackRate.setTargetAtTime(pitch,ctx.currentTime,smooth)
 }
 let oldWalk=0,oldHeading=0,wasMoving=false
-export function updateAudio(p,playing,dt){
+export function updateAudio(p,playing,dt,weather){
 	if(!ctx||hidden||muted)return
+	const rain=weather?.rain||0
+	if(playing&&rain>.06&&audioPrefs.sfx>.005){
+		sustain('rain','fan',.062*rain*audioPrefs.sfx,1.35+rain*.25)
+	}
 	const ready=playing&&!p.onFoot&&!p.dead&&!(p.cinematic>0||p.montage>0)
 	if(ready){
 		const travel=Math.max(0,p.walk-oldWalk)
@@ -175,7 +179,7 @@ export function updateAudio(p,playing,dt){
 	}else wasMoving=false
 	oldWalk=p.walk;oldHeading=p.heading
 	for(const [key,v] of loops){
-		if(ready&&ctx.currentTime<v.until)continue
+		if((ready||(key==='rain'&&playing))&&ctx.currentTime<v.until)continue
 		v.amp.gain.setTargetAtTime(0,ctx.currentTime,.031)
 		v.src.stop?.(ctx.currentTime+.155)
 		loops.delete(key)
@@ -308,6 +312,7 @@ export function sfx(kind,arg=0,extra=false,event={},player){
 		case 'sputter':if(allow(kind,.425)){thud(.169,.674);thud(.099,.787,.088);link(.092,.8,.149)}break
 		case 'switch':link(.139,1.27);tap(.12,.871,.064);break
 		case 'radio':if(allow(kind,.6))sound('radio',.185);break
+		case 'thunder':if(allow(kind,1.5)){sound('blast',.34,.36);sound('fall',.24,.44,.15)}break
 		case 'rescue':sound('radio',.167,1.16);link(.111,.83,.153);break
 		case 'knock':thud(.283,1.14);sound(choose('dirt'),.132,.853,.055);break
 		case 'pistol':if(allow('pistol',.045)){sound(choose('rivet',3),.255,1.42);sound('arc',.07,1.62)}break
